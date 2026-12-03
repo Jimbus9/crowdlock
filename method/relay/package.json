@@ -10,6 +10,6 @@
   },
   "dependencies": {
     "bitcoinjs-lib": "7.0.5",
-    "nostr-tools": "2.25.2"
+    "nostr-tools": "2.26.0"
   }
 }

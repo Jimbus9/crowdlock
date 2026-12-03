@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 // @ts-ignore — plain module shared with the chain tests
 import {
-  wordsAreValid, tidyWords, xpubForKey, buildCommitment, checkCommitment, completeCommitmentWith, commitmentPaid, commitmentTxid, signNoticeWith, commitmentsToComplete, commitmentCoin, commitmentPayment,
+  xpubForKey, buildCommitment, checkCommitment, completeCommitmentWith, commitmentTxid, signNoticeWith, commitmentsToComplete, commitmentCoin, commitmentPayment,
 } from "../wallet/core.mjs";
 import { phaseOf, pilePath, checkPileShape, noticeStatement, proposalVersion, settleMargin } from "../../../method/js/proposals.mjs";
 // @ts-ignore — plain module shared with the website

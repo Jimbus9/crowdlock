@@ -816,7 +816,12 @@ check("A failed answer isn't remembered", calls === 2, `${calls} calls`);
   const { createRequire } = await import("node:module");
   const { accountFromWords, lockFor, xpubForNetwork, keyFromXpub } = await import("../src/wallet/core.mjs");
   const req = createRequire(import.meta.url);
-  const { derivePolicyFromOutput } = req(join(dirname(fileURLToPath(import.meta.url)), "../node_modules/@bitcoinerlab/descriptors-core/dist/hww/policies.js"));
+  // The library keeps this file in its own folder or at the top, depending on version.
+  const { existsSync } = await import("node:fs");
+  const mods = join(dirname(fileURLToPath(import.meta.url)), "../node_modules");
+  const policies = [join(mods, "@bitcoinerlab/descriptors/node_modules/@bitcoinerlab/descriptors-core/dist/hww/policies.js"),
+                    join(mods, "@bitcoinerlab/descriptors-core/dist/hww/policies.js")].find(existsSync);
+  const { derivePolicyFromOutput } = req(policies);
   const acct = accountFromWords("abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about", "testnet4");
   const XP = xpubForNetwork("xpub6CatWdiZiodmUeTDp8LT5or8nmbKNcuyvz7WyksVFkKB4RHwCD3XyuvPEbvqAQY3rAPshWcMLoP2fMFMKHPJ4ZeZXYVUhLv1VMrjPC7PW6V", "testnet4");
   const t = 1893456000;
