@@ -7,6 +7,7 @@
 import { finalizeEvent, generateSecretKey } from "nostr-tools/pure";
 import { Relay } from "nostr-tools/relay";
 import { recordEventTemplate, announcementTemplate, announcementFromEvent, ANNOUNCE_KIND, ANNOUNCE_TAG, RECORD_KIND } from "../../method/js/inbox.mjs";
+import { FILE_KIND, fileEventTemplate, bundleFromEvent } from "../../method/js/rulebook.mjs";
 import { commitmentEventTemplate, commitmentFromEvent, cleanRecord, PROPOSAL_TAG } from "../../method/js/proposals.mjs";
 
 const TIMEOUT = 12000;
@@ -120,4 +121,48 @@ export async function fetchCommitments(crowdlock, proposalHash, since = 0) {
     finally { try { relay?.close(); } catch {} }
   }));
   return [...seen.values()].sort((a, b) => a.at - b.at);
+}
+
+// How long a page waits on any one relay for signed files: every Crowdlock
+// page asks, so a silent relay must not hold it up for long. The phone's own
+// copy covers the gap.
+const SIGNED_FILE_WAIT = 4000;
+
+/**
+ * Every signed Crowdlock file posted for this fingerprint (spec/signed-file.md),
+ * from every relay asked, each once. Says nothing about whether any is
+ * genuine: the caller checks them (chooseFile in method/js/rulebook.mjs).
+ */
+export async function fetchSignedFiles(fingerprint, relays, ms = SIGNED_FILE_WAIT) {
+  const seen = new Map();
+  await Promise.all(relays.map(async (u) => {
+    let relay;
+    try {
+      relay = await withTimeout(Relay.connect(u), ms);
+      await withTimeout(new Promise((resolve) => {
+        const sub = relay.subscribe([{ kinds: [FILE_KIND], "#x": [fingerprint], limit: 50 }], {
+          onevent(e) {
+            const b = bundleFromEvent(e, fingerprint);
+            if (b) seen.set(e.content, b);
+          },
+          oneose() { sub.close(); resolve(); },
+        });
+      }), ms);
+    } catch {}
+    finally { try { relay?.close(); } catch {} }
+  }));
+  return [...seen.values()];
+}
+
+/** Post a signed Crowdlock file to these relays. Returns { ok, accepted, total }. */
+export async function postSignedFile(bundle, relays) {
+  const event = finalizeEvent(fileEventTemplate(bundle, Math.floor(Date.now() / 1000)), generateSecretKey());
+  const results = await Promise.all(relays.map(async (url) => {
+    let relay;
+    try { relay = await withTimeout(Relay.connect(url), TIMEOUT); await withTimeout(relay.publish(event), TIMEOUT); return true; }
+    catch { return false; }
+    finally { try { relay?.close(); } catch {} }
+  }));
+  const accepted = results.filter(Boolean).length;
+  return { ok: accepted > 0, accepted, total: results.length };
 }

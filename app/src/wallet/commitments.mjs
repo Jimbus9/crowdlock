@@ -16,6 +16,7 @@ import { messageHash, verifyMembership, memberAddressForOwnerKey, canonicalAddre
 import { lockScript as lockScriptOf, lockAddress as lockAddressOf, lockLine } from "../../../method/js/lockrecord.mjs";
 import { destinationIsPermitted, attestorsOf, stampsFor, SETTLE_MARGIN, commitmentEligible } from "../../../method/js/proposals.mjs";
 import { isCosignerOf, homeLine, homeSignatureChecks } from "../../../method/js/crowdlock.mjs";
+import { fileHash, fileLine, handoverLine, checkSigned, signerOf } from "../../../method/js/rulebook.mjs";
 
 import { NETWORKS, dustFor, fromHex, toBase64, toHex } from "./base.mjs";
 import { COSIGNER_PATH, cosignerKeyFromWords, tidyWords, wordsAreValid } from "./keys.mjs";
@@ -360,6 +361,50 @@ export function signHomeWith({ words, crowdlock, url }) {
   const sig = toBase64(out);
   if (!homeSignatureChecks(crowdlock, url, key, sig)) throw new Error("the signature did not check — refusing");
   return { key, signature: sig };
+}
+
+/** A Bitcoin Signed Message by the co-signer key these words make, over `line`. */
+function cosignerSigns(words, line) {
+  const tidy = tidyWords(words);
+  if (!wordsAreValid(tidy)) throw new Error("those are not valid backup words — check the spelling and the order");
+  const node = BIP32.fromSeed(mnemonicToSeedSync(tidy), networks.bitcoin).derivePath(COSIGNER_PATH);
+  const { signature, recoveryId } = ecc.signRecoverable(messageHash(line), node.privateKey);
+  const out = new Uint8Array(65);
+  out[0] = 39 + recoveryId; // a native segwit address's signature
+  out.set(signature, 1);
+  return { key: toHex(node.publicKey), signature: toBase64(out) };
+}
+
+/**
+ * The next signed revision of a Crowdlock's file (spec/signed-file.md).
+ *   file          the rules to publish, without a revision
+ *   previous      the signed file this phone has, or null for the first
+ *   anchor        the co-signer key authority starts from (ANCHORS, or previous's signer)
+ *   declarations  { sha256: text } for the declaration and every version
+ *   words         the newest co-signer key's words
+ *   oldWords      the words of the key it replaces, when the newest key has
+ *                 changed since the last signed file (or since the anchor)
+ * Returns the bundle, already checked as any reader would check it.
+ */
+export function signFileWith({ file, previous, anchor, declarations, words, oldWords = null }) {
+  const revision = (previous?.file?.revision ?? 0) + 1;
+  const next = { ...file, revision };
+  const signer = signerOf(next);
+  const fp = next.declaration.sha256;
+  const handovers = [...(previous?.handovers ?? [])];
+  const from = String(previous ? signerOf(previous.file) : anchor).toLowerCase();
+  if (from !== signer) {
+    if (!oldWords) throw new Error(`the co-signer key has changed since the last signed file, so the old key (${from.slice(0, 10)}…) must hand over to the new one: its words are needed too`);
+    const h = cosignerSigns(oldWords, handoverLine(next.network, fp, from, signer, revision));
+    if (h.key !== from) throw new Error(`those words make ${h.key.slice(0, 10)}…, not the key handing over (${from.slice(0, 10)}…)`);
+    handovers.push({ from, to: signer, revision, signature: h.signature });
+  }
+  const { key, signature } = cosignerSigns(words, fileLine(next.network, fp, revision, fileHash(next)));
+  if (key !== signer) throw new Error(`those words make ${key.slice(0, 10)}…, but the file's newest co-signer key is ${signer.slice(0, 10)}…: only that key can sign it`);
+  const bundle = { file: next, signature, handovers, declarations };
+  const check = checkSigned(bundle, { anchor, fingerprint: fp });
+  if (!check.ok) throw new Error(`the signed file did not check — refusing: ${check.problems[0]}`);
+  return bundle;
 }
 
 /** The coin a commitment spends, as "txid:vout", or null if it won't read. */

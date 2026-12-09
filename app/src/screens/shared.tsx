@@ -56,7 +56,7 @@ export type Screen =
 
 export type Go = (s: Screen) => void;
 
-export type Loaded = { ok: true; url: string; crowdlock: any; declarationText: string; versions: any[]; statement: string; register: any; destinations: any; proposals: any[]; proposalProblems: string[] }
+export type Loaded = { ok: true; url: string; crowdlock: any; declarationText: string; versions: any[]; statement: string; register: any; destinations: any; proposals: any[]; proposalProblems: string[]; signed?: { revision: number; signer: string } | null }
   | { ok: false; url: string; problems: string[] };
 
 export type LockTerms = { address: string; locktime: number; cosignerPubkey: string; cosignerXpub?: string; name?: string };

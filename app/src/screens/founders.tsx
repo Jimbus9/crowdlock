@@ -10,7 +10,7 @@ import * as Clipboard from "expo-clipboard";
 import QRCode from "react-native-qrcode-svg";
 // @ts-ignore — plain module shared with the chain tests
 import {
-  tidyWords, newCosignerWords, cosignerKeyFromWords, COSIGNER_PATH, isPublicKey, keyFromXpub, xpubForKey, signStatementWith, NETWORKS, buildStamp, signHomeWith,
+  tidyWords, newCosignerWords, cosignerKeyFromWords, COSIGNER_PATH, isPublicKey, keyFromXpub, xpubForKey, signStatementWith, NETWORKS, buildStamp, signHomeWith, signFileWith,
 } from "../wallet/core.mjs";
 import { address as bitcoinAddress } from "bitcoinjs-lib";
 import {
@@ -27,15 +27,17 @@ import {
 } from "../github.mjs";
 // @ts-ignore — plain module shared with the tests
 import { canonicalise, declarationHash, checkCrowdlock, currentVersion } from "../../../method/js/crowdlock.mjs";
+// @ts-ignore — plain module shared with the tests
+import { signerOf } from "../../../method/js/rulebook.mjs";
 // @ts-ignore
 import template from "../template.mjs";
 // @ts-ignore — plain module shared with the chain tests
 import {
-  loadCrowdlock, pathInRepo, repoFromFileUrl, versionStatus, changesSince, baseFor, resolvePath, lineChanges,
+  loadCrowdlock, pathInRepo, repoFromFileUrl, versionStatus, changesSince, baseFor, resolvePath, lineChanges, ANCHORS, DEFAULT_RELAYS as FILE_RELAYS,
 } from "../crowdlocks.mjs";
 // @ts-ignore — plain module
-import { announce } from "../relays.mjs";
-import { loadAddedCrowdlocks, saveAddedCrowdlocks, loadExpectedKeys, saveExpectedKeys } from "../storage";
+import { announce, postSignedFile } from "../relays.mjs";
+import { loadAddedCrowdlocks, saveAddedCrowdlocks, loadExpectedKeys, saveExpectedKeys, loadSignedFile, saveSignedFile } from "../storage";
 import { NETWORK, IS_TEST_MONEY, chain } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
 import { Btn, NavRow, NoScreenshots, Warning } from "../ui/parts";
@@ -568,7 +570,7 @@ function LookAfter({ c, account, onChange, alone, job: first }: { c: Extract<Loa
   const [published, setPublished] = useState<string | null>(null);
   const [open, setOpen] = useState(!!alone);
   // On its own page, each job has a row; this is the one that is open.
-  const [job, setJob] = useState<null | "update" | "keys" | "attestors" | "home" | "destinations" | "proposal" | "maintainers" | "version">(first ?? null);
+  const [job, setJob] = useState<null | "update" | "keys" | "attestors" | "home" | "signed" | "destinations" | "proposal" | "maintainers" | "version">(first ?? null);
   useBack(() => { if (alone && job) { setJob(null); return true; } return false; });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -634,6 +636,7 @@ function LookAfter({ c, account, onChange, alone, job: first }: { c: Extract<Loa
     <View>
       <NavRow title="Update it" sub={status === "behind" ? "An update is available" : status === "current" ? "Its inbox is up to date" : "Keep its inbox on the newest code"} state={status === "behind" ? { text: "Update available", good: false } : undefined} onPress={() => setJob("update")} />
       <NavRow title="Co-signer keys" sub="The keys that can add the second signature to a purchase" onPress={() => setJob("keys")} />
+      <NavRow title="Sign its rules" sub={c.signed ? `Signed by its co-signer: revision ${c.signed.revision}` : "Not signed yet: if its website goes down, phones can't open it"} state={c.signed ? undefined : { text: "Not signed", good: false }} onPress={() => setJob("signed")} />
       <NavRow title="Where it lives" sub={c.crowdlock.home ? "Signed by its co-signer keys" : "Not yet signed: a copy elsewhere would look the same"} onPress={() => setJob("home")} />
       {here && <NavRow title="Attestor keys" sub={(c.crowdlock.attestor_keys ?? []).length ? "The keys that approve where a proposal may pay" : "None yet, so no destination can be approved"} state={(c.crowdlock.attestor_keys ?? []).length ? undefined : { text: "None yet", good: false }} onPress={() => setJob("attestors")} />}
       {here && <NavRow title="Destinations" sub="The addresses a proposal is allowed to pay" onPress={() => setJob("destinations")} />}
@@ -648,6 +651,7 @@ function LookAfter({ c, account, onChange, alone, job: first }: { c: Extract<Loa
       {job === "keys" && <><CosignerKeys c={c} account={account} owner={where.owner} repo={where.repo} onChange={onChange} /></>}
       {job === "attestors" && <AttestorKeys c={c} account={account} owner={where.owner} repo={where.repo} onChange={onChange} />}
       {job === "home" && <Home c={c} owner={where.owner} repo={where.repo} onChange={onChange} />}
+      {job === "signed" && <SignRules c={c} onChange={onChange} />}
       {job === "destinations" && <><Destinations c={c} account={account} owner={where.owner} repo={where.repo} onChange={onChange} /></>}
       {job === "proposal" && <><WriteProposal c={c} owner={where.owner} repo={where.repo} onChange={onChange} /></>}
       {job === "maintainers" && <><Text style={s.h2}>Maintainers</Text><MaintainerAdvice /><MaintainerForm owner={where.owner} repo={where.repo} /></>}
@@ -856,6 +860,78 @@ function Home({ c, owner, repo, onChange }: { c: Extract<Loaded, { ok: true }>; 
     {codeView}
     {msg && <Text style={msg.ok ? s.good : s.error}>{msg.text}</Text>}
     <Btn label={busy ? "Publishing…" : published ? "Published" : missing.length ? `Publish (${missing.length} key${missing.length === 1 ? "" : "s"} still to sign)` : "Publish where it lives"} disabled={busy || missing.length > 0 || !path || published} onPress={publish} />
+  </>;
+}
+
+// Signing its rules (spec/signed-file.md). The Crowdlock's file on its website
+// is the draft; the co-signer signs it here, numbered, and it is posted to
+// relays and kept on this phone. From then on phones take their rules from the
+// newest signed file, wherever they find it, and the website's copy only
+// matters once it is signed.
+function SignRules({ c, onChange }: { c: Extract<Loaded, { ok: true }>; onChange: () => void }) {
+  const fp: string = c.crowdlock.declaration.sha256;
+  const [draft, setDraft] = useState<any>(null);
+  const [previous, setPrevious] = useState<any>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => {
+    (async () => {
+      setPrevious(await loadSignedFile(fp));
+      const w = await loadCrowdlock(c.url, fetch, { websiteOnly: true });
+      setDraft(w);
+    })();
+  }, [c.url]);
+  const short = (k: string) => `${k.slice(0, 10)}…${k.slice(-8)}`;
+  const newest = draft?.ok ? signerOf(draft.crowdlock) : null;
+  const anchor: string | null = (ANCHORS as Record<string, string>)[fp] ?? (previous ? signerOf(previous.file) : newest);
+  const from: string | null = previous ? signerOf(previous.file) : anchor;
+  const handing = !!newest && !!from && from !== newest;
+  const co = useCosignerWords(newest ? [newest] : [], "The newest co-signer key's 12 words");
+  const old = useCosignerWords(handing && from ? [from] : [], "The words of the key it replaces");
+  const { revision: _r, ...signedRules } = previous?.file ?? {};
+  const changes = draft?.ok && previous ? lineChanges(JSON.stringify(signedRules, null, 1), JSON.stringify({ ...draft.crowdlock, revision: undefined }, null, 1)) : null;
+  const same = !!changes && changes.every((x: any) => x.kind === "same");
+
+  const sign = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      const declarations: Record<string, string> = {};
+      for (const v of draft.versions) declarations[v.sha256] = v.text;
+      const { revision: _x, ...rules } = draft.crowdlock;
+      const words = await co.words("Confirm it's you, to sign this Crowdlock's rules");
+      const oldWords = handing ? await old.words("Confirm it's you, to hand over to the new key") : null;
+      const bundle = signFileWith({ file: rules, previous, anchor, declarations, words, oldWords: oldWords as any });
+      await co.done(words);
+      if (oldWords) await old.done(oldWords);
+      const relays = [...new Set([...(rules.relays ?? []), ...(rules.spare_relays ?? []), ...FILE_RELAYS])];
+      const posted = await postSignedFile(bundle, relays);
+      await saveSignedFile(fp, c.url, bundle);
+      setPrevious(bundle);
+      setMsg(posted.ok
+        ? { ok: true, text: `Signed and published: revision ${bundle.file.revision}, taken by ${posted.accepted} of ${posted.total} relays. Phones now take its rules from this, even if its website is down.` }
+        : { ok: false, text: `Signed and kept on this phone (revision ${bundle.file.revision}), but no relay took it. Try again on a better connection.` });
+      onChange();
+    } catch (e: any) { setMsg({ ok: false, text: String(e.message ?? e) }); }
+    setBusy(false);
+  };
+
+  if (previous === undefined || draft === null) return <ActivityIndicator />;
+  return <>
+    <Text style={s.h2}>Sign its rules</Text>
+    <Text style={s.note}>Its file is its rulebook. Signed here by its newest co-signer key and numbered, it can be checked by anyone, wherever they find it, so the Crowdlock keeps working if its website goes down. Only the newest signed copy counts, and no phone ever goes back to an older one.</Text>
+    {previous ? <Text style={s.good}>Signed: revision {previous.file.revision}, by {short(signerOf(previous.file) ?? "")}.</Text> : <Text style={s.note}>Never signed yet.</Text>}
+    {!draft.ok && <Text style={s.error}>Its website's copy can't be read, so there's nothing new to sign: {draft.problems[0]}</Text>}
+    {draft.ok && changes && (same ? <Text style={s.note}>Its website's copy is the same as the signed one. Nothing to sign.</Text> : <><Text style={s.p}>What signing changes:</Text><Changes changes={changes.filter((x: any) => x.kind !== "same")} /></>)}
+    {draft.ok && !same && <>
+      <Text style={s.note}>It will be revision {(previous?.file?.revision ?? 0) + 1}, signed by {short(newest!)}.</Text>
+      {co.view}
+      {handing && <>
+        <Text style={s.p}>The co-signer key has changed since {previous ? "the last signed copy" : "the one this app trusts"}, so the old key ({short(from!)}) must hand over to the new one. Its words are needed once.</Text>
+        {old.view}
+      </>}
+      <Btn label={busy ? "Signing…" : "Sign and publish"} disabled={busy || !co.ready || (handing && !old.ready)} onPress={sign} />
+    </>}
+    {msg && <Text style={msg.ok ? s.good : s.error}>{msg.text}</Text>}
   </>;
 }
 

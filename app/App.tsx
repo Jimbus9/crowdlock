@@ -23,8 +23,12 @@ import { StatusBar } from "expo-status-bar";
 // @ts-ignore — plain module shared with the chain tests
 import { takeHome } from "./src/wallet/core.mjs";
 // @ts-ignore — plain module shared with the chain tests
-import { STARTING_LIST, MOVED_ADDRESSES, fileUrlFromOpenLink } from "./src/crowdlocks.mjs";
-import { loadFeeSpeed, loadLook, moveSavedRecords } from "./src/storage";
+import { STARTING_LIST, MOVED_ADDRESSES, fileUrlFromOpenLink, connectSignedFiles } from "./src/crowdlocks.mjs";
+import { loadFeeSpeed, loadLook, moveSavedRecords, loadSignedFile, saveSignedFile, fingerprintForLink } from "./src/storage";
+import { fetchSignedFiles } from "./src/relays.mjs";
+
+// Signed Crowdlock files: kept on this phone, read from relays (spec/signed-file.md).
+connectSignedFiles({ load: loadSignedFile, save: saveSignedFile, fingerprintFor: fingerprintForLink, fetch: fetchSignedFiles });
 import { NETWORK, IS_TEST_MONEY } from "./src/config";
 import { askAfresh } from "./src/wallet/esplora.mjs";
 // The look (one theme file) and the shared parts every screen is built from.

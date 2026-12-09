@@ -19,6 +19,7 @@
 // are relative to <site>/ — that is how this project's own files are laid out.
 // A file published anywhere else has its paths read relative to its own folder.
 
+import { chooseFile, signerOf } from "../../method/js/rulebook.mjs";
 import { checkCrowdlock, checkHome, checkRegisterFiles, membershipStatement, versionsOf, currentVersion, signedVersions, hasSigned } from "../../method/js/crowdlock.mjs";
 import { proposalVersion, stampsFor, destinationHash, relayOnlyCommitments as relayOnly, RELAY_ONLY_PER_LOCK } from "../../method/js/proposals.mjs";
 import { checkProposals } from "../../method/js/proposals.mjs";
@@ -98,6 +99,62 @@ export const PINNED = {
   "29f943a5bf2c110200cb33d0299b00960b19f10f1942d14699aec154b39316df": "https://crowdlock.org/crowdlocks/kop-fund-testnet4.json",
 };
 
+// ---------------------------------------------------------------------------
+// Signed files (spec/signed-file.md)
+//
+// A Crowdlock's rules no longer have to come from its website. Its file,
+// signed by its newest co-signer key and numbered, is posted to relays and
+// kept on this phone; the newest genuine one wins wherever it was found.
+// Authority starts from a co-signer key the app already trusts: the one it
+// ships with for the Crowdlocks below, or the signer of the last signed file
+// this phone accepted. When a Crowdlock has a signed file, an unsigned copy
+// of its file on a website is ignored.
+// ---------------------------------------------------------------------------
+
+/** The co-signer key authority starts from, for the Crowdlocks this app ships with: declaration fingerprint → key. */
+export const ANCHORS = {
+  // The Kop Fund's co-signer key as of November 2026. A new key is handed over to from this one.
+  "3a0a0bca96ec2161d98ff9da05ae885d6b8d68e55ed412bc85dcc7fb16209b96": "03811ead45a2cf0870ba7c2d31b3ca20d2875e02b5dc91b8f3d4e55f9c86baf68b",
+  "29f943a5bf2c110200cb33d0299b00960b19f10f1942d14699aec154b39316df": "022d292cdd06b930b79f74167f14727645aa06c439323e6e4c00070524b9a80341",
+};
+
+/** Relays asked for a signed file before the phone knows a Crowdlock's own. */
+export const DEFAULT_RELAYS = [
+  "wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net", "wss://nostr.mom",
+  "wss://offchain.pub", "wss://relay.snort.social", "wss://nostr-pub.wellorder.net", "wss://relay.nostr.bg",
+];
+
+let signedFiles = null;
+/**
+ * Set once by the app at start: where signed files are kept and how relays
+ * are read. { load(fp), save(fp, url, bundle), fingerprintFor(url), fetch(fp, relays) }.
+ * Left unset (as in tests), loading works from websites exactly as before.
+ */
+export function connectSignedFiles(impl) { signedFiles = impl; }
+
+function pinnedFingerprintFor(url) {
+  return Object.keys(PINNED).find((fp) => sameLink(PINNED[fp], url)) ?? null;
+}
+
+/**
+ * The newest genuine signed file for a Crowdlock, from this phone and its
+ * relays, or null if it has none. { bundle, revision, signer, file,
+ * declarationText, versionTexts } or { conflict: problem }.
+ */
+async function newestSignedFile(fingerprint, relays) {
+  if (!signedFiles || !fingerprint) return null;
+  let stored = null;
+  try { stored = await signedFiles.load(fingerprint); } catch {}
+  const anchor = ANCHORS[fingerprint] ?? (stored ? signerOf(stored.file) : null);
+  if (!anchor) return null;
+  const asked = [...new Set([...(relays ?? []), ...(stored?.file?.relays ?? []), ...DEFAULT_RELAYS])];
+  let found = [];
+  try { found = await signedFiles.fetch(fingerprint, asked); } catch {}
+  const pick = chooseFile(found, { anchor, fingerprint, current: stored });
+  if (!pick.ok) return pick.conflict ? { conflict: pick.problems[0] } : null;
+  return { ...pick.chosen, newer: pick.newer };
+}
+
 /** Are two links the same file? Host case and a trailing slash aside. */
 function sameLink(a, b) {
   const norm = (u) => { try { const x = new URL(String(u)); return `${x.protocol}//${x.host.toLowerCase()}${x.pathname}${x.search}`; } catch { return null; } };
@@ -105,7 +162,7 @@ function sameLink(a, b) {
   return na !== null && nb !== null && na === nb;
 }
 
-export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { limitMs = LOAD_LIMIT_MS, cameFrom = null } = {}) {
+export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { limitMs = LOAD_LIMIT_MS, cameFrom = null, websiteOnly = false } = {}) {
   const fail = (...problems) => ({ ok: false, url, problems });
   const fileUrl = String(url ?? "").trim();
   if (/^http:\/\//i.test(fileUrl)) return fail("a Crowdlock link must start with https://");
@@ -114,13 +171,22 @@ export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { limitMs
   const getText = async (u, max = SMALL_FILE) => { const r = await getLimited(fetchImpl, u, max, limitMs); if (!r.ok) throw new Error(`${r.status} from ${u}`); return r.text; };
   const getJson = async (u, max = SMALL_FILE) => JSON.parse(await getText(u, max));
 
-  let crowdlock;
+  let crowdlock, webProblem = null;
   try { crowdlock = await getJson(fileUrl); }
   catch (e) {
-    return fail(String(e.message).startsWith("404 ")
+    webProblem = String(e.message).startsWith("404 ")
       ? "There's no Crowdlock file at that link. Check it was copied in full."
-      : `could not load the Crowdlock file: ${e.message}`);
+      : `could not load the Crowdlock file: ${e.message}`;
   }
+
+  // The signed file, if this Crowdlock has one, wins over the website's copy;
+  // and it is how a Crowdlock opens when its website is down.
+  let fingerprint = crowdlock?.declaration?.sha256 ?? pinnedFingerprintFor(fileUrl);
+  if (!fingerprint && signedFiles) { try { fingerprint = await signedFiles.fingerprintFor(fileUrl); } catch {} }
+  // (websiteOnly: the website's own copy, for a co-signer about to sign it.)
+  const signed = websiteOnly ? null : await newestSignedFile(fingerprint, crowdlock?.relays);
+  if (signed?.conflict) return fail(signed.conflict);
+  if (!crowdlock && !signed) return fail(webProblem);
 
   // Where it lives. The Crowdlocks this app ships with are pinned: their
   // declaration's fingerprint is tied here to the one link they live at, so a
@@ -131,9 +197,11 @@ export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { limitMs
   // opened from there. Either way the phone goes to the real one, once.
   // Decided before anything else of the file is fetched, so a copy missing
   // its other files still leads to the real one.
+  // (Only when this link's own file loaded: with the website down, the
+  // signed file is what opens, wherever it was found.)
   const pinned = PINNED[crowdlock?.declaration?.sha256];
   const lives = pinned ?? (crowdlock?.home && checkHome(crowdlock).ok ? crowdlock.home.url : null);
-  if (lives && sameLink(lives, fileUrl) === false) {
+  if (crowdlock && lives && sameLink(lives, fileUrl) === false) {
     if (cameFrom) return fail(`it says it lives at ${lives}, but opening that gave a file that says otherwise`);
     const real = await loadCrowdlock(lives, fetchImpl, { limitMs, cameFrom: fileUrl });
     // Only the same Crowdlock: the same declaration, at the place it names.
@@ -144,17 +212,27 @@ export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { limitMs
   }
   const base = baseFor(fileUrl);
   let declarationText;
-  try { declarationText = await getText(resolvePath(crowdlock?.declaration?.file, base)); }
-  catch (e) { return fail(`could not load its declaration: ${e.message}`); }
-
-  // Later versions of its declaration, each checked against its fingerprint.
-  const versionTexts = {};
-  if (Array.isArray(crowdlock?.declaration_versions) && crowdlock.declaration_versions.length > MOST_VERSIONS) {
+  let versionTexts = {};
+  const listed = (signed ? signed.file : crowdlock)?.declaration_versions;
+  if (Array.isArray(listed) && listed.length > MOST_VERSIONS) {
     return fail(`it lists more than ${MOST_VERSIONS} versions of its declaration`);
   }
-  for (const v of Array.isArray(crowdlock?.declaration_versions) ? crowdlock.declaration_versions : []) {
-    try { versionTexts[v.version] = await getText(resolvePath(v.file, base)); }
-    catch (e) { return fail(`could not load version ${v?.version} of its declaration: ${e.message}`); }
+  if (signed) {
+    // The signed file and the declaration texts it carries, all checked
+    // already (checkSigned). The website's copy, if any, is set aside.
+    crowdlock = signed.file;
+    declarationText = signed.declarationText;
+    versionTexts = signed.versionTexts;
+    if (signed.newer) { try { await signedFiles.save(crowdlock.declaration.sha256, fileUrl, signed.bundle); } catch {} }
+  } else {
+    try { declarationText = await getText(resolvePath(crowdlock?.declaration?.file, base)); }
+    catch (e) { return fail(`could not load its declaration: ${e.message}`); }
+
+    // Later versions of its declaration, each checked against its fingerprint.
+    for (const v of Array.isArray(crowdlock?.declaration_versions) ? crowdlock.declaration_versions : []) {
+      try { versionTexts[v.version] = await getText(resolvePath(v.file, base)); }
+      catch (e) { return fail(`could not load version ${v?.version} of its declaration: ${e.message}`); }
+    }
   }
 
   const fileCheck = checkCrowdlock(crowdlock, { declarationText, versionTexts });
@@ -169,7 +247,11 @@ export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { limitMs
   try {
     registrations = await getJson(resolvePath(crowdlock.register.registrations, base), REGISTER_FILE);
     destinations = await getJson(resolvePath(crowdlock.register.destinations, base), REGISTER_FILE);
-  } catch (e) { return fail(`could not load its register: ${e.message}`); }
+  } catch (e) {
+    return fail(signed
+      ? `Its rules are confirmed (signed by its co-signer, revision ${signed.revision}), but its register couldn't be loaded: ${e.message}`
+      : `could not load its register: ${e.message}`);
+  }
 
   const agree = checkRegisterFiles(crowdlock, { registrations, destinations });
   if (!agree.ok) return fail(...agree.problems);
@@ -203,6 +285,8 @@ export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { limitMs
     destinations,
     proposals,
     proposalProblems,
+    // Where its rules came from: a signed file (and which revision), or the website alone.
+    signed: signed ? { revision: signed.revision, signer: signed.signer } : null,
   };
 }
 
