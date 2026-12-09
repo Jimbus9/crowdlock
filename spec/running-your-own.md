@@ -21,7 +21,7 @@ ordinary wallet and no app at all. An instance is *a* Crowdlock, the way a
 particular society is a co-operative. **The Kop Fund is a Crowdlock.** Yours
 will be another, with its own name and its own declaration.
 
-## Crowdlock is six documents, plus your own declaration
+## Crowdlock is seven documents, plus your own declaration
 
 | | Document | General? |
 | --- | --- | --- |
@@ -32,8 +32,9 @@ will be another, with its own name and its own declaration.
 | 5 | Proposal and settlement format | Yes |
 | 6 | Commitment format | Yes |
 | 7 | Published destinations format | Yes |
+| 8 | Signed Crowdlock file | Yes |
 
-The declaration is the only one that is *about* anything. The other six describe
+The declaration is the only one that is *about* anything. The other seven describe
 a mechanism: how a crowd of strangers can commit money towards buying something,
 with nobody ever holding anybody else's money, and no way for anyone to be made
 to pay.
