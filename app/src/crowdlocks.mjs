@@ -20,6 +20,7 @@
 // A file published anywhere else has its paths read relative to its own folder.
 
 import { chooseFile, signerOf } from "../../method/js/rulebook.mjs";
+import { rebuildRegister, recordsFromRegister } from "../../method/js/rebuild.mjs";
 import { checkCrowdlock, checkHome, checkRegisterFiles, membershipStatement, versionsOf, currentVersion, signedVersions, hasSigned } from "../../method/js/crowdlock.mjs";
 import { proposalVersion, stampsFor, destinationHash, relayOnlyCommitments as relayOnly, RELAY_ONLY_PER_LOCK } from "../../method/js/proposals.mjs";
 import { checkProposals } from "../../method/js/proposals.mjs";
@@ -27,6 +28,7 @@ import { esploraChain, EXPLORERS, BACKUP_EXPLORERS } from "./wallet/esplora.mjs"
 import { earlyReleases, readHistory, clocksFor, locksToWatch as watchLocks, locksSeen as seenLocks } from "../../method/js/release.mjs";
 import { checkCosignerXpubs, NETWORKS } from "./wallet/core.mjs";
 import { lockIsGenuine, hrpFor } from "../../method/js/lockrecord.mjs";
+import { memberAddressForOwnerKey } from "../../method/js/verify.mjs";
 
 // The prefix a Crowdlock's addresses carry, as the wallet knows its network.
 const lockHrp = (crowdlock) => NETWORKS[crowdlock?.network]?.network?.bech32 ?? hrpFor(crowdlock?.network);
@@ -127,7 +129,9 @@ export const DEFAULT_RELAYS = [
 let signedFiles = null;
 /**
  * Set once by the app at start: where signed files are kept and how relays
- * are read. { load(fp), save(fp, url, bundle), fingerprintFor(url), fetch(fp, relays) }.
+ * are read. { load(fp), save(fp, url, bundle), fingerprintFor(url), fetch(fp, relays),
+ * records(fp, relays), repost(fp, relays, items), loadRegister(fp), saveRegister(fp, r),
+ * lastRepost(fp), setLastRepost(fp, t) }.
  * Left unset (as in tests), loading works from websites exactly as before.
  */
 export function connectSignedFiles(impl) { signedFiles = impl; }
@@ -153,6 +157,61 @@ async function newestSignedFile(fingerprint, relays) {
   const pick = chooseFile(found, { anchor, fingerprint, current: stored });
   if (!pick.ok) return pick.conflict ? { conflict: pick.problems[0] } : null;
   return { ...pick.chosen, newer: pick.newer };
+}
+
+// How often a phone posts a Crowdlock's records again, and how old a
+// record's newest copy on the relays may get before it is posted again
+// (relays drop posts after about 90 days).
+const REPOST_EVERY = 86400;
+const REPOST_AFTER = 45 * 86400;
+const MOST_REPOSTS = 200;
+
+/**
+ * The register, rebuilt from every copy of its records this phone can find,
+ * and the destinations list from the website or this phone's last copy.
+ * Saves the result, and once a day posts again any record the relays have
+ * lost or will soon drop. Null if nothing at all was found.
+ */
+async function rebuildFromEverywhere(crowdlock, webRegister, webDestinations) {
+  const fp = crowdlock.declaration.sha256;
+  const relays = [...new Set([...(crowdlock.relays ?? []), ...(crowdlock.spare_relays ?? [])])];
+  let saved = null, onRelays = [];
+  try { saved = await signedFiles.loadRegister(fp); } catch {}
+  try { onRelays = await signedFiles.records(fp, relays); } catch {}
+  const items = [
+    ...onRelays.map(({ record, at }) => ({ record, at })),
+    ...(saved?.registrations ? recordsFromRegister(saved.registrations) : []),
+    ...(webRegister ? recordsFromRegister(webRegister) : []),
+  ];
+  const destinations = webDestinations ?? saved?.destinations ?? emptyDestinations(crowdlock);
+  if (!items.length && !saved && !webRegister) return null;
+  const { register } = rebuildRegister(items, crowdlock);
+  try { await signedFiles.saveRegister(fp, { registrations: register, destinations }); } catch {}
+
+  // Keep them alive: what the relays lack, or hold only in old copies.
+  (async () => {
+    try {
+      const last = await signedFiles.lastRepost(fp);
+      const now = Math.floor(Date.now() / 1000);
+      if (last && now - last < REPOST_EVERY) return;
+      const fresh = new Map(onRelays.map((x) => [x.key, x.lastPosted ?? 0]));
+      const mine = recordsFromRegister(register).filter(({ record }) => (fresh.get(JSON.stringify(record)) ?? 0) < now - REPOST_AFTER);
+      if (mine.length) await signedFiles.repost(fp, relays, mine.slice(0, MOST_REPOSTS));
+      await signedFiles.setLastRepost(fp, now);
+    } catch {}
+  })();
+  return { registrations: register, destinations, from: "rebuilt" };
+}
+
+/** An empty destinations list for a Crowdlock, as its file describes it. */
+function emptyDestinations(c) {
+  const hrp = c.network === "mainnet" ? "bc" : c.network === "regtest" ? "bcrt" : "tb";
+  return {
+    format: 1, instance: c.declaration.sha256, updated: null,
+    minimum_age_days: c.destination_wait_days, threshold: c.attestor_threshold,
+    attestors: (c.attestor_keys ?? []).map((k) => memberAddressForOwnerKey(k, hrp)),
+    entries: [],
+  };
 }
 
 /** Are two links the same file? Host case and a trailing slash aside. */
@@ -243,14 +302,29 @@ export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { limitMs
 
 
 
-  let registrations, destinations;
+  let registrations, destinations, registerFrom = "website";
+  let webRegisterProblem = null;
   try {
     registrations = await getJson(resolvePath(crowdlock.register.registrations, base), REGISTER_FILE);
     destinations = await getJson(resolvePath(crowdlock.register.destinations, base), REGISTER_FILE);
   } catch (e) {
-    return fail(signed
-      ? `Its rules are confirmed (signed by its co-signer, revision ${signed.revision}), but its register couldn't be loaded: ${e.message}`
-      : `could not load its register: ${e.message}`);
+    if (!signed) return fail(`could not load its register: ${e.message}`);
+    webRegisterProblem = e.message;
+  }
+  // A Crowdlock with signed rules has no inbox writing its website's
+  // register: every phone rebuilds it from the records it can find (the
+  // relays, this phone's own copy, the website's if it answered), so all of
+  // them agree and none depends on any one of them.
+  if (signed && signedFiles?.records) {
+    const rebuilt = await rebuildFromEverywhere(crowdlock, registrations, destinations);
+    if (!rebuilt) {
+      return fail(`Its rules are confirmed (signed by its co-signer, revision ${signed.revision}), but no copy of its register could be found: the website said ${webRegisterProblem ?? "nothing"}, and no relay or saved copy had it`);
+    }
+    ({ registrations, destinations } = rebuilt);
+    registerFrom = rebuilt.from;
+  }
+  if (!registrations || !destinations) {
+    return fail(`Its rules are confirmed (signed by its co-signer, revision ${signed?.revision}), but its register couldn't be loaded: ${webRegisterProblem}`);
   }
 
   const agree = checkRegisterFiles(crowdlock, { registrations, destinations });
@@ -287,6 +361,9 @@ export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { limitMs
     proposalProblems,
     // Where its rules came from: a signed file (and which revision), or the website alone.
     signed: signed ? { revision: signed.revision, signer: signed.signer } : null,
+    // Where its register came from: "website", or "rebuilt" from the records
+    // this phone found (relays, its own copy, the website's).
+    registerFrom,
   };
 }
 

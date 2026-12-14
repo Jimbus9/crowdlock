@@ -43,14 +43,22 @@ const site = ({ file = rulesWith([keyA]), down = false, registerDown = false } =
 };
 
 /** A phone: its own store, and relays that answer with `onRelays`. */
-let stored = {}, urls = {}, onRelays = [];
-const phone = () => connectSignedFiles({
+let stored = {}, urls = {}, onRelays = [], records = [], savedRegisters = {}, reposted = [], lastRepost = {};
+const phone = (withRegister = false) => connectSignedFiles({
   load: async (f) => stored[f] ?? null,
   save: async (f, url, b) => { stored[f] = b; urls[url] = f; },
   fingerprintFor: async (url) => urls[url] ?? null,
   fetch: async () => onRelays,
+  ...(withRegister ? {
+    records: async () => records,
+    repost: async (f, relays, items) => { reposted.push(...items); return items.length; },
+    loadRegister: async (f) => savedRegisters[f] ?? null,
+    saveRegister: async (f, r) => { savedRegisters[f] = r; },
+    lastRepost: async (f) => lastRepost[f] ?? null,
+    setLastRepost: async (f, t) => { lastRepost[f] = t; },
+  } : {}),
 });
-const reset = () => { stored = {}; urls = {}; onRelays = []; };
+const reset = () => { stored = {}; urls = {}; onRelays = []; records = []; savedRegisters = {}; reposted = []; lastRepost = {}; };
 
 // --- No signed file: as before -----------------------------------------
 phone(); reset();
@@ -116,6 +124,44 @@ check("…and the new key signs on alone after that", (await loadCrowdlock(URL_,
 reset(); onRelays = [r1];
 const noReg = await loadCrowdlock(URL_, site({ down: true, registerDown: true }));
 check("Rules signed but register unreachable: says exactly that", !noReg.ok && /rules are confirmed/.test(noReg.problems[0]), noReg.problems?.[0]?.slice(0, 50) ?? "");
+
+// --- The register, rebuilt with no inbox (method/js/rebuild.mjs) ----------
+const { recordsFromRegister } = await import("../../method/js/rebuild.mjs");
+const realRegister = JSON.parse(readFileSync(join(REPO, base.register.registrations), "utf8"));
+const asRelay = (items, at) => items.map(({ record }) => ({ record, at, key: JSON.stringify(record), lastPosted: at }));
+const nowS = Math.floor(Date.now() / 1000);
+const settle = () => new Promise((r) => setTimeout(r, 20));
+
+// Rules that keep the real test locks' co-signer keys, with this test's key newest.
+const r1x = signFileWith({ file: rulesWith([...base.cosigner_keys, keyA]), previous: null, anchor: keyA, declarations, words: wordsA });
+phone(true); reset(); onRelays = [r1x];
+records = asRelay(recordsFromRegister(realRegister), nowS - 86400);
+const rebuiltDown = await loadCrowdlock(URL_, site({ down: true, registerDown: true }));
+check("WEBSITE AND ITS REGISTER DOWN: the register is rebuilt from the relays", rebuiltDown.ok && rebuiltDown.registerFrom === "rebuilt" && rebuiltDown.register.members.length === realRegister.members.length, rebuiltDown.problems?.[0] ?? "");
+check("…every lock with it", rebuiltDown.ok && rebuiltDown.register.locks.length === realRegister.locks.length);
+check("…and the phone keeps a copy", savedRegisters[fp]?.registrations?.members?.length === realRegister.members.length);
+
+records = []; lastRepost = {}; reposted = [];
+const fromSaved = await loadCrowdlock(URL_, site({ down: true, registerDown: true }));
+check("RELAYS EMPTY TOO: the register opens from the phone's own copy", fromSaved.ok && fromSaved.register.members.length === realRegister.members.length, fromSaved.problems?.[0] ?? "");
+await settle();
+check("…and its records are posted again, since no relay has them", reposted.length === recordsFromRegister(realRegister).length, `${reposted.length} posted`);
+reposted = [];
+await loadCrowdlock(URL_, site({ down: true, registerDown: true })); await settle();
+check("…but not again the same day", reposted.length === 0);
+
+reset(); onRelays = [r1x];
+const oneMember = { ...realRegister, members: realRegister.members.slice(0, 1), locks: [] };
+const extra = recordsFromRegister(realRegister).filter((x) => x.record.address !== oneMember.members[0].address || x.record.type === "lock");
+records = asRelay(extra, nowS - 3600);
+const merged = await loadCrowdlock(URL_, (url) => String(url).endsWith(base.register.registrations) ? Promise.resolve(new Response(JSON.stringify(oneMember), { status: 200 })) : site()(url));
+check("A stale website register is topped up with what the relays hold", merged.ok && merged.register.members.length === realRegister.members.length, merged.problems?.[0] ?? "");
+await settle();
+check("…and only the records the relays lack are posted again", reposted.length > 0 && reposted.length <= oneMember.members.length + 2, `${reposted.length} posted`);
+
+reset(); onRelays = [r1x];
+const nothing = await loadCrowdlock(URL_, site({ down: true, registerDown: true }));
+check("No copy anywhere: it says so", !nothing.ok && /no copy of its register/.test(nothing.problems[0]), nothing.problems?.[0]?.slice(0, 50) ?? "");
 
 console.log("-".repeat(80));
 process.exit(failures === 0 ? 0 : 1);

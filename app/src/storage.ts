@@ -388,3 +388,34 @@ export async function saveSignedFile(fingerprint: string, url: string, bundle: a
 export async function fingerprintForLink(url: string): Promise<string | null> {
   return (await readSigned()).urls[url] ?? null;
 }
+
+// The register of each Crowdlock with signed rules, as this phone last
+// rebuilt it, by declaration fingerprint, and when this phone last posted its
+// records again. Public, like the register itself: kept so the register still
+// opens when no website and no relay has it, and so its records can be posted
+// again before relays drop them.
+const REGISTERS = "crowdlock.registers.v1";
+
+async function readRegisters(): Promise<Record<string, any>> {
+  try { return JSON.parse((await SecureStore.getItemAsync(REGISTERS)) ?? "{}"); } catch { return {}; }
+}
+
+export async function loadSavedRegister(fingerprint: string): Promise<any | null> {
+  return (await readRegisters())[fingerprint]?.register ?? null;
+}
+
+export async function saveRegisterCopy(fingerprint: string, register: any): Promise<void> {
+  const all = await readRegisters();
+  all[fingerprint] = { ...(all[fingerprint] ?? {}), register };
+  await SecureStore.setItemAsync(REGISTERS, JSON.stringify(all));
+}
+
+export async function lastRepostOf(fingerprint: string): Promise<number | null> {
+  return (await readRegisters())[fingerprint]?.reposted ?? null;
+}
+
+export async function setLastRepostOf(fingerprint: string, when: number): Promise<void> {
+  const all = await readRegisters();
+  all[fingerprint] = { ...(all[fingerprint] ?? {}), reposted: when };
+  await SecureStore.setItemAsync(REGISTERS, JSON.stringify(all));
+}

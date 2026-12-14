@@ -6,7 +6,7 @@
 
 import { finalizeEvent, generateSecretKey } from "nostr-tools/pure";
 import { Relay } from "nostr-tools/relay";
-import { recordEventTemplate, announcementTemplate, announcementFromEvent, ANNOUNCE_KIND, ANNOUNCE_TAG, RECORD_KIND } from "../../method/js/inbox.mjs";
+import { recordEventTemplate, recordFromEvent, announcementTemplate, announcementFromEvent, ANNOUNCE_KIND, ANNOUNCE_TAG, RECORD_KIND } from "../../method/js/inbox.mjs";
 import { FILE_KIND, fileEventTemplate, bundleFromEvent } from "../../method/js/rulebook.mjs";
 import { commitmentEventTemplate, commitmentFromEvent, cleanRecord, PROPOSAL_TAG } from "../../method/js/proposals.mjs";
 
@@ -165,4 +165,73 @@ export async function postSignedFile(bundle, relays) {
   }));
   const accepted = results.filter(Boolean).length;
   return { ok: accepted > 0, accepted, total: results.length };
+}
+
+// ---------------------------------------------------------------------------
+// A Crowdlock's records, read and kept alive with no inbox
+// (method/js/rebuild.mjs). Relays drop posts after about 90 days, so phones
+// post the records they hold again. A record posted again says, in its
+// "since" field, the date it was first seen: the event's own time is now, or
+// a relay pruning by age would drop it straight away. Either date is only
+// what the poster says; rebuild.mjs uses the earliest it is given.
+// ---------------------------------------------------------------------------
+
+const RECORD_WINDOW = 90 * 86400;
+const sinceSeconds = (d) => (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? Date.parse(`${d}T00:00:00Z`) / 1000 : null);
+
+/**
+ * Every join and lock record posted for this Crowdlock in the last 90 days,
+ * from every relay asked. [{ record, at, key }], one per distinct record,
+ * `at` the earliest time any copy gives. Says nothing about whether any is
+ * genuine: rebuildRegister checks them.
+ */
+export async function fetchRecords(fingerprint, relays, ms = 8000) {
+  const found = new Map();
+  const since = Math.floor(Date.now() / 1000) - RECORD_WINDOW;
+  await Promise.all(relays.map(async (u) => {
+    let relay;
+    try {
+      relay = await withTimeout(Relay.connect(u), ms);
+      await withTimeout(new Promise((resolve) => {
+        const sub = relay.subscribe([{ kinds: [RECORD_KIND], "#x": [fingerprint], since, limit: 5000 }], {
+          onevent(e) {
+            const record = recordFromEvent(e, fingerprint);
+            if (!record) return;
+            let said = null;
+            try { said = sinceSeconds(JSON.parse(e.content).since); } catch {}
+            const at = Math.min(e.created_at, said ?? Infinity);
+            const key = JSON.stringify(record);
+            const before = found.get(key);
+            if (!before || at < before.at) found.set(key, { record, at, key, lastPosted: Math.max(before?.lastPosted ?? 0, e.created_at) });
+            else before.lastPosted = Math.max(before.lastPosted, e.created_at);
+          },
+          oneose() { sub.close(); resolve(); },
+        });
+      }), ms);
+    } catch {}
+    finally { try { relay?.close(); } catch {} }
+  }));
+  return [...found.values()];
+}
+
+/**
+ * Post records again, each with the date it was first seen. One connection
+ * a relay. Returns how many records at least one relay took.
+ */
+export async function repostRecords(fingerprint, relays, items) {
+  const day = (at) => (Number.isFinite(at) && at > 0 ? new Date(at * 1000).toISOString().slice(0, 10) : undefined);
+  const now = Math.floor(Date.now() / 1000);
+  const events = items.map(({ record, at }) => finalizeEvent(recordEventTemplate({ ...record, since: day(at) }, fingerprint, now), generateSecretKey()));
+  const took = new Set();
+  await Promise.all(relays.map(async (url) => {
+    let relay;
+    try {
+      relay = await withTimeout(Relay.connect(url), TIMEOUT);
+      for (let i = 0; i < events.length; i++) {
+        try { await withTimeout(relay.publish(events[i]), TIMEOUT); took.add(i); } catch {}
+      }
+    } catch {}
+    finally { try { relay?.close(); } catch {} }
+  }));
+  return took.size;
 }
