@@ -22,7 +22,7 @@ import { loadAddedCrowdlocks, saveAddedCrowdlocks, loadSavedLocks, loadSeenKeys,
 import { NETWORK, IS_TEST_MONEY, chain } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
 import { Btn, NavRow, Warning } from "../ui/parts";
-import { finishedLocks, signedHere, SIGNED_WAIT_MS, signedJustNow, allLinks, useRefresh, CheckedLine, Input, walletAccount, LedgerHint, btc, when, s } from "./shared";
+import { useMemberSince, finishedLocks, signedHere, SIGNED_WAIT_MS, signedJustNow, allLinks, useRefresh, CheckedLine, Input, walletAccount, LedgerHint, btc, when, s } from "./shared";
 import type { Go, Loaded, LockTerms, LockRow } from "./shared";
 import { Proposals } from "./proposals";
 
@@ -67,7 +67,7 @@ export function CrowdlockList({ words, address, go }: { words: string; address: 
             <Text style={s.note}>{totals[c.url]
               ? `${btc(totals[c.url].sats)} locked · ${totals[c.url].members} member${totals[c.url].members === 1 ? "" : "s"} with a lock that counts`
               : "Counting what is locked…"}</Text>
-            <Text style={m ? s.good : s.link}>{m ? `You are member ${m.n}` : "Read the declaration and join →"}</Text>
+            <Text style={m ? s.good : s.link}>{m ? "You're a member" : "Read the declaration and join →"}</Text>
           </Pressable>
         );
       })}
@@ -148,6 +148,7 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
   );
 
   const me = membershipOf(c.register, account.address);
+  const since = useMemberSince(c, me ? account.address : null);
   const here = c.crowdlock.network === NETWORK;
   // Signed on this phone a short while ago, and the register hasn't caught up.
   const waitingToJoin = !me && !!signedHere[url] && Date.now() - signedHere[url] < SIGNED_WAIT_MS;
@@ -211,7 +212,7 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
         <Text style={s.link}>Why there is a minimum →</Text>
       </Pressable>
 
-      {me && <Text style={[s.good, { fontSize: 18, marginTop: 8 }]}>You are member {me.n}. Signed {me.signed}.</Text>}
+      {me && <Text style={[s.good, { fontSize: 18, marginTop: 8 }]}>You're a member. {since ?? ""}</Text>}
       {!me && !here && <Text style={s.note}>This Crowdlock uses a different network from this app.</Text>}
       {waitingToJoin && <View style={s.panel}>
         <Text style={[s.p, s.bold]}>You've signed. Waiting for the register.</Text>

@@ -214,6 +214,59 @@ function emptyDestinations(c) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Member since (James, 16 December 2026)
+//
+// A member's date is the block in which money first arrived in any of their
+// locks on this Crowdlock: Bitcoin proves it, so nobody can backdate it. The
+// date a sign-up record carries is said by whoever posted it, so it isn't
+// used. A member who signed but never locked has no date ("Signed, no lock
+// yet"); locks are what count. Taking a lock home and locking again doesn't
+// change it: the first lock stays the first. Shown as month and year for
+// every Crowdlock. Member numbers are no longer shown anywhere: rebuilt from
+// records they can shift, and a number that shifts is worse than none.
+// ---------------------------------------------------------------------------
+
+const firstArrival = new Map(); // explorer + lock address -> unix seconds; a confirmed first payment never changes
+
+/**
+ * When money first arrived, in a block, in any of this member's locks on the
+ * register: unix seconds, or null if none ever held any. One question (or a
+ * few pages) per lock the first time, remembered after.
+ */
+export async function memberSince(crowdlock, register, address, fetchImpl = globalThis.fetch) {
+  const who = String(address ?? "").toLowerCase();
+  const mine = (Array.isArray(register?.locks) ? register.locks : []).filter((l) => String(l.member ?? "").toLowerCase() === who);
+  if (!mine.length) return null;
+  const chain = chainFor(crowdlock, fetchImpl);
+  let earliest = null;
+  for (const l of mine) {
+    const key = `${explorerFor(crowdlock)} ${l.address}`;
+    let at = firstArrival.get(key);
+    if (at === undefined) {
+      try {
+        const h = await readHistory(() => chain.txs(l.address), (last) => chain.txsAfter(l.address, last));
+        const times = h.txs
+          .filter((t) => t.status?.confirmed && Number.isFinite(t.status?.block_time) && (t.vout ?? []).some((o) => o.scriptpubkey_address === l.address))
+          .map((t) => t.status.block_time);
+        at = times.length ? Math.min(...times) : null;
+        // Only a complete history can say which payment was first.
+        if (at !== null && h.complete) firstArrival.set(key, at);
+      } catch { at = null; }
+    }
+    if (at !== null && (earliest === null || at < earliest)) earliest = at;
+  }
+  return earliest;
+}
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** "Member since November 2026", or "Signed, no lock yet". */
+export function memberSinceText(at) {
+  if (!Number.isFinite(at)) return "Signed, no lock yet";
+  const d = new Date(at * 1000);
+  return `Member since ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
 /** Are two links the same file? Host case and a trailing slash aside. */
 function sameLink(a, b) {
   const norm = (u) => { try { const x = new URL(String(u)); return `${x.protocol}//${x.host.toLowerCase()}${x.pathname}${x.search}`; } catch { return null; } };

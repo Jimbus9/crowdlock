@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join, dirname } from "node:path";
 import { newCosignerWords, cosignerKeyFromWords, signFileWith } from "../src/wallet/core.mjs";
-import { loadCrowdlock, connectSignedFiles, ANCHORS } from "../src/crowdlocks.mjs";
+import { loadCrowdlock, connectSignedFiles, ANCHORS, memberSince, memberSinceText } from "../src/crowdlocks.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SITE = "https://crowdlock.org/";
@@ -162,6 +162,31 @@ check("…and only the records the relays lack are posted again", reposted.lengt
 reset(); onRelays = [r1x];
 const nothing = await loadCrowdlock(URL_, site({ down: true, registerDown: true }));
 check("No copy anywhere: it says so", !nothing.ok && /no copy of its register/.test(nothing.problems[0]), nothing.problems?.[0]?.slice(0, 50) ?? "");
+
+// --- Member since: the block of a member's first lock ----------------------
+const who = realRegister.locks[0].member;
+const theirs = realRegister.locks.filter((l) => l.member === who);
+const NOV = Date.UTC(2026, 10, 10) / 1000, DEC = Date.UTC(2026, 11, 2) / 1000;
+// A pretend explorer: the first of their locks got money in November and was
+// later taken home; the others got money in December; a stranger's payment
+// out of the address doesn't count as money arriving.
+const explorer = async (url) => {
+  const m = String(url).match(/\/address\/([^/]+)\/txs$/);
+  if (!m) return new Response("[]", { status: 200 });
+  const addr = m[1];
+  const i = theirs.findIndex((l) => l.address === addr);
+  const arrive = (t) => ({ txid: `${addr}-${t}`, status: { confirmed: true, block_time: t, block_height: 1 }, vin: [], vout: [{ scriptpubkey_address: addr, value: 200000 }] });
+  const leave = { txid: `${addr}-out`, status: { confirmed: true, block_time: NOV - 86400 * 30, block_height: 1 }, vin: [], vout: [{ scriptpubkey_address: "tb1qsomewhereelse", value: 1 }] };
+  const txs = i === 0 ? [arrive(NOV + 3600), arrive(NOV), leave] : i > 0 ? [arrive(DEC)] : [];
+  return new Response(JSON.stringify(txs), { status: 200 });
+};
+const sinceAt = await memberSince(base, realRegister, who, explorer);
+check("Member since: the block where money first reached any of their locks", sinceAt === NOV, String(sinceAt));
+check("…shown as month and year", memberSinceText(sinceAt) === "Member since November 2026", memberSinceText(sinceAt));
+check("A member with no lock: \"Signed, no lock yet\"", memberSinceText(await memberSince(base, realRegister, "tb1qnobodyatall", explorer)) === "Signed, no lock yet");
+const emptyExplorer = async () => new Response("[]", { status: 200 });
+const otherMember = realRegister.members.find((m) => !realRegister.locks.some((l) => l.member === m.address));
+if (otherMember) check("A member whose locks never held money has no date", (await memberSince(base, realRegister, otherMember.address, emptyExplorer)) === null);
 
 console.log("-".repeat(80));
 process.exit(failures === 0 ? 0 : 1);

@@ -10,7 +10,7 @@ import type { TextInputProps } from "react-native";
 import { accountFromWords, ledgerAccountFrom } from "../wallet/core.mjs";
 import { isLedgerWallet, readLedgerWallet, ledgerUser, ledgerAppFor } from "../ledgerDevice";
 // @ts-ignore — plain module shared with the chain tests
-import { STARTING_LIST } from "../crowdlocks.mjs";
+import { STARTING_LIST, memberSince, memberSinceText } from "../crowdlocks.mjs";
 import { loadAddedCrowdlocks, loadFeeSpeed, saveFeeSpeed, loadWalletText, loadOldEntry, saveWordsWallet, saveLedgerWallet, readWords } from "../storage";
 import type { FeeSpeed } from "../storage";
 import { NETWORK, chain } from "../config";
@@ -498,4 +498,22 @@ export function setStyles(t: Theme) {
   if (styledDark === t.dark) return;
   Object.assign(s, makeStyles(t));
   styledDark = t.dark;
+}
+
+/**
+ * "Member since November 2026" (or "Signed, no lock yet") for this address
+ * on this Crowdlock, from the block of its first lock (memberSince). Null
+ * while the chain is being asked, or if it can't be.
+ */
+export function useMemberSince(c: { url: string; crowdlock: any; register: any } | null | undefined, address: string | null | undefined): string | null {
+  const [text, setText] = useState<string | null>(null);
+  const locks = c?.register?.locks?.length ?? 0;
+  useEffect(() => {
+    let live = true;
+    setText(null);
+    if (!c || !address) return;
+    memberSince(c.crowdlock, c.register, address).then((at: number | null) => { if (live) setText(memberSinceText(at)); }).catch(() => {});
+    return () => { live = false; };
+  }, [c?.url, address, locks]);
+  return text;
 }

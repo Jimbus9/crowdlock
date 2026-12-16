@@ -23,7 +23,7 @@ import { NETWORK, chain } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
 import { Btn, NavRow, Warning } from "../ui/parts";
 import {
-  whileOpen, finishedLocks, signedHere, markSignedJustNow, useBack, Input, walletAccount, LedgerHint, btc, when, lengthLabel, SPEED_LABEL, VB_HOME, VB_AGAIN,
+  useMemberSince, whileOpen, finishedLocks, signedHere, markSignedJustNow, useBack, Input, walletAccount, LedgerHint, btc, when, lengthLabel, SPEED_LABEL, VB_HOME, VB_AGAIN,
   VB_WAITING, useFeeRate, aboutFee, FeeChoice, SumRow, Changes, s, signingAccount,
 } from "./shared";
 import type { Go, Loaded, LockTerms, LockRow } from "./shared";
@@ -52,6 +52,7 @@ export function SignScreen({ words, url, go }: { words: string; url: string; go:
   const name: string = c.crowdlock.name;
   const back = () => go({ name: "crowdlock", words, url });
   const me = membershipOf(c.register, account.address);
+  const since = useMemberSince(c, me ? account.address : null);
 
   const join = async () => {
     setBusy(true); setResult(null);
@@ -70,7 +71,7 @@ export function SignScreen({ words, url, go }: { words: string; url: string; go:
     }
     const r = await submitJoin(c.crowdlock, { address: account.address, signature });
     if (r.ok) signedHere[url] = Date.now();
-    setResult(r.ok ? { ok: true, text: `You are member ${r.n}.` } : { ok: false, text: r.error + (r.alternative ? ` You can still ${r.alternative}.` : "") });
+    setResult(r.ok ? { ok: true, text: "You're a member. Your date counts from your first lock." } : { ok: false, text: r.error + (r.alternative ? ` You can still ${r.alternative}.` : "") });
     setBusy(false);
     if (r.ok) setTimeout(load, 4000);
   };
@@ -90,7 +91,7 @@ export function SignScreen({ words, url, go }: { words: string; url: string; go:
     const p = await postToRelays(c.crowdlock, { type: "join", address: account.address, signature });
     if (p.ok) markSignedJustNow(c, account.address);
     setResult(p.ok
-      ? { ok: true, text: `Signed version ${toSign.current.version} and sent. The register will show it within a few minutes. You are still member ${me!.n}.` }
+      ? { ok: true, text: `Signed version ${toSign.current.version} and sent. The register will show it within a few minutes.` }
       : { ok: false, text: "It couldn't be sent just now. Your signature is fine. Check your connection, or turn off any VPN, and try again." });
     setBusy(false);
   };
@@ -131,7 +132,7 @@ export function SignScreen({ words, url, go }: { words: string; url: string; go:
     <View>
       <Text style={s.kick}>Step 2 of 6: Sign</Text>
       <Text style={s.h1}>{me ? "You have joined" : "Signed"}</Text>
-      <Text style={s.good}>{me ? `You are member ${me.n} of ${name}. Signed ${me.signed}.` : result!.text}</Text>
+      <Text style={s.good}>{me ? `You're a member of ${name}.${since ? ` ${since}.` : ""}` : result!.text}</Text>
       {!me && <Text style={s.p}>The register takes a few minutes to add you, and up to an hour for a Crowdlock that has only just been started. {name}'s page will say "waiting" until then. You don't need to sign again.</Text>}
       <Text style={s.p}>Next is getting bitcoin into this wallet, then locking it. There is no hurry.</Text>
       <Btn label={`Back to ${name}`} onPress={back} />
