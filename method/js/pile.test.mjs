@@ -84,6 +84,20 @@ check("A payment made before a later rule still counts as paid", p.paid === 9908
 p = await read([rec(0, "aa")], { results: { aa: { valid: false, reason: "destination not permitted: it was revoked" } } });
 check("…and a commitment to it never paid is refused, not counted", p.paid === 0 && p.count === 0 && p.refused.length === 1);
 
+// No repository (signed rules, James 18 December 2026): the pile is what the
+// relays hold, and it keeps counting after closing; the co-signer decides.
+const noRepo = (relay, now) => readPile({ crowdlock, register, destinations: null, proposal,
+  fetchPile: async () => { throw new Error("a Crowdlock with no repository was asked for its pile file"); },
+  relayItems: async () => relay, check: async (r) => ({ valid: true, committedSats: 40000, coin: `${r.tx}:0` }),
+  payment: async () => null, txidOf: () => null, now, noRepository: true });
+const early = { type: "commitment", record: rec(0, "a1"), at: Date.parse("2027-01-03T00:00:00Z") / 1000 };
+p = await noRepo([relayOnly, early], NOW);
+check("No repository: its pile file is never asked for", p.unreadable === null && p.count === 2);
+check("…relay commitments still count a week after closing", p.count === 2 && p.sats === 80000);
+check("…in the order they carry, earliest first", settleOrder(p.good)[0].record.tx === "a1");
+p = await noRepo([late], Date.parse("2027-01-30T00:00:00Z"));
+check("…but one posted after closing still never counts", p.count === 0);
+
 console.log("-".repeat(80));
 console.log(failures === 0 ? "A pile is added up the same way for the app and the website." : `${failures} check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

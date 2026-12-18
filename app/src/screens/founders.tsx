@@ -545,7 +545,7 @@ export function LookAfterScreen({ words, url, job }: { words: string; url: strin
     <View>
       <Text style={s.kick}>For its founder and maintainers</Text>
       <Text style={s.h1}>Look after {c.crowdlock.name}</Text>
-      <Text style={s.p}>Most members never need this page. Everything here needs the GitHub account of the founder or of a maintainer they have added.</Text>
+      <Text style={s.p}>Most members never need this page. Signing its rules needs only its co-signer key. The other jobs still need the GitHub account of the founder or of a maintainer they have added.</Text>
       {repoFromFileUrl(c.url)
         ? <LookAfter c={c} account={account} onChange={load} alone job={job} />
         : <Text style={s.note}>This Crowdlock isn't published from GitHub, so the app can't change it.</Text>}
@@ -637,7 +637,8 @@ function LookAfter({ c, account, onChange, alone, job: first }: { c: Extract<Loa
       <NavRow title="Update it" sub={status === "behind" ? "An update is available" : status === "current" ? "Its inbox is up to date" : "Keep its inbox on the newest code"} state={status === "behind" ? { text: "Update available", good: false } : undefined} onPress={() => setJob("update")} />
       <NavRow title="Co-signer keys" sub="The keys that can add the second signature to a purchase" onPress={() => setJob("keys")} />
       <NavRow title="Sign its rules" sub={c.signed ? `Signed by its co-signer: revision ${c.signed.revision}` : "Not signed yet: if its website goes down, phones can't open it"} state={c.signed ? undefined : { text: "Not signed", good: false }} onPress={() => setJob("signed")} />
-      <NavRow title="Where it lives" sub={c.crowdlock.home ? "Signed by its co-signer keys" : "Not yet signed: a copy elsewhere would look the same"} onPress={() => setJob("home")} />
+      {/* Signed rules do this job: a copy anywhere is the same Crowdlock, checked by its signature. */}
+      {!c.signed && <NavRow title="Where it lives" sub={c.crowdlock.home ? "Signed by its co-signer keys" : "Not yet signed: a copy elsewhere would look the same"} onPress={() => setJob("home")} />}
       {here && <NavRow title="Attestor keys" sub={(c.crowdlock.attestor_keys ?? []).length ? "The keys that approve where a proposal may pay" : "None yet, so no destination can be approved"} state={(c.crowdlock.attestor_keys ?? []).length ? undefined : { text: "None yet", good: false }} onPress={() => setJob("attestors")} />}
       {here && <NavRow title="Destinations" sub="The addresses a proposal is allowed to pay" onPress={() => setJob("destinations")} />}
       {here && <NavRow title="Write a proposal" sub="Put a purchase to the members" onPress={() => setJob("proposal")} />}
@@ -877,7 +878,22 @@ function SignRules({ c, onChange }: { c: Extract<Loaded, { ok: true }>; onChange
   useEffect(() => {
     (async () => {
       setPrevious(await loadSignedFile(fp));
-      const w = await loadCrowdlock(c.url, fetch, { websiteOnly: true });
+      const w: any = await loadCrowdlock(c.url, fetch, { websiteOnly: true });
+      // The rules to sign: the website's file, with its proposals and its
+      // destinations list inside (James, 18 December 2026), so all three
+      // travel and are checked together.
+      if (w.ok) {
+        const { proposals: _p, destinations: _d, revision: _r, ...plain } = w.crowdlock;
+        const rules: any = { ...plain };
+        if (plain.register?.proposals) {
+          try {
+            const r = await fetch(resolvePath(plain.register.proposals, baseFor(c.url)), { cache: "no-store" });
+            if (r.ok) rules.proposals = await r.json();
+          } catch {}
+        }
+        if (w.destinations?.entries?.length) rules.destinations = w.destinations;
+        w.rules = rules;
+      }
       setDraft(w);
     })();
   }, [c.url]);
@@ -889,7 +905,7 @@ function SignRules({ c, onChange }: { c: Extract<Loaded, { ok: true }>; onChange
   const co = useCosignerWords(newest ? [newest] : [], "The newest co-signer key's 12 words");
   const old = useCosignerWords(handing && from ? [from] : [], "The words of the key it replaces");
   const { revision: _r, ...signedRules } = previous?.file ?? {};
-  const changes = draft?.ok && previous ? lineChanges(JSON.stringify(signedRules, null, 1), JSON.stringify({ ...draft.crowdlock, revision: undefined }, null, 1)) : null;
+  const changes = draft?.ok && previous ? lineChanges(JSON.stringify(signedRules, null, 1), JSON.stringify(draft.rules, null, 1)) : null;
   const same = !!changes && changes.every((x: any) => x.kind === "same");
 
   const sign = async () => {
@@ -897,7 +913,7 @@ function SignRules({ c, onChange }: { c: Extract<Loaded, { ok: true }>; onChange
     try {
       const declarations: Record<string, string> = {};
       for (const v of draft.versions) declarations[v.sha256] = v.text;
-      const { revision: _x, ...rules } = draft.crowdlock;
+      const rules = draft.rules;
       const words = await co.words("Confirm it's you, to sign this Crowdlock's rules");
       const oldWords = handing ? await old.words("Confirm it's you, to hand over to the new key") : null;
       const bundle = signFileWith({ file: rules, previous, anchor, declarations, words, oldWords: oldWords as any });

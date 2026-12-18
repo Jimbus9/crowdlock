@@ -325,6 +325,17 @@ Submission order is used because it is already recorded, timestamped and public
 in the repository, so anybody can verify that the rule was followed. Unsettled
 commitments are harmless: those coins never moved.
 
+**A Crowdlock with no repository** (signed rules, `signed-file.md`; decided 18
+December 2026) has no record of when each commitment arrived: the time on a
+relay post is whatever its poster says. There, **the co-signer is the judge of
+the order**: its software lists the commitments posted while the proposal was
+gathering, earliest first by the time each carries (ties by payment id),
+completes them in that order and stops at the target. The completions are
+signed and public, so anybody can see who got in. What nobody can prove is that
+the times were honest or that the co-signer followed them exactly: that is the
+same trust already placed in the co-signer to sign only what the rules allow,
+and it is spread when the co-signer is several keys.
+
 ### If the network refuses a payment, the co-signer stops
 
 Payments are sent in submission order. If the network refuses one (a fee

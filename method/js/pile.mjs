@@ -28,7 +28,7 @@ import { checkPileShape, noticeIsGenuine, stillTakingCommitments, relayOnlyCommi
 import { memberAddressForOwnerKey } from "./verify.mjs";
 import { hrpFor } from "./lockrecord.mjs";
 
-export async function readPile({ crowdlock, register, destinations, proposal: p, fetchPile, relayItems, check, payment, txidOf, ownerPubkey = null, now = Date.now() }) {
+export async function readPile({ crowdlock, register, destinations, proposal: p, fetchPile, relayItems, check, payment, txidOf, ownerPubkey = null, now = Date.now(), noRepository = false }) {
   const hrp = hrpFor(crowdlock?.network);
   const genuine = (n) => { try { return noticeIsGenuine(n, { crowdlock, hash: p.hash, hrp, addressOf: memberAddressForOwnerKey }).ok === true; } catch { return false; } };
   const items = [];
@@ -37,7 +37,13 @@ export async function readPile({ crowdlock, register, destinations, proposal: p,
   // No pile yet (404) is an empty pile. Anything else that stops it being
   // read is said, never shown as nothing committed.
   let unreadable = null;
-  try {
+  // A Crowdlock with no repository (its rules signed, its register rebuilt
+  // by every phone: James, 18 December 2026) has no pile file. Its pile is
+  // what the relays hold, posted while the proposal was gathering, and they
+  // keep counting after it closes: the co-signer completes them in the order
+  // its phone lists them and stops at the target, and the completions,
+  // signed and public, show who got in.
+  if (!noRepository) try {
     const r = await fetchPile();
     if (r.ok) {
       const file = await r.json();
@@ -53,8 +59,14 @@ export async function readPile({ crowdlock, register, destinations, proposal: p,
   // the repository's record does, since a late one could carry any date. And
   // only those the inbox itself would take (relayOnlyCommitments).
   const relaysCount = stillTakingCommitments(p, now / 1000);
-  for (const it of relayOnlyCommitments(await relayItems(), { crowdlock, register, inPile, proposal: p })) {
-    if (it.type === "commitment" && !relaysCount) continue;
+  const fromRelays = relayOnlyCommitments(await relayItems(), { crowdlock, register, inPile, proposal: p });
+  // With no repository, the relays are the whole record: earliest first, by
+  // the time each carries, ties by payment id, so every phone lists them in
+  // the same order whatever order the relays answered in.
+  if (noRepository) fromRelays.sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity) || String(a.record?.tx ?? "").localeCompare(String(b.record?.tx ?? "")));
+  for (const it of fromRelays) {
+    if (it.type === "commitment" && !relaysCount && !noRepository) continue;
+    if (noRepository) { items.push(it); continue; }
     // Not yet in the repository: ordered after everything that is.
     items.push(it.type === "commitment" ? { ...it, at: Math.max(it.at ?? 0, ...items.map((x) => x.at ?? 0)) + 1 } : it);
   }

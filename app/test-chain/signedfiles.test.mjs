@@ -188,5 +188,18 @@ const emptyExplorer = async () => new Response("[]", { status: 200 });
 const otherMember = realRegister.members.find((m) => !realRegister.locks.some((l) => l.member === m.address));
 if (otherMember) check("A member whose locks never held money has no date", (await memberSince(base, realRegister, otherMember.address, emptyExplorer)) === null);
 
+// --- Proposals and destinations inside the signed rules --------------------
+const realProposals = JSON.parse(readFileSync(join(REPO, base.register.proposals), "utf8"));
+const realDestinations = JSON.parse(readFileSync(join(REPO, base.register.destinations), "utf8"));
+reset();
+const withProps = signFileWith({ file: { ...rulesWith([...base.cosigner_keys, keyA]), proposals: realProposals, destinations: realDestinations }, previous: null, anchor: keyA, declarations, words: wordsA });
+onRelays = [withProps]; records = asRelay(recordsFromRegister(realRegister), nowS - 86400);
+const wp = await loadCrowdlock(URL_, site({ down: true, registerDown: true }));
+check("WEBSITE DOWN: proposals come from the signed rules", wp.ok && wp.proposals.length === realProposals.proposals.length, wp.problems?.[0] ?? `${wp.proposals?.length}`);
+check("…and the destinations list with them", wp.ok && wp.destinations.entries.length === realDestinations.entries.length);
+reset(); onRelays = [r1x]; records = asRelay(recordsFromRegister(realRegister), nowS - 86400);
+const noProps = await loadCrowdlock(URL_, site());
+check("Signed rules with no proposals: the website's proposals file is ignored", noProps.ok && noProps.proposals.length === 0, `${noProps.proposals?.length}`);
+
 console.log("-".repeat(80));
 process.exit(failures === 0 ? 0 : 1);

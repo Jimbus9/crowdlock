@@ -183,7 +183,10 @@ async function rebuildFromEverywhere(crowdlock, webRegister, webDestinations) {
     ...(saved?.registrations ? recordsFromRegister(saved.registrations) : []),
     ...(webRegister ? recordsFromRegister(webRegister) : []),
   ];
-  const destinations = webDestinations ?? saved?.destinations ?? emptyDestinations(crowdlock);
+  // The destinations list travels in the signed rules (each entry still
+  // checked against the attestor keys and its stamp on the chain); before a
+  // Crowdlock's rules carry one, the website's or this phone's last copy.
+  const destinations = crowdlock.destinations ?? webDestinations ?? saved?.destinations ?? emptyDestinations(crowdlock);
   if (!items.length && !saved && !webRegister) return null;
   const { register } = rebuildRegister(items, crowdlock);
   try { await signedFiles.saveRegister(fp, { registrations: register, destinations }); } catch {}
@@ -386,7 +389,15 @@ export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { limitMs
   // Proposals, if it publishes any. A proposals file that doesn't check is
   // reported, not fatal: the Crowdlock itself is still fine to show.
   let proposals = [], proposalProblems = [];
-  if (crowdlock.register.proposals) {
+  if (signed) {
+    // A Crowdlock with signed rules publishes its proposals inside them
+    // (James, 18 December 2026): publishing one is signing a new revision.
+    // A website's proposals file is set aside, like its copy of the rules.
+    if (crowdlock.proposals) {
+      const pc = checkProposals(crowdlock.proposals, crowdlock);
+      proposals = pc.proposals; proposalProblems = pc.problems;
+    }
+  } else if (crowdlock.register.proposals) {
     try {
       const r = await getLimited(fetchImpl, resolvePath(crowdlock.register.proposals, base), SMALL_FILE * 10, limitMs);
       if (r.ok) {

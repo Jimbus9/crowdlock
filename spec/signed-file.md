@@ -14,6 +14,15 @@ One new field: `"revision"`, a whole number, 1 or more. Each published change ge
 
 Nothing else in the file changes.
 
+## Proposals and destinations travel inside it
+
+**Added 18 December 2026.** The signed file may carry two more fields:
+
+- `"proposals"`: the Crowdlock's proposals, in the format of `proposal-and-settlement.md` ("Publishing a proposal"). **Publishing a proposal is signing a new revision** with it added. A website's proposals file is ignored once a Crowdlock has signed rules.
+- `"destinations"`: its destinations list, in the format of `destinations-format.md`. Every entry is still checked against the attestor keys and its stamp on the chain, exactly as before; the co-signer's signature adds to those checks and replaces none of them.
+
+Why the co-signer key: it has to sign every payment a proposal makes, so a proposal it won't back can never pay out. Letting the same key publish it gives nobody a power they didn't already have.
+
 ## Who signs
 
 The Crowdlock's **newest co-signer key** (the last one in `cosigner_keys`): the key that already speaks for it. Only that key may declare a proposal dead, and a new lock may name only that key.

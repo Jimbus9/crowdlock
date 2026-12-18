@@ -62,12 +62,15 @@ function readPile(c: Extract<Loaded, { ok: true }>, p: any, account: any): Promi
     payment: (record: any) => commitmentPayment({ record, chain, crowdlock: c.crowdlock, proposal: p, network: NETWORK }),
     txidOf: commitmentTxid,
     ownerPubkey: account?.publicKey ?? null,
+    // Signed rules, no repository: the pile is what the relays hold.
+    noRepository: !!c.signed,
   }) as Promise<Pile>;
 }
 
 /** Has this wallet already committed to this proposal? Read from the Crowdlock's own published pile. */
 export async function inPile(c: Extract<Loaded, { ok: true }>, p: any, publicKey: string): Promise<boolean> {
   try {
+    if (c.signed) return (await readPile(c, p, { publicKey })).mine.length > 0;
     if (!c.crowdlock.register?.proposals) return false;
     const r = await fetch(resolvePath(pilePath(c.crowdlock.register.proposals, p.hash), baseFor(c.url)), { cache: "no-store" });
     if (!r.ok) return false;
