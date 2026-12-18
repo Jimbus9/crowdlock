@@ -9,7 +9,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join, dirname } from "node:path";
 import { newCosignerWords, cosignerKeyFromWords, signFileWith } from "../src/wallet/core.mjs";
-import { loadCrowdlock, connectSignedFiles, ANCHORS, memberSince, memberSinceText } from "../src/crowdlocks.mjs";
+import { loadCrowdlock, connectSignedFiles, ANCHORS, memberSince, memberSinceText, rulesWithProposal, destinationsOf, rulesWithDestinations } from "../src/crowdlocks.mjs";
+import { proposalHash, fieldsOf } from "../../method/js/proposals.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SITE = "https://crowdlock.org/";
@@ -200,6 +201,24 @@ check("…and the destinations list with them", wp.ok && wp.destinations.entries
 reset(); onRelays = [r1x]; records = asRelay(recordsFromRegister(realRegister), nowS - 86400);
 const noProps = await loadCrowdlock(URL_, site());
 check("Signed rules with no proposals: the website's proposals file is ignored", noProps.ok && noProps.proposals.length === 0, `${noProps.proposals?.length}`);
+
+// --- Publishing straight into signed rules, no repository ------------------
+let dupeErr = "";
+try { rulesWithProposal(withProps.file, realProposals.proposals[0]); } catch (e) { dupeErr = e.message; }
+check("A proposal already published can't be published again", /already published/.test(dupeErr));
+const newProp = { ...realProposals.proposals[0], title: "A new test purchase", opens: "2026-12-20T00:00:00Z", closes: "2026-12-27T00:00:00Z", settles_by: "2026-12-30T00:00:00Z" };
+delete newProp.hash; delete newProp.target;
+newProp.hash = proposalHash(fieldsOf(newProp, fp));
+newProp.target = { sats: 10000, rate: "1 BTC = 100000.00 GBP", at: newProp.opens };
+const r3p = signFileWith({ file: rulesWithProposal(withProps.file, newProp), previous: withProps, anchor: keyA, declarations, words: wordsA });
+reset(); onRelays = [withProps, r3p]; records = asRelay(recordsFromRegister(realRegister), nowS - 86400);
+const afterPub = await loadCrowdlock(URL_, site({ down: true, registerDown: true }));
+check("A proposal signed into the rules appears, with no website", afterPub.ok && afterPub.signed.revision === 2 && afterPub.proposals.some((x) => x.hash === newProp.hash), afterPub.problems?.[0] ?? "");
+check("…and the earlier ones are all still there", afterPub.ok && afterPub.proposals.length === realProposals.proposals.length + 1);
+const d0 = destinationsOf(r3p.file);
+const extraEntry = { ...d0.entries.at(-1), index: d0.entries.length + 1, text: "copied entry" };
+const r4 = signFileWith({ file: rulesWithDestinations(r3p.file, { ...d0, entries: [...d0.entries, extraEntry] }), previous: r3p, anchor: keyA, declarations, words: wordsA });
+check("A destinations list signed into the rules travels with them", r4.file.destinations.entries.length === d0.entries.length + 1 && r4.file.proposals.proposals.length === realProposals.proposals.length + 1);
 
 console.log("-".repeat(80));
 process.exit(failures === 0 ? 0 : 1);

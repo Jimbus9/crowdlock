@@ -207,7 +207,7 @@ async function rebuildFromEverywhere(crowdlock, webRegister, webDestinations) {
 }
 
 /** An empty destinations list for a Crowdlock, as its file describes it. */
-function emptyDestinations(c) {
+export function emptyDestinations(c) {
   const hrp = c.network === "mainnet" ? "bc" : c.network === "regtest" ? "bcrt" : "tb";
   return {
     format: 1, instance: c.declaration.sha256, updated: null,
@@ -268,6 +268,35 @@ export function memberSinceText(at) {
   if (!Number.isFinite(at)) return "Signed, no lock yet";
   const d = new Date(at * 1000);
   return `Member since ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
+// ---------------------------------------------------------------------------
+// Changing signed rules from the app, with no repository (James, 18 December
+// 2026): publishing a proposal or adding a destination is signing the next
+// revision with it in. These build that next revision's rules; the co-signer
+// signs them (signFileWith).
+// ---------------------------------------------------------------------------
+
+/** The rules of the last signed revision, with this proposal added. Throws if it can't be published. */
+export function rulesWithProposal(previousFile, proposal) {
+  const { revision: _r, ...rules } = previousFile;
+  const file = rules.proposals ?? { format: "crowdlock-proposals/1", instance: rules.declaration.sha256, proposals: [] };
+  if (file.proposals.some((p) => p.hash === proposal.hash)) throw new Error("That proposal is already published.");
+  const after = { ...file, proposals: [...file.proposals, proposal] };
+  const r = checkProposals(after, rules);
+  if (r.problems?.length) throw new Error(`That proposal can't be published: ${r.problems.join("; ")}`);
+  return { ...rules, proposals: after };
+}
+
+/** The destinations list of the last signed revision (or an empty one), to add the next entry to. */
+export function destinationsOf(previousFile) {
+  return previousFile.destinations ?? emptyDestinations(previousFile);
+}
+
+/** The rules of the last signed revision, with this destinations list. */
+export function rulesWithDestinations(previousFile, destinations) {
+  const { revision: _r, ...rules } = previousFile;
+  return { ...rules, destinations };
 }
 
 /** Are two links the same file? Host case and a trailing slash aside. */
