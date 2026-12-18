@@ -41,6 +41,9 @@ export function SignScreen({ words, url, go }: { words: string; url: string; go:
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const load = useCallback(async () => { setC(await loadCrowdlock(url)); }, [url]);
   useEffect(() => { load(); }, [load]);
+  // Every hook before any early return: React needs the same ones on every render.
+  const isMember = !!(c && c.ok && membershipOf(c.register, account.address));
+  const since = useMemberSince(c && c.ok ? c : null, isMember ? account.address : null);
 
   if (!c) return <ActivityIndicator style={{ marginTop: 60 }} />;
   if (!c.ok) return (
@@ -52,7 +55,6 @@ export function SignScreen({ words, url, go }: { words: string; url: string; go:
   const name: string = c.crowdlock.name;
   const back = () => go({ name: "crowdlock", words, url });
   const me = membershipOf(c.register, account.address);
-  const since = useMemberSince(c, me ? account.address : null);
 
   const join = async () => {
     setBusy(true); setResult(null);

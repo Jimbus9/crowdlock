@@ -138,6 +138,10 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
     return () => clearInterval(t);
   }, [url, c, load, account.address]);
 
+  // Every hook before any early return: React needs the same ones on every render.
+  const isMember = !!(c && c.ok && membershipOf(c.register, account.address));
+  const since = useMemberSince(c && c.ok ? c : null, isMember ? account.address : null);
+
   if (!c) return <ActivityIndicator style={{ marginTop: 60 }} />;
   if (!c.ok) return (
     <View>
@@ -148,7 +152,6 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
   );
 
   const me = membershipOf(c.register, account.address);
-  const since = useMemberSince(c, me ? account.address : null);
   const here = c.crowdlock.network === NETWORK;
   // Signed on this phone a short while ago, and the register hasn't caught up.
   const waitingToJoin = !me && !!signedHere[url] && Date.now() - signedHere[url] < SIGNED_WAIT_MS;
