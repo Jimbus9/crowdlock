@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Registration format — Crowdlock</title>
+<meta name="description" content="What a membership record is, how to make one and how to check one.">
+<link rel="canonical" href="https://crowdlock.org/spec/registration-format.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Crowdlock">
+<meta property="og:title" content="Registration format — Crowdlock">
+<meta property="og:description" content="What a membership record is, how to make one and how to check one.">
+<meta property="og:url" content="https://crowdlock.org/spec/registration-format.html">
+<meta property="og:image" content="https://crowdlock.org/assets/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<!-- Generated from spec/registration-format.md by method/site/build.mjs. Edit the Markdown, not this page. -->
+
+<header class="top"><div class="wrap">
+  <a class="brand" href=".././">
+    <svg class="mark" width="40" height="40" viewBox="0 0 96 100" role="img" aria-label="Crowdlock"><path d="M9,78 V55 a13,13 0 0 1 26,0 V78 M35,55 a13,13 0 0 1 26,0 V78 M61,55 a13,13 0 0 1 26,0 V78"></path><circle cx="22" cy="27" r="7.5"></circle><circle cx="74" cy="27" r="7.5"></circle><circle class="mid" cx="48" cy="27" r="7.5"></circle></svg>
+    Crowdlock
+  </a>
+  <nav aria-label="Main">
+    <a href="../spec/" aria-current="true">The documents</a>
+    <a href="../reviewing.html">Reviewing</a>
+    <a href="https://github.com/Jimbus9/crowdlock">Source</a>
+  </nav>
+</div></header>
+
+<main class="wrap doc">
+<h1 id="registration-format">Registration format</h1>
+<p><strong>Version 1 · 24 October 2026</strong></p>
+<p><strong>15 November 2026:</strong> &quot;Versioning&quot; now says how a later version of a
+declaration is published and signed. Nothing about a version-1 registration
+changes.</p>
+<p>A registration is the whole of membership. It is two fields.</p>
+<pre><code class="language-json">{ &quot;address&quot;: &quot;bc1q…&quot;, &quot;signature&quot;: &quot;H…base64…&quot; }
+</code></pre>
+<p>No name, no email, no account, no password. Nothing that could be leaked,
+because nothing is collected.</p>
+<h2 id="what-a-registration-asserts">What a registration asserts</h2>
+<p>That the holder of <code>address</code> agreed to a specific version of the declaration.
+Nothing else. It is not a claim about who someone is, where they live, or what
+they own.</p>
+<h2 id="making-one">Making one</h2>
+<p><strong>1. The signing statement.</strong> For declaration v1:</p>
+<pre><code>I agree to the Supporters&#39; Declaration v1 (sha256:3a0a0bca96ec2161d98ff9da05ae885d6b8d68e55ed412bc85dcc7fb16209b96) and join as a member.
+</code></pre>
+<p>Every Crowdlock signs a line of exactly this shape, with its own declaration&#39;s
+title, version and fingerprint taken from its file in <code>crowdlocks/</code>:</p>
+<pre><code>I agree to the &lt;title&gt; v&lt;version&gt; (sha256:&lt;fingerprint&gt;) and join as a member.
+</code></pre>
+<p><strong>The English is a protocol constant and must not be translated.</strong> The three
+angle-bracketed parts are yours; everything around them is fixed, in English,
+for every instance in every language. A verifier rebuilds this sentence from
+the Crowdlock file and compares bytes, so a translated statement makes every
+signature in that register unverifiable. Show a translation beside it if your
+members need one — sign the constant. See <strong>running your own</strong>, &quot;About the
+language&quot;.</p>
+<pre><code></code></pre>
+<p>One line, no wrapping, no trailing whitespace. The fingerprint is the SHA-256
+of the canonical declaration text — see <code>declaration-v1.txt</code> and the
+canonicalisation rules below. Signing a statement that carries the fingerprint
+means a signature can never be moved onto a different version of the document.</p>
+<p><strong>2. Sign it</strong> with the private key controlling <code>address</code>, using the Bitcoin
+Signed Message convention (the &quot;sign message&quot; function in ordinary wallets).
+The result is 65 bytes, base64 encoded.</p>
+<p><strong>3. Submit</strong> the two fields. Either route is equally valid:</p>
+<ul>
+<li>Open a pull request adding your entry to <code>registrations.json</code>.</li>
+<li>Hand the two lines to anybody who will publish them for you.</li>
+</ul>
+<p>The second route exists because a signature cannot be forged and needs nobody&#39;s
+permission to pass on. No operator of anything can keep a member out.</p>
+<h2 id="one-key-does-both-jobs">One key does both jobs</h2>
+<p><strong>The key that signs the declaration is the same key that owns your locks.</strong></p>
+<p>A lock&#39;s script names its owner&#39;s public key. Hash that key and you have the
+address that signed the declaration. So a lock is tied to a member with no extra
+registration, no second signature and no extra step — the tie is derivable by
+anybody, from data already published.</p>
+<p>This is deliberate, and it is safe. Message signing hashes its input behind a
+fixed <code>&quot;Bitcoin Signed Message:\n&quot;</code> prefix, which is what stops a signature made
+for a message being replayed as a signature for a transaction. Nonces are derived
+from the key <em>and</em> the message, so signing both with one key leaks nothing. And a
+signature over a message cannot spend anything: a lock needs a transaction
+signature, and additionally the co-signer or the lock&#39;s own date.</p>
+<p>One consequence: <strong>a lock&#39;s owner key must be compressed</strong>, because the lock
+script requires 33 bytes. A registration made with an uncompressed legacy key
+still counts as membership, but cannot be tied to a lock. Use <code>bc1q</code>.</p>
+<h2 id="address-types">Address types</h2>
+<p>The prefixes below are mainnet&#39;s. A test network uses its own — <code>tb1q</code> on
+testnet, <code>bcrt1q</code> on regtest — and the verifier derives whichever belongs to the
+network the Crowdlock names. It is the <em>type</em> that is accepted or refused, never
+the prefix.</p>
+<div class="scroller"><table>
+<thead><tr><th>Type</th><th>Prefix (mainnet)</th><th>Accepted</th></tr></thead>
+<tbody>
+<tr><td>Native segwit v0 (P2WPKH)</td><td><code>bc1q</code></td><td><strong>Yes — the only kind accepted today</strong></td></tr>
+<tr><td>Legacy (P2PKH)</td><td><code>1</code></td><td>Not yet</td></tr>
+<tr><td>Nested segwit (P2SH-P2WPKH)</td><td><code>3</code></td><td>Not yet</td></tr>
+<tr><td>Taproot (P2TR)</td><td><code>bc1p</code></td><td>Not yet — see below</td></tr>
+</tbody></table></div>
+<p>An earlier version of this document said legacy and nested segwit were accepted.
+They were not: the verifier only ever derives a native segwit address from the
+recovered key, so a signature from a legacy wallet was refused while the
+specification promised it would work. Both are straightforward to add — derive
+the other address types from the same recovered key and compare against each —
+and adding them breaks no existing registration. Until they are added, this
+table says what the code does.</p>
+<p>Taproot message signing requires BIP-322, and wallet support for it is still
+patchy. The register will accept taproot signatures once that changes; adding
+the second verification route breaks no existing registration and requires
+nobody to re-sign.</p>
+<p>A verifier <strong>must</strong> accept any header byte in the range 27–42. Wallets differ
+in which they use for the same key, and a signature made in &quot;legacy&quot; mode by a
+segwit wallet still recovers the same public key.</p>
+<h2 id="verification">Verification</h2>
+<p>Given <code>address</code>, <code>signature</code> and the statement:</p>
+<ol>
+<li>Compute the message digest: <code>SHA256(SHA256(varint(24) ‖ &quot;Bitcoin Signed Message:\n&quot; ‖ varint(len) ‖ statement))</code>.</li>
+<li>Recover the public key from the signature&#39;s <code>r</code>, <code>s</code> and recovery id
+(<code>(header − 27) &amp; 3</code>). Treat the key as compressed when <code>header ≥ 31</code>.</li>
+<li>Derive an address from the recovered key for the claimed address&#39;s type.</li>
+<li>The registration is valid if and only if the derived address equals the
+claimed address, byte for byte.</li>
+</ol>
+<p>A registration that fails verification is <strong>published and marked failed</strong>, not
+removed. The record of what was submitted is part of what makes the register
+checkable.</p>
+<h2 id="canonicalising-the-declaration">Canonicalising the declaration</h2>
+<p>These rules are part of the specification. Anybody writing their own client
+must reach the same fingerprint from the same words.</p>
+<ol>
+<li>UTF-8, Unicode <strong>NFC</strong> normalised</li>
+<li>LF line endings only, never CR or CRLF</li>
+<li>No trailing whitespace on any line</li>
+<li>Exactly one newline at the end of the file</li>
+</ol>
+<p><code>declaration-v1.txt</code> is already canonical, so in practice a client hashes the
+published file rather than re-deriving it. Canonical length: <strong>3,408 bytes</strong>.</p>
+<h2 id="duplicates-and-multiple-registrations">Duplicates and multiple registrations</h2>
+<p>One address, one registration. A second registration for an address already on
+the register is ignored, and the earlier one stands.</p>
+<p>A person may register as many addresses as they like. This is not a loophole:
+membership confers no money and no weight on its own, so additional
+registrations gain nothing beyond additional entries in a list. Weight comes
+from committed money, and money cannot be duplicated.</p>
+<h2 id="member-numbers">Member numbers</h2>
+<p>Assigned in the order registrations are accepted, starting at 1, never reused.
+A number is a record of arrival and nothing more — it carries no weight, no
+priority and no privilege, per principle 7 of the declaration.</p>
+<p><strong>No test data ever enters the register.</strong> Not a placeholder, not an example, not
+a developer trying something out. A number is permanent and never reissued, so an
+entry added and later removed would leave a hole and shift nothing — but an entry
+added, numbered, and removed <em>before</em> real members arrive would silently consume
+numbers that belong to people. Test registrations live in the test suite, against
+throwaway keys, and never in <code>registrations.json</code>.</p>
+<p>The same goes for anything on a test network. Test coins, test keys and test
+locks are worthless by design and have no relationship to membership. <strong>A
+register records signatures on the network its own Crowdlock names, and nothing
+else</strong> — that is <code>mainnet</code> for any instance holding real money, and the two must
+never mix. An instance&#39;s test copy has its own declaration, its own fingerprint
+and its own register, so a test signature is not merely uncounted: it is a
+signature over a different document, and the verifier derives the address using
+that network&#39;s own prefix.</p>
+<h2 id="versioning">Versioning</h2>
+<p>A registration is bound to the declaration version named in the statement it
+signed. If a later version is published, existing registrations remain valid
+for the version they signed, and members are asked whether they wish to sign
+the new one. No signature is ever reinterpreted as applying to text its signer
+did not read.</p>
+<p><strong>A new version does not make a new Crowdlock.</strong> The founding version&#39;s
+fingerprint stays the Crowdlock&#39;s identity for good: the destinations list
+begins with it and every record posted to the relays is tagged with it, so
+neither restarts. Member numbers do not change, and no lock is touched.</p>
+<p><strong>How a version is published.</strong> The Crowdlock file keeps its founding
+<code>declaration</code> as it was and lists each later version, oldest first, in
+<code>declaration_versions</code>:</p>
+<pre><code class="language-json">&quot;declaration_versions&quot;: [
+  { &quot;version&quot;: 2, &quot;file&quot;: &quot;spec/declaration-v2.txt&quot;, &quot;sha256&quot;: &quot;…&quot;,
+    &quot;published&quot;: &quot;2027-01-31&quot;, &quot;reason&quot;: &quot;One line saying why.&quot; }
+]
+</code></pre>
+<p>Each must be the next number, name its own text, give the date it was
+published and say in one line, up to 300 characters, why it exists. A
+<code>title</code> may be given if the title changed; otherwise the founding title is
+used. <strong>The newest listed is current.</strong> Its text should be anchored, as the
+founding one was, so it cannot be backdated.</p>
+<p><strong>What is signed.</strong> The same sentence, for the version being signed:</p>
+<pre><code>I agree to the &lt;title&gt; v&lt;version&gt; (sha256:&lt;that version&#39;s fingerprint&gt;) and join as a member.
+</code></pre>
+<p>Like every signed sentence, its English is a protocol constant and must never
+be translated.</p>
+<p><strong>Joining and signing again.</strong> A newcomer joins by signing the current version.
+A member who has already joined may sign any version they have not signed yet.
+Both travel as the same <code>join</code> record. The register keeps the member&#39;s first
+signature as it was; a member who joined with a later version has a <code>version</code>
+field, and each further version signed is added to <code>also_signed</code>:</p>
+<pre><code class="language-json">{ &quot;n&quot;: 1, &quot;address&quot;: &quot;bc1q…&quot;, &quot;signature&quot;: &quot;…&quot;, &quot;signed&quot;: &quot;2026-10-27&quot;,
+  &quot;also_signed&quot;: [ { &quot;version&quot;: 2, &quot;signature&quot;: &quot;…&quot;, &quot;signed&quot;: &quot;2027-02-03&quot; } ] }
+</code></pre>
+<p>A record with no <code>version</code> joined with the founding version, which is how
+every registration made before versions existed reads unchanged.</p>
+<p><strong>What depends on it, and what doesn&#39;t.</strong></p>
+<ul>
+<li><strong>Locks count whatever their owner has signed.</strong> A lock is a fact on the
+chain, and nobody is dropped from the total for not having signed again.</li>
+<li><strong>Committing needs the version the proposal was published under</strong> (see the
+proposal format). A member who has not signed that version cannot commit to
+that proposal.</li>
+<li><strong>There is no deadline.</strong> Old signatures stay valid for what they signed.</li>
+<li><strong>No count of who has signed which version is shown anywhere</strong>, for the same
+reason no count of signatures is.</li>
+<li><strong>Who may publish one</strong> is whoever may change the Crowdlock&#39;s file: its
+founder and maintainers. The file&#39;s public history, and the reason every
+member is shown before signing, are the check.</li>
+</ul>
+
+<p class="note">This page is generated from <a href="../spec/registration-format.md">registration-format.md</a>, the plain text it was written in.</p>
+</main>
+
+<footer class="foot"><div class="wrap">
+  <p>Questions, problems or ideas: <a href="mailto:hello@crowdlock.org">hello@crowdlock.org</a>.</p>
+  <p>Code: MIT licence. Documents: CC BY 4.0.</p>
+  <p>Crowdlock is not a financial investment service. Nothing here is legal or financial advice.</p>
+</div></footer>
+
+</body>
+</html>

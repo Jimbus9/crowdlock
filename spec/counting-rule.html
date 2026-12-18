@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Counting rule — Crowdlock</title>
+<meta name="description" content="How every published figure is worked out from public data.">
+<link rel="canonical" href="https://crowdlock.org/spec/counting-rule.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Crowdlock">
+<meta property="og:title" content="Counting rule — Crowdlock">
+<meta property="og:description" content="How every published figure is worked out from public data.">
+<meta property="og:url" content="https://crowdlock.org/spec/counting-rule.html">
+<meta property="og:image" content="https://crowdlock.org/assets/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<!-- Generated from spec/counting-rule.md by method/site/build.mjs. Edit the Markdown, not this page. -->
+
+<header class="top"><div class="wrap">
+  <a class="brand" href=".././">
+    <svg class="mark" width="40" height="40" viewBox="0 0 96 100" role="img" aria-label="Crowdlock"><path d="M9,78 V55 a13,13 0 0 1 26,0 V78 M35,55 a13,13 0 0 1 26,0 V78 M61,55 a13,13 0 0 1 26,0 V78"></path><circle cx="22" cy="27" r="7.5"></circle><circle cx="74" cy="27" r="7.5"></circle><circle class="mid" cx="48" cy="27" r="7.5"></circle></svg>
+    Crowdlock
+  </a>
+  <nav aria-label="Main">
+    <a href="../spec/" aria-current="true">The documents</a>
+    <a href="../reviewing.html">Reviewing</a>
+    <a href="https://github.com/Jimbus9/crowdlock">Source</a>
+  </nav>
+</div></header>
+
+<main class="wrap doc">
+<h1 id="counting-rule">Counting rule</h1>
+<p><strong>Version 1 · 24 October 2026</strong></p>
+<p><strong>11 November 2026:</strong> no total of lapsed money is published (it was to be published separately). The counted total is unchanged.</p>
+<p><strong>17 November 2026:</strong> says what had been assumed: a record on the register is counted only if it really is a lock of this Crowdlock, and a lock&#39;s member is worked out from its owner key, never read from the record.</p>
+<p>How every number this movement publishes is computed. Two people applying this
+document to the same public data must reach the same answer. If they do not,
+this document is at fault and should be corrected.</p>
+<p>Principle 10 of the declaration: no figure is published that cannot be checked
+by a stranger. This is the document that makes that possible.</p>
+<h2 id="the-unit-of-account-is-bitcoin">The unit of account is bitcoin</h2>
+<p>The authoritative figure is in <strong>BTC</strong>, never in a national currency.</p>
+<p>A figure in money may be shown alongside it — pounds here, whatever is local
+to an instance elsewhere — and when it is, it must be marked as an indicative
+conversion at the time of display. It is never the headline and it is never
+archived as a fact.</p>
+<p>The reason is not ideology. Priced in pounds, an ordinary fall in the bitcoin
+price appears to shrink the movement while the target stands still, and nobody
+whose money is locked can do anything about it. Priced in bitcoin, the movement
+holds exactly what it held yesterday, and what has changed is the cost of the
+thing it is trying to buy. The second description is the true one, and it keeps
+a price source out of the only number that has to be beyond argument.</p>
+<h2 id="the-three-states-of-a-lock">The three states of a lock</h2>
+<p>Read directly from the blockchain, never from any record we keep.</p>
+<div class="scroller"><table>
+<thead><tr><th>State</th><th>Condition</th><th>Counted</th></tr></thead>
+<tbody>
+<tr><td><strong>Locked</strong></td><td>Coins present at the lock address, locktime in the future</td><td><strong>Yes</strong></td></tr>
+<tr><td><strong>Lapsed</strong></td><td>Coins present, locktime reached</td><td>No — and no total of it is published</td></tr>
+<tr><td><strong>Withdrawn</strong></td><td>Coins no longer at the address</td><td>No</td></tr>
+</tbody></table></div>
+<p><strong>Lapsed money is not counted</strong>, whether or not the owner has moved it. On the
+date a lock reaches, the owner can spend those coins with a single signature,
+which makes them indistinguishable from any other coins somebody happens to
+own — and counting those would return the headline figure to meaninglessness.</p>
+<p><strong>No total of lapsed money is published.</strong> The counted total is the figure:
+only locked money, and a lock that lapses shows as a fall in it, so nothing
+that counts against the movement is hidden. A second figure of uncommitted
+money beside it would read as &quot;plus this much more&quot; — the inflation this rule
+exists to prevent. The owner of a lapsed lock still sees it as lapsed in their
+own client, and every lock is public on the chain, so anyone who wants the
+number can work it out; it is simply not a headline. A Crowdlock that wants to
+chase renewals can compute it for itself.</p>
+<h2 id="the-committed-total">The committed total</h2>
+<pre><code>committed = Σ (confirmed balance of every lock address in state &quot;locked&quot;
+               whose balance is at least the minimum)
+</code></pre>
+<ul>
+<li>Balances are read from the blockchain at a stated moment, and the moment is
+published with the figure.</li>
+<li><strong>Unconfirmed transactions do not count.</strong> A lock counts from its first
+confirmation.</li>
+<li><strong>A balance must be readable however many coins sit at the address.</strong>
+Public block explorers refuse to list the coins at an address holding more
+than 500, and anybody can send that many tiny coins to a published lock
+address. A reader that is refused works the coins out from the address&#39;s
+history instead: every output paying it that nothing has spent.</li>
+<li>Each lock address is counted once. An address appearing twice in the register
+is counted once.</li>
+<li><strong>Only a real lock is counted.</strong> A register is a file, and a file can say
+anything. A record counts only if its address is the lock its own stated
+terms make (lock format, &quot;Verifying a lock&quot;), its co-signer is one of
+this Crowdlock&#39;s keys, and it is dated by a date: a record dated by a block
+height is not a lock on any real network (lock format, &quot;Locktime&quot;). Anything else is not a lock of this Crowdlock, however
+much money sits at the address it names, and the blockchain is not asked
+about it.</li>
+</ul>
+<h2 id="the-minimum">The minimum</h2>
+<p><strong>Each Crowdlock sets its own minimum</strong>, in its published file
+(<code>minimum_counted_lock_sats</code>). For example, The Kop Fund&#39;s is <strong>200,000 satoshis</strong>
+(0.002 BTC). A lock below its Crowdlock&#39;s minimum does not count towards the
+committed total.</p>
+<p>A smaller lock is not invalid. It is still the owner&#39;s, still locked, and
+still published; it is only left out of the total.</p>
+<p>Expressed in satoshis rather than pounds so it does not drift with the price.
+Its only purpose is to stop a large number of worthless locks inflating the
+figures — at a level like The Kop Fund&#39;s, faking ten thousand of them would cost real
+money. A Crowdlock choosing its own should pick a figure with the same effect
+for the size of crowd it expects.</p>
+<p><strong>Changing it.</strong> The minimum may be revised, in a published amendment to this
+document carrying a reason and an effective date, so that anyone can recompute
+the totals under both the old rule and the new one and see exactly what the
+change did.</p>
+<p><strong>Existing locks are grandfathered.</strong> A raised minimum never disqualifies a
+lock that qualified when it was made. Otherwise a price movement could silently
+remove supporters from the count, which would be the opposite of the point.</p>
+<h2 id="the-member-count">The member count</h2>
+<p>Two different numbers, and they must never be conflated.</p>
+<p><strong>Signatories</strong> — registrations that verify. Costs nothing to obtain, so it is
+a measure of agreement rather than commitment, and it must never be presented
+as a financial figure.</p>
+<p><strong>A signatory count must never be a headline figure, and the reason is not
+modesty.</strong> Anybody can generate keys and sign the statement as many times as
+they like, for nothing, so the number can be inflated to any size by one
+person with a script. Worse, every such signature is <em>valid</em>, so there is no
+honest way to remove them afterwards: doing so would mean an operator deciding
+which real signatures count, which this specification does not permit anywhere
+else. The defence is therefore structural rather than a guard — give the number
+no prominence worth attacking, and lead with figures that cannot be forged
+because each one costs real money and a real transaction. Publish every
+signature in full regardless, so anyone who wants to count them can.</p>
+<p><strong>Committed members</strong> — distinct members holding at least one lock in state
+&quot;locked&quot; at or above the minimum. A member here is an address on the register
+whose signature verifies against the version of the declaration it joined
+with; an address listed with a signature that does not verify is not one,
+however the register file lists it. This is the figure to quote alongside the
+committed total, because the two describe the same group of people.</p>
+<p>Derived with no extra data, because the key that signs the declaration is the
+key that owns the locks:</p>
+<pre><code>member(lock) = P2WPKH address of hash160(lock&#39;s owner public key)
+committed_members = count of distinct member(lock) over all counted locks
+</code></pre>
+<p>The member is always worked out this way, from the lock&#39;s own key. The record&#39;s
+<code>member</code> field is a convenience for readers and is never what is counted.</p>
+<p>A lock whose derived address is not on the register is counted in the money and
+not in the members. It is somebody&#39;s lock either way, and the money is the
+figure that matters; silently discarding it would understate the total.</p>
+<p>Where only one figure is given, it must be the committed one, and it must be
+labelled.</p>
+<h2 id="there-are-no-vote-tallies">There are no vote tallies</h2>
+<p>Spending is not decided by a vote, so there is nothing to tally. A supporter who
+wants a purchase signs their own coins into it; one who does not, does nothing.
+Declaration principle 6 — <em>spending is weighted by what each member has
+committed</em> — is satisfied by arithmetic rather than by counting, which removes a
+step that could be got wrong or argued over.</p>
+<p>An earlier version of this document specified vote weights measured at a declared
+block height. That machinery was inherited from a design in which money sat in a
+pool and somebody had to be told where to send it. Nobody holds anybody&#39;s money
+here, so there was nothing left for it to instruct.</p>
+<p>How a proposal is published, funded and settled is in the <strong>proposal and
+settlement format</strong>. What this document still governs is the only figure that
+matters to it: the running total of commitments, which is computed from the
+published pile of signatures rather than from the chain, and must never be summed
+across proposals.</p>
+<p>Influence cannot be rented in any case, because committed money cannot be
+borrowed for an afternoon. That is why no decay curve, holding-period formula or
+anti-gaming measure appears anywhere: the lock already does that work.</p>
+<p>The one place a genuine ballot survives is <strong>directing the club</strong> — one member,
+one vote, inside the society&#39;s own rules, because a decision that moves no money
+cannot be funded. That exists only once a stake does, and is not specified here.</p>
+<h2 id="figures-that-must-not-be-published">Figures that must not be published</h2>
+<ul>
+<li><strong>Holdings.</strong> Bitcoin a supporter merely owns, however much of it there is.</li>
+<li><strong>Intentions.</strong> Pledges, promises or expressions of support not backed by a
+lock.</li>
+<li><strong>A peak or record figure.</strong> Only the present matters. A record flatters and
+is not load-bearing.</li>
+<li><strong>Any money figure presented as authoritative</strong> rather than as an indicative
+conversion at a stated moment.</li>
+</ul>
+<h2 id="amendments">Amendments</h2>
+<p>This document is versioned and may change. The declaration cannot. If the two
+ever appear to conflict, the declaration governs and this document is wrong.</p>
+
+<p class="note">This page is generated from <a href="../spec/counting-rule.md">counting-rule.md</a>, the plain text it was written in.</p>
+</main>
+
+<footer class="foot"><div class="wrap">
+  <p>Questions, problems or ideas: <a href="mailto:hello@crowdlock.org">hello@crowdlock.org</a>.</p>
+  <p>Code: MIT licence. Documents: CC BY 4.0.</p>
+  <p>Crowdlock is not a financial investment service. Nothing here is legal or financial advice.</p>
+</div></footer>
+
+</body>
+</html>

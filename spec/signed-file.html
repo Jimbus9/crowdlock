@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The signed Crowdlock file — Crowdlock</title>
+<meta name="description" content="How anybody can tell a Crowdlock's real rules from a copy.">
+<link rel="canonical" href="https://crowdlock.org/spec/signed-file.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Crowdlock">
+<meta property="og:title" content="The signed Crowdlock file — Crowdlock">
+<meta property="og:description" content="How anybody can tell a Crowdlock's real rules from a copy.">
+<meta property="og:url" content="https://crowdlock.org/spec/signed-file.html">
+<meta property="og:image" content="https://crowdlock.org/assets/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<!-- Generated from spec/signed-file.md by method/site/build.mjs. Edit the Markdown, not this page. -->
+
+<header class="top"><div class="wrap">
+  <a class="brand" href=".././">
+    <svg class="mark" width="40" height="40" viewBox="0 0 96 100" role="img" aria-label="Crowdlock"><path d="M9,78 V55 a13,13 0 0 1 26,0 V78 M35,55 a13,13 0 0 1 26,0 V78 M61,55 a13,13 0 0 1 26,0 V78"></path><circle cx="22" cy="27" r="7.5"></circle><circle cx="74" cy="27" r="7.5"></circle><circle class="mid" cx="48" cy="27" r="7.5"></circle></svg>
+    Crowdlock
+  </a>
+  <nav aria-label="Main">
+    <a href="../spec/" aria-current="true">The documents</a>
+    <a href="../reviewing.html">Reviewing</a>
+    <a href="https://github.com/Jimbus9/crowdlock">Source</a>
+  </nav>
+</div></header>
+
+<main class="wrap doc">
+<h1 id="the-signed-crowdlock-file">The signed Crowdlock file</h1>
+<p><strong>Version 1, December 2026.</strong> Reference code: <code>method/js/rulebook.mjs</code>, tested in <code>method/js/rulebook.test.mjs</code>.</p>
+<p>A Crowdlock&#39;s file is its rulebook: the declaration and its versions, the co-signer keys, the attestors, the lock lengths, the fee limit, the relays. This page says how anybody can tell the real one from a copy without trusting a website, a host or a relay.</p>
+<h2 id="why">Why</h2>
+<p>Until this version, the real file was whichever file sat at the Crowdlock&#39;s web address. Whoever controlled that address controlled the rules, and if the host switched it off, nobody could open the Crowdlock. A signed file can be passed around anywhere, and anybody can check it.</p>
+<h2 id="what-changes-in-the-file">What changes in the file</h2>
+<p>One new field: <code>&quot;revision&quot;</code>, a whole number, 1 or more. Each published change gets a higher number than the last.</p>
+<p>Nothing else in the file changes.</p>
+<h2 id="who-signs">Who signs</h2>
+<p>The Crowdlock&#39;s <strong>newest co-signer key</strong> (the last one in <code>cosigner_keys</code>): the key that already speaks for it. Only that key may declare a proposal dead, and a new lock may name only that key.</p>
+<p>It signs this line, as a standard Bitcoin Signed Message by the key&#39;s native segwit address:</p>
+<pre><code>crowdlock-file|&lt;network&gt;|&lt;declaration fingerprint&gt;|&lt;revision&gt;|&lt;file hash&gt;
+</code></pre>
+<p>The <strong>file hash</strong> is the SHA-256 of the file in canonical JSON: every object&#39;s keys sorted, no spaces, numbers as JavaScript writes them.</p>
+<h2 id="changing-the-co-signer-key">Changing the co-signer key</h2>
+<p>When a new key becomes the newest, the key it replaces signs a <strong>handover</strong>:</p>
+<pre><code>crowdlock-handover|&lt;network&gt;|&lt;declaration fingerprint&gt;|&lt;old key&gt;|&lt;new key&gt;|&lt;revision&gt;
+</code></pre>
+<p><code>revision</code> is the first revision the new key signs. Every bundle carries every handover since the Crowdlock began, so the chain of authority never depends on anybody remembering an old post.</p>
+<p>A key that hands over to two different keys has made a fork. Software refuses it and chooses neither.</p>
+<h2 id="the-bundle">The bundle</h2>
+<p>A signed file travels as one JSON object:</p>
+<pre><code class="language-json">{
+  &quot;file&quot;: { &quot;...the Crowdlock file, with revision...&quot;: &quot;&quot; },
+  &quot;signature&quot;: &quot;&lt;the newest co-signer key&#39;s signature over the file line&gt;&quot;,
+  &quot;handovers&quot;: [ { &quot;from&quot;: &quot;&lt;key&gt;&quot;, &quot;to&quot;: &quot;&lt;key&gt;&quot;, &quot;revision&quot;: 2, &quot;signature&quot;: &quot;&lt;…&gt;&quot; } ],
+  &quot;declarations&quot;: { &quot;&lt;sha256&gt;&quot;: &quot;&lt;the text of that declaration version&gt;&quot; }
+}
+</code></pre>
+<p>It carries the text of the declaration and every later version, so it can be checked with nothing else. Each text must match its fingerprint.</p>
+<h2 id="checking-a-bundle">Checking a bundle</h2>
+<p>The reader starts from an <strong>anchor</strong>: a co-signer key they already trust. It may be one their app ships with, one in a link they were given, or the signer of the last revision they accepted. A bundle is genuine when:</p>
+<ol>
+<li>its declaration fingerprint is the Crowdlock&#39;s;</li>
+<li>it carries every declaration text it lists, each matching its fingerprint;</li>
+<li>the file passes every check in <code>spec/running-your-own.md</code>;</li>
+<li>following the handovers from the anchor leads to the file&#39;s newest co-signer key, every handover signed by the key it hands over from, with revisions rising along the way;</li>
+<li>that key&#39;s signature over the file line checks.</li>
+</ol>
+<h2 id="choosing-between-copies">Choosing between copies</h2>
+<p>Of every genuine bundle found, the one with the highest revision is used. Software never goes back to a lower revision than one it has already accepted.</p>
+<p>If two different bundles carry the same revision, the key holder signed both. Software refuses both, shows the reader, and does not choose.</p>
+<h2 id="where-it-is-published">Where it is published</h2>
+<p>A signed file can be published anywhere: Nostr relays, websites, Blossom servers, sent by hand. On Nostr it is an event of <strong>kind 3715</strong> with the tags <code>[&quot;x&quot;, &lt;declaration fingerprint&gt;]</code>, <code>[&quot;t&quot;, &quot;crowdlock&quot;]</code> and <code>[&quot;revision&quot;, &quot;&lt;n&gt;&quot;]</code>, and the bundle as its content. The Nostr key that signs the event is transport only: it can be a throwaway, and nothing relies on it.</p>
+<h2 id="what-it-does-not-do">What it does not do</h2>
+<ul>
+<li>It does not change any lock already made. A lock&#39;s rules are written into its own script on the chain.</li>
+<li>It cannot move anybody&#39;s bitcoin. Every lock still needs its owner&#39;s key.</li>
+<li>An anchor older than a handover is only as safe as the key it names. Somebody who stole a retired key could sign a fork for a reader who still starts from that key. Readers who have accepted a later revision are not fooled, and a fork is refused wherever both sides are seen. Apps should ship with the newest key as their anchor.</li>
+</ul>
+
+<p class="note">This page is generated from <a href="../spec/signed-file.md">signed-file.md</a>, the plain text it was written in.</p>
+</main>
+
+<footer class="foot"><div class="wrap">
+  <p>Questions, problems or ideas: <a href="mailto:hello@crowdlock.org">hello@crowdlock.org</a>.</p>
+  <p>Code: MIT licence. Documents: CC BY 4.0.</p>
+  <p>Crowdlock is not a financial investment service. Nothing here is legal or financial advice.</p>
+</div></footer>
+
+</body>
+</html>

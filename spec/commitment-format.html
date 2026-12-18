@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Commitment format — Crowdlock</title>
+<meta name="description" content="How one person backs one purchase.">
+<link rel="canonical" href="https://crowdlock.org/spec/commitment-format.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Crowdlock">
+<meta property="og:title" content="Commitment format — Crowdlock">
+<meta property="og:description" content="How one person backs one purchase.">
+<meta property="og:url" content="https://crowdlock.org/spec/commitment-format.html">
+<meta property="og:image" content="https://crowdlock.org/assets/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<!-- Generated from spec/commitment-format.md by method/site/build.mjs. Edit the Markdown, not this page. -->
+
+<header class="top"><div class="wrap">
+  <a class="brand" href=".././">
+    <svg class="mark" width="40" height="40" viewBox="0 0 96 100" role="img" aria-label="Crowdlock"><path d="M9,78 V55 a13,13 0 0 1 26,0 V78 M35,55 a13,13 0 0 1 26,0 V78 M61,55 a13,13 0 0 1 26,0 V78"></path><circle cx="22" cy="27" r="7.5"></circle><circle cx="74" cy="27" r="7.5"></circle><circle class="mid" cx="48" cy="27" r="7.5"></circle></svg>
+    Crowdlock
+  </a>
+  <nav aria-label="Main">
+    <a href="../spec/" aria-current="true">The documents</a>
+    <a href="../reviewing.html">Reviewing</a>
+    <a href="https://github.com/Jimbus9/crowdlock">Source</a>
+  </nav>
+</div></header>
+
+<main class="wrap doc">
+<h1 id="commitment-format">Commitment format</h1>
+<p><strong>Version 2 · 17 November 2026</strong> (version 1: 24 October 2026)</p>
+<p><strong>15 November 2026:</strong> one check added after the eight: the lock&#39;s owner must have signed the version of the declaration the proposal was published under.</p>
+<p><strong>17 November 2026, version 2.</strong> Two reviews of the project&#39;s own code found that a version-1 commitment could be counted for a proposal its owner never chose, and that one could pass every check and never be payable. So:</p>
+<ul>
+<li><strong>The payment now names its proposal</strong>, in a last output that carries no money. In version 1 the proposal was named only beside the payment, outside what the owner signed, so a commitment could be relabelled for any other proposal paying the same address, including one published long after the first had failed.</li>
+<li><strong>Five more things are checked</strong>, all of them things that would keep a payment off the network: the transaction&#39;s version, the input&#39;s sequence number, a high-S signature, an output too small to be passed on, and a fee too low to be passed on.</li>
+<li><strong>One coin counts once per proposal</strong> was already the rule; the app and The Kop Fund&#39;s website now apply it.</li>
+<li><strong>The destinations list is checked against the Crowdlock&#39;s own file</strong>: its attestors are the ones that file names, and every entry must carry that Crowdlock&#39;s fingerprint.</li>
+</ul>
+<p>No real commitment had been made under version 1. A version-1 commitment does not verify under version 2.</p>
+<p><strong>17 November 2026, later.</strong> A second review found that a pile counted money that was not committed. Two checks are added, in every checker: <strong>the coin must have confirmed</strong>, and <strong>the lock must stay shut until the proposal&#39;s settling ends</strong> (<code>settles_by</code>). An unconfirmed coin can be replaced by its sender and vanish; a lock that opens sooner can be taken home by its owner alone, even after the co-signer has completed the commitment. The format itself is unchanged.</p>
+<p><strong>17 November 2026, security loop.</strong> Three things. <strong>A lock dated by block height is refused</strong> on every network but a private test chain: it used to be left uncompared with the settling date, so a lock dated by a height already passed, which its owner can take home alone, counted as committed money and could be completed. <strong>The record&#39;s <code>remainder</code> is written down here</strong>; the code always had it. And <strong>only the parts of a record listed here are judged or kept</strong>: anything else a poster adds is dropped.</p>
+<p><strong>17 November 2026, security loop, round 2.</strong> Two more. <strong>The input&#39;s own script must be empty</strong> (step 2): the owner&#39;s signature does not cover it, so anybody could add one to a member&#39;s commitment, and the copy counted and could never be paid. And <strong>a commitment counts as paid only if the coin it spent was the lock&#39;s</strong> (&quot;Counting the pile&quot;): a payment&#39;s id says nothing about who signed, so an ordinary payment to the seller could be dressed as a paid commitment.</p>
+<p>A commitment is how a supporter backs one specific purchase with their own
+locked money. What a proposal is and how it settles is in the <strong>proposal and
+settlement format</strong>; this document is the record itself.</p>
+<h2 id="a-commitment-is-not-a-payment">A commitment is not a payment</h2>
+<p>It is the owner&#39;s half of a transaction nobody has broadcast. The coins stay in
+the lock, at the same address, with the same balance. The blockchain has no
+knowledge that any of this happened.</p>
+<p><strong>The owner&#39;s signature alone cannot move their coins.</strong> The lock&#39;s purchase exit
+requires the owner <em>and</em> the co-signer, so a commitment is inert on its own. It
+can be published, copied and mirrored freely by anybody; nobody can spend with
+it.</p>
+<h2 id="the-record">The record</h2>
+<pre><code class="language-json">{
+  &quot;proposal&quot;: &quot;&lt;sha256 of the canonical proposal document&gt;&quot;,
+  &quot;lock&quot;: {
+    &quot;address&quot;: &quot;bc1q…&quot;,
+    &quot;owner_pubkey&quot;: &quot;&lt;33 bytes, hex&gt;&quot;,
+    &quot;cosigner_pubkey&quot;: &quot;&lt;33 bytes, hex&gt;&quot;,
+    &quot;locktime&quot;: 1900000000
+  },
+  &quot;tx&quot;: &quot;&lt;raw transaction, hex, owner-signed, co-signer&#39;s slot empty&gt;&quot;,
+  &quot;remainder&quot;: { &quot;owner_pubkey&quot;: &quot;…&quot;, &quot;cosigner_pubkey&quot;: &quot;…&quot;, &quot;locktime&quot;: 1900000000 }
+}
+</code></pre>
+<p><code>remainder</code> is present only when the transaction has three outputs: it gives
+the terms of the lock that output 1 pays, so a verifier can rebuild that lock&#39;s
+address (step 7). <strong>The owner&#39;s signature covers the transaction and nothing
+beside it.</strong> The <code>lock</code> and <code>remainder</code> fields sit outside what is signed, so
+anybody can re-post a commitment with them changed. That is harmless only as
+long as a changed copy is never mistaken for the commitment: it must be judged
+as its own record, refused on its own, and never stand in the real one&#39;s way.
+A record has these parts and no others; anything else found in one is dropped.</p>
+<p>The transaction carries everything of substance: which coin, how much, to whom,
+and the signature. The <code>lock</code> fields are there so a verifier can re-derive the
+lock address and confirm the coin being spent really is a lock of the shape this
+project specifies, rather than taking it on trust.</p>
+<p>No name, no identity, nothing about the supporter. A commitment asserts that
+whoever controls a lock wishes a specific purchase to happen, and nothing else.</p>
+<h2 id="the-transaction">The transaction</h2>
+<p><strong>Exactly one input</strong>: the lock being spent.</p>
+<p><strong>Two or three outputs</strong>, in this order:</p>
+<div class="scroller"><table>
+<thead><tr><th></th><th></th></tr></thead>
+<tbody>
+<tr><td>Output 0</td><td>The committed amount, to the proposal&#39;s destination</td></tr>
+<tr><td>Output 1</td><td><em>Optional.</em> The remainder, to a new lock of the owner&#39;s own</td></tr>
+<tr><td>Last output</td><td><strong>The proposal.</strong> <code>OP_RETURN</code> and the proposal&#39;s 32-byte hash, holding nothing</td></tr>
+</tbody></table></div>
+<p>A bitcoin output is spent whole or not at all, so committing part of a lock
+requires the remainder output. It must pay a lock derived from the <strong>same owner
+public key</strong>, with a locktime <strong>no earlier</strong> than the lock being spent. Anything
+else would be an early escape from the lock rather than a commitment.</p>
+<p><strong>The last output names the proposal.</strong> Its script is the two bytes <code>6a 20</code>
+followed by the proposal&#39;s hash, and its value is zero: an output that can never
+be spent and carries no money. It is there because the owner&#39;s signature covers
+every output. With it, what the owner signed says which proposal the payment is
+for, and once the payment is made the blockchain says so too. Without it the
+owner would have signed only &quot;this much, to this address&quot;, and anyone could offer
+that signature for any proposal paying the same address.</p>
+<p><strong>The transaction&#39;s version is 1 or 2, and the input&#39;s sequence number sets no
+waiting period</strong> (its top bit is set; <code>fffffffd</code> and <code>fffffffe</code> are both fine).
+The owner&#39;s signature covers both. A commitment with an unusual version is not
+passed on by the network, and one whose sequence number asks for a waiting period
+cannot be mined until it has passed, which can be more than a year. Either would
+count toward a proposal&#39;s target and never pay, and nobody but the owner could
+put it right.</p>
+<p><strong><code>nLockTime</code> must be zero.</strong> The purchase exit is valid at any time and
+declares no locktime. A commitment carrying one would simply be unspendable
+until that date, which helps nobody.</p>
+<p><strong>The witness takes the purchase branch</strong>, with the co-signer&#39;s slot left empty:</p>
+<pre><code>[ &lt;empty&gt;, &lt;empty&gt;, &lt;owner signature&gt;, &lt;witness script&gt; ]
+</code></pre>
+<p>The first empty item is the co-signer&#39;s place, filled at settlement. The
+second empty item selects the ELSE branch of the lock script — the purchase
+branch. (Until 10 November 2026 this showed the owner&#39;s signature second and
+the selector third. That order was never what <code>method/lock/commitment.mjs</code>
+builds, checks or completes, nor what Bitcoin accepted on the test chain: the
+script checks the owner&#39;s signature first, so it must sit nearest the script.)</p>
+<h2 id="the-committed-amount-is-output-0-not-the-locks-balance">The committed amount is output 0, not the lock&#39;s balance</h2>
+<p>This matters and it is easy to get wrong. The fee comes out of the coin being
+spent, so what reaches the destination is less than what was locked. <strong>A
+proposal&#39;s target is measured in delivered amount.</strong> Counting lock balances would
+overstate every proposal by the total of its fees.</p>
+<h2 id="verification">Verification</h2>
+<p>Anybody, with no permission and no account. The owner&#39;s signature covers the
+amount of the coin it spends, so checking it (step 4), the fee, and whether the
+coin is still there and confirmed (step 8) need that coin from any public block explorer. The
+rest needs no network.</p>
+<ol>
+<li><strong>Re-derive the lock address</strong> from <code>owner_pubkey</code>, <code>cosigner_pubkey</code> and
+<code>locktime</code>, exactly as the lock format specifies. It must equal
+<code>lock.address</code>.</li>
+<li><strong>Exactly one input, and its own script (scriptSig) is empty.</strong> A spend of a
+lock carries everything in its witness. The owner&#39;s signature does not
+cover the input&#39;s script, so one can be added by anybody: the result has
+another transaction id, still carries the owner&#39;s signature, and is never
+mined.</li>
+<li><strong>The witness is the purchase branch</strong> in the shape above, with the
+co-signer&#39;s slot empty and the witness script matching the one just derived.</li>
+<li><strong>The owner&#39;s signature verifies</strong> over the transaction&#39;s sighash for that
+input. It must be strictly encoded, sign the whole transaction
+(<code>SIGHASH_ALL</code>) and have a low S value: the network does not pass on a
+signature with a high one.</li>
+<li><strong><code>nLockTime</code> is zero, the version is 1 or 2, and the sequence number sets
+no waiting period.</strong></li>
+<li><strong>The last output names this proposal</strong>, as above, and holds nothing.
+<strong>Output 0 pays the proposal&#39;s destination</strong>, and that destination is on the
+Crowdlock&#39;s published destinations list, attested by the attestors the
+Crowdlock&#39;s own file names, aged and not revoked — see the destinations
+format. Output 0 holds at least what the network will pass on for an output
+of its kind (294 sats to an ordinary segwit address).</li>
+<li><strong>If there are three outputs</strong>, output 1 pays a lock re-derived from the same
+<code>owner_pubkey</code> with a locktime no earlier than <code>lock.locktime</code>, co-signed by
+this Crowdlock, and holds at least 330 sats.</li>
+<li><strong>The coin is still unspent, and has confirmed.</strong> A supporter whose lock has
+lapsed may have taken it home, which voids their commitment permanently. A
+coin that has not confirmed can be replaced by whoever sent it, so it counts
+toward nothing until it has.</li>
+<li><strong>The lock stays shut until the proposal&#39;s settling ends</strong>: its locktime is
+after the proposal&#39;s <code>settles_by</code>. A lock that opens sooner can be taken
+home by its owner alone at any time from then on, so its money is not
+committed. <strong>A lock dated by block height is refused outright</strong> on every
+network but a private test chain: a height already passed is a lock its
+owner can open alone today.</li>
+</ol>
+<p>One more check needs the register rather than the transaction: <strong>the lock&#39;s
+owner has signed the version of the declaration the proposal was published
+under</strong> (registration format, &quot;Versioning&quot;). For a proposal under version 1,
+every member has.</p>
+<p>A commitment that fails verification is <strong>published and marked failed</strong>, not
+removed, exactly as with a registration. What was submitted is part of what makes
+the pile checkable.</p>
+<h3 id="the-fee-sanity-check">The fee sanity check</h3>
+<p>Fee is the input value minus the sum of the outputs. A verifier <strong>must</strong> reject a
+commitment whose fee exceeds the Crowdlock&#39;s <code>max_commitment_fee</code> of the
+committed amount, and never more than <strong>five per cent</strong>, whatever the file says
+(The Kop Fund sets two per cent). Until 18 November 2026 this said a flat one
+per cent.</p>
+<p>This is not about economy. It is to stop a bug in somebody&#39;s client, or a
+mistyped figure, destroying a supporter&#39;s money as miner fee — an error nobody
+can reverse and which no other check would catch.</p>
+<p>And it must reject one whose fee is <strong>below one sat for every virtual byte</strong> of
+the payment as it will finally be sent, with the co-signer&#39;s signature added (72
+bytes more than the commitment as recorded). Below that the network does not
+pass a payment on, so the commitment could not be settled.</p>
+<h2 id="counting-the-pile">Counting the pile</h2>
+<pre><code>committed = Σ (output 0 value of every commitment that passes verification
+               and whose coin is confirmed and still unspent)
+</code></pre>
+<ul>
+<li><strong>One coin, one commitment, per proposal.</strong> A second commitment for the same
+outpoint and the same proposal is ignored and the earlier one stands.</li>
+<li>The same coin <strong>may</strong> be committed to two different live proposals. Nothing
+prevents it and nothing should: only one can ever confirm, because they spend
+the same coin, and the loser becomes permanently invalid the moment the winner
+confirms.</li>
+<li><strong>Totals must never be summed across proposals.</strong> The point above is exactly
+why. Each proposal&#39;s own total is honest; their sum double-counts.</li>
+<li>A pile total is <strong>not money that has moved</strong>. Until broadcast it is a
+collection of signatures. It must never be presented as settled.</li>
+<li><strong>A commitment has been paid</strong> when a transaction with its id is in a
+block <strong>and the coin that transaction spent was a coin of the commitment&#39;s
+own lock</strong>. Both halves are needed. A transaction&#39;s id leaves out its
+signatures, so it says which coin was spent and where the money went, and
+nothing about who signed: an ordinary payment from anybody&#39;s wallet to the
+destination, carrying the proposal&#39;s marker, has the id of a &quot;commitment&quot;
+written around it. Only a coin that really sat in the lock can have left it
+this way, and only with the co-signer&#39;s signature, because the payment
+declares no date and the lock&#39;s going-home exit refuses it.</li>
+<li><strong>A payment that has been sent and is waiting for a block is neither
+&quot;waiting&quot; nor &quot;paid&quot;, and is counted beside them.</strong> Once the co-signer has
+completed a commitment and sent it, its coin is spent on the network before
+any block holds the payment. A reader that called such a commitment void
+would see the pile&#39;s total fall, and in an oversubscribed proposal the
+commitments that were left out could then reach the target by themselves
+and be completed too. So a reader adds up three things toward the target:
+what is waiting, what is sent and awaiting a block, and what is paid.</li>
+<li><strong>The value a signature is checked against must come from a coin at the
+lock&#39;s address</strong> (or, once spent, from the output that paid that address).
+A value read from any other coin proves nothing about the lock.</li>
+</ul>
+<h2 id="submission">Submission</h2>
+<p>Open a pull request adding the record to <code>commitments/&lt;proposal&gt;.json</code>, where
+<code>&lt;proposal&gt;</code> is the proposal&#39;s SHA-256.</p>
+<p>Or hand the record to anybody who will publish it for you. As with a
+registration, a signature cannot be forged and needs nobody&#39;s permission to pass
+on, so no operator of anything can keep a supporter out of a proposal they want
+to back.</p>
+<p><strong>The pile lives in the repository and nowhere else.</strong> A collection held on a
+server could have one commitment quietly dropped from it with no way for anyone
+to prove it happened. In the repository every submission is timestamped, the
+history is public, the whole thing can be mirrored, and censorship leaves a
+trace.</p>
+<h2 id="reference-implementation">Reference implementation</h2>
+<p><code>method/lock/commitment.mjs</code>, with <code>method/lock/commitment.test.mjs</code> proving it offline.</p>
+<p>It builds a commitment, verifies one against a proposal and a destinations list,
+and completes one with the co-signer&#39;s signature. The tests cover the ways a
+commitment is supposed to be rejected as well as the way it is supposed to work:
+a tampered destination, a forged owner signature, an unlisted destination, one
+that has not waited out its waiting period, a revoked one, a declared locktime, an
+absurd fee, a remainder output that would smuggle coins out of the lock, and
+everything version 2 added: a commitment relabelled for another proposal, one
+with a waiting period or an unusual version, a high-S signature, outputs and a
+fee too small to be passed on, a list attested by somebody the Crowdlock&#39;s file
+does not name, and an entry attested for another Crowdlock.</p>
+<p>The app&#39;s own builder and checker are in <code>app/src/wallet/core.mjs</code>, held to the
+reference checker&#39;s verdicts by <code>app/test-chain/wallet.test.mjs</code>, which also
+mines a commitment on a private chain.</p>
+<h2 id="amendments">Amendments</h2>
+<p>This document is versioned and may change. The declaration cannot. If the two
+ever appear to conflict, the declaration governs and this document is wrong.</p>
+
+<p class="note">This page is generated from <a href="../spec/commitment-format.md">commitment-format.md</a>, the plain text it was written in.</p>
+</main>
+
+<footer class="foot"><div class="wrap">
+  <p>Questions, problems or ideas: <a href="mailto:hello@crowdlock.org">hello@crowdlock.org</a>.</p>
+  <p>Code: MIT licence. Documents: CC BY 4.0.</p>
+  <p>Crowdlock is not a financial investment service. Nothing here is legal or financial advice.</p>
+</div></footer>
+
+</body>
+</html>

@@ -1,0 +1,7 @@
+{
+  "name": "crowdlock-site",
+  "private": true,
+  "type": "module",
+  "description": "Builds crowdlock.org's document pages from the Markdown in spec/",
+  "dependencies": { "marked": "18.3.0" }
+}

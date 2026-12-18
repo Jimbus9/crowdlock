@@ -113,3 +113,19 @@ th { font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; color: 
 /* Foot */
 .foot { border-top: 1px solid var(--rule); }
 .foot .wrap { padding-top: 24px; padding-bottom: 40px; display: flex; flex-direction: column; gap: 8px; font-size: 15px; color: var(--soft); }
+
+/* Document pages (generated from the Markdown by method/site/build.mjs) */
+.doc { padding-top: 40px; }
+.doc h1 { margin-bottom: 20px; }
+.doc h2 { margin: 44px 0 12px; }
+.doc h3 { margin: 28px 0 8px; }
+.doc h4 { margin: 20px 0 6px; font-size: 17px; }
+.doc p, .doc ul, .doc ol, .doc pre, .doc .scroller, .doc blockquote { margin: 0 0 14px; }
+.doc ul, .doc ol { padding-left: 24px; }
+.doc li + li { margin-top: 6px; }
+.doc blockquote { padding: 4px 0 4px 16px; border-left: 3px solid var(--rule); color: var(--soft); }
+.doc :not(pre) > code { background: var(--panel); border: 1px solid var(--rule); border-radius: 4px; padding: 1px 4px; }
+.doc pre code { font-size: inherit; overflow-wrap: normal; }
+.doc hr { border: 0; border-top: 1px solid var(--rule); margin: 32px 0; }
+.doc td { vertical-align: top; }
+.top nav a[aria-current] { color: var(--ink); text-decoration: none; }

@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Published destinations format — Crowdlock</title>
+<meta name="description" content="The only addresses a proposal is allowed to pay.">
+<link rel="canonical" href="https://crowdlock.org/spec/destinations-format.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Crowdlock">
+<meta property="og:title" content="Published destinations format — Crowdlock">
+<meta property="og:description" content="The only addresses a proposal is allowed to pay.">
+<meta property="og:url" content="https://crowdlock.org/spec/destinations-format.html">
+<meta property="og:image" content="https://crowdlock.org/assets/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<!-- Generated from spec/destinations-format.md by method/site/build.mjs. Edit the Markdown, not this page. -->
+
+<header class="top"><div class="wrap">
+  <a class="brand" href=".././">
+    <svg class="mark" width="40" height="40" viewBox="0 0 96 100" role="img" aria-label="Crowdlock"><path d="M9,78 V55 a13,13 0 0 1 26,0 V78 M35,55 a13,13 0 0 1 26,0 V78 M61,55 a13,13 0 0 1 26,0 V78"></path><circle cx="22" cy="27" r="7.5"></circle><circle cx="74" cy="27" r="7.5"></circle><circle class="mid" cx="48" cy="27" r="7.5"></circle></svg>
+    Crowdlock
+  </a>
+  <nav aria-label="Main">
+    <a href="../spec/" aria-current="true">The documents</a>
+    <a href="../reviewing.html">Reviewing</a>
+    <a href="https://github.com/Jimbus9/crowdlock">Source</a>
+  </nav>
+</div></header>
+
+<main class="wrap doc">
+<h1 id="published-destinations-format">Published destinations format</h1>
+<p><strong>Version 1 · 24 October 2026</strong></p>
+<p><strong>17 November 2026:</strong> two checks that had been left to whoever read the list are now part of reading it. The attestors are the ones the Crowdlock&#39;s own file names, whatever the list says of itself; and every entry must carry this Crowdlock&#39;s fingerprint, not merely the same one as its neighbours.</p>
+<p><strong>17 November 2026, later:</strong> an entry&#39;s age is now counted from its <strong>stamp on the chain</strong> (see &quot;The waiting period&quot;), not from <code>firstSeen</code>. <code>firstSeen</code> was a date written into the file by whoever added the entry, so it could be backdated, which is the one thing the waiting period exists to prevent. An entry without a stamp can no longer be paid.</p>
+<p>The only addresses committed money may ever be sent to.</p>
+<p>Bitcoin cannot restrict where a coin goes without covenants, which the network
+does not have. The lock&#39;s purchase exit therefore permits any destination, and
+what actually constrains it is this document: <strong>the co-signer completes a
+commitment only where the destination appears on this list.</strong></p>
+<p>That makes this list the whole defence against a forged proposal, and the most
+attractive thing in the project to attack. Draining locks would require
+corrupting this list as well as putting up a convincing proposal — not merely
+the second.</p>
+<h2 id="this-document-is-a-starting-point-not-a-settled-answer">This document is a starting point, not a settled answer</h2>
+<p>Nothing can be attested until there is something to buy and a body to receive
+it, which is a long way off. What is written here is a workable first design
+recorded so that the problem is not discovered late — not a claim to have solved
+it.</p>
+<p>By the time it matters there should be a great many more people involved, several
+of whom will know more about securing a list like this than anybody who has
+worked on it so far. Their ideas should replace these if they are better. The one
+part worth defending is the separation below: <strong>the keys that attest a
+destination must never be the key that spends to it.</strong></p>
+<h2 id="the-list-is-destinationsjson">The list is <code>destinations.json</code></h2>
+<p>It lives in the project repository and it is <strong>append-only</strong>. Nothing is ever
+edited or deleted; a mistake is corrected by appending a revocation.</p>
+<p>Every entry is signed, and every entry commits to the one before it, so the list
+cannot be rewritten without the signing keys and without the break being visible.</p>
+<h2 id="the-signed-line">The signed line</h2>
+<p>The container is JSON for convenience. <strong>The thing that is signed is a single
+canonical line of text</strong>, which any language can reproduce exactly:</p>
+<pre><code>instance|index|op|address|text|added|prev
+</code></pre>
+<div class="scroller"><table>
+<thead><tr><th>Field</th><th></th></tr></thead>
+<tbody>
+<tr><td><code>instance</code></td><td>The SHA-256 of this instance&#39;s declaration. See <strong>running your own</strong></td></tr>
+<tr><td><code>index</code></td><td>Decimal, starting at 1, never reused, never skipped</td></tr>
+<tr><td><code>op</code></td><td><code>add</code> or <code>revoke</code></td></tr>
+<tr><td><code>address</code></td><td>The destination, or for a revocation the address being revoked</td></tr>
+<tr><td><code>text</code></td><td>What it is for, or for a revocation why. No `</td></tr>
+<tr><td><code>added</code></td><td>RFC 3339 UTC, e.g. <code>2026-11-01T12:00:00Z</code></td></tr>
+<tr><td><code>prev</code></td><td>SHA-256 of the previous entry&#39;s line, hex. 64 zeros for entry 1</td></tr>
+</tbody></table></div>
+<p>Canonicalisation, as for the declaration: UTF-8, NFC normalised, no leading or
+trailing whitespace, no trailing newline on the line itself.</p>
+<p>An example first entry:</p>
+<pre><code>3a0a0bca…6209b96|1|add|bc1qexampleaddressgoeshere|Receiving address for the stake purchase|2026-11-01T12:00:00Z|0000000000000000000000000000000000000000000000000000000000000000
+</code></pre>
+<p>(the <code>instance</code> field is the full 64-character hash; abbreviated here only to fit
+the page)</p>
+<p><strong>Why the instance is in the line.</strong> Anyone may copy these documents for their
+own club or cause, and several instances may run at once. Without this field, two
+instances could in principle produce an identical line, and an attestation signed
+for one would verify against the other. Binding every entry to its declaration&#39;s
+hash makes a signature meaningless outside the instance it was made for — the
+same property a registration already has, for the same reason.</p>
+<h2 id="attestation">Attestation</h2>
+<p>An entry is attested by signing this statement with the Bitcoin Signed Message
+convention, exactly as a registration signs the declaration:</p>
+<pre><code>I attest destination entry 1 (sha256:&lt;hash of the line&gt;).
+</code></pre>
+<p>The instance needs no mention here, because the line it hashes already carries
+it.</p>
+<p><strong>This sentence is a protocol constant and must not be translated</strong>, for the
+same reason as the membership statement: a verifier rebuilds it from the entry
+and compares bytes. Only the number and the hash change. See <strong>running your
+own</strong>, &quot;About the language&quot;.</p>
+<p>Deliberately the same mechanism as a registration, so the verifier already
+written for the register verifies these too. No new cryptography enters the
+project to protect its most sensitive list.</p>
+<h3 id="attestor-keys-must-never-be-the-co-signing-key">Attestor keys must never be the co-signing key</h3>
+<p>This is the point of the whole arrangement. If the key that attests destinations
+were the key that completes commitments, one compromise would deliver both halves
+and the list would protect nothing.</p>
+<p>The attestor keys are published <strong>in the Crowdlock&#39;s own file</strong> (<code>attestor_keys</code>),
+are separate from the co-signing key, and should be held on different hardware.
+A co-signing key must never appear as an attestor, and the Crowdlock&#39;s file is
+refused if one does.</p>
+<p>The list repeats them, as addresses, in its own <code>attestors</code> field, and the two
+must agree. <strong>A verifier takes the attestors from the Crowdlock&#39;s file, never
+from the list.</strong> A list that could name its own attestors could approve its own
+destinations, and could name the co-signer as one.</p>
+<h3 id="how-many-signatures">How many signatures</h3>
+<p>Day one: <strong>one attestor, one signature</strong>, held by a single person who also
+happens to hold the co-signing key — on a different key, on different hardware.
+That is stated plainly rather than dressed up. One person attesting is weak, and
+what actually does the work at this stage is the waiting period below.</p>
+<p>The required count rises with the number of attestors. The rule is a simple
+majority of published attestors, and it is recorded in the list&#39;s <code>threshold</code>
+field so that a verifier never has to guess.</p>
+<h2 id="the-waiting-period">The waiting period</h2>
+<p><strong>An entry must have been stamped on the chain at least the Crowdlock&#39;s
+waiting period before a proposal naming it may open.</strong> The waiting period is the Crowdlock&#39;s own
+choice, its <code>destination_wait_days</code>, recorded in the list as
+<code>minimum_age_days</code>. <strong>We recommend at least seven days on real bitcoin</strong>, which
+is The Kop Fund&#39;s. A test Crowdlock may set it to zero, so a proposal can be
+tried in one sitting. (Until 10 November 2026 this document required fourteen
+days of every Crowdlock. The Kop Fund&#39;s founder judged a fortnight longer than
+needed, and that the length is each Crowdlock&#39;s to choose, not the method&#39;s.)</p>
+<p>This is the real protection while there is one attestor. At seven days, a
+fraudulent addition has to have been attested and stamped a week before its
+proposal opens, and the proposal then gathers in public (up to four weeks for
+The Kop Fund) before a penny moves. The app publishes an entry in the same step
+that stamps it.</p>
+<p><strong>Age is measured from the entry&#39;s stamp on the chain</strong>, not from its <code>added</code>
+field, and not from any other date written into the file. Whoever can write the
+file can write any date in it.</p>
+<p><strong>The stamp</strong> is an ordinary bitcoin payment, made by the attestor once the
+entry is attested, from their own wallet back to itself. It has one extra
+output: <code>OP_RETURN</code> followed by 32 bytes, holding no money. Those 32 bytes are
+the SHA-256 of the <strong>stamp line</strong>:</p>
+<pre><code>&lt;hash of the entry&#39;s signed line&gt;|&lt;attestor address&gt;:&lt;signature&gt;|…
+</code></pre>
+<p>that is, the entry&#39;s hash (the same hash <code>prev</code> and the attestation statement
+use), then each attestation in the order the entry lists them, as address,
+colon, signature, joined by <code>|</code>. The payment&#39;s txid is recorded on the entry as
+<code>stamp</code>. The entry&#39;s age is counted from <strong>the time of the block the stamp
+payment is in</strong>.</p>
+<ul>
+<li><strong>A block cannot be backdated.</strong> Its time is fixed by the miners, to within a
+couple of hours, and is the same for everyone who reads the chain.</li>
+<li><strong>It covers the attestations, so it cannot be made ahead of time</strong> by anybody
+without an attestor&#39;s key. Somebody planning to add a destination later
+cannot stamp it today and use its age then, unless they already hold the key.</li>
+<li><strong>An entry with no stamp, a stamp that does not carry the entry and its
+attestations, a stamp output holding money, or a stamp not yet in a block,
+is refused.</strong> If the attestations change, the entry must be stamped again,
+and its age starts again.</li>
+<li><strong>A block&#39;s clock can run up to two hours fast</strong>, so a stamp can look a
+little younger than it is, never older: it can only make a destination wait
+longer. A Crowdlock with no waiting period needs only the stamp to be in a
+block.</li>
+<li><strong>It costs one ordinary network fee per destination</strong>, not per proposal: a
+second proposal to the same destination stamps nothing.</li>
+</ul>
+<p>Until 17 November 2026 the age was counted from <code>firstSeen</code>, a date recorded on
+the entry by whoever added it. Before that, the code had fallen back to <code>added</code>
+whenever <code>firstSeen</code> was missing. Both handed an attestor precisely the
+backdating the waiting period exists to prevent: add an address this morning,
+write last month&#39;s date beside it, name it in a proposal this afternoon.
+Entries written before then may still carry a <code>firstSeen</code>; it is ignored.</p>
+<p>A proposal may wait longer than its Crowdlock requires, and should, for a large
+purchase. A Crowdlock that sets a short wait, or none, on real bitcoin is
+telling its members that they have less time to notice a forged destination;
+that is visible in its file to anyone who looks.</p>
+<h2 id="revocation">Revocation</h2>
+<pre><code>7|revoke|bc1qexampleaddressgoeshere|Superseded by entry 6; this address is no longer in use|2027-02-14T09:00:00Z|&lt;hash of entry 6&gt;
+</code></pre>
+<p>A revoked address may not receive new commitments from the moment the revocation
+appears — <strong>no waiting period applies to a revocation</strong>, because the safe
+direction needs no delay.</p>
+<p>Existing commitments already signed for a revoked address are a different matter.
+They remain cryptographically valid, and the co-signer must not complete them.
+This is one of the places where the co-signer&#39;s refusal is doing real work.</p>
+<h2 id="what-the-co-signer-checks">What the co-signer checks</h2>
+<p>Before completing any commitment, for the destination named in its proposal:</p>
+<ol>
+<li>The hash chain is intact from entry 1 to the head of the list.</li>
+<li>There is an <code>add</code> entry for the destination.</li>
+<li>Its attestations meet the threshold and every one verifies.</li>
+<li>The entry&#39;s stamp is in a block at least the waiting period
+(<code>minimum_age_days</code>) before the proposal opened.</li>
+<li>There is no later <code>revoke</code> entry for that address.</li>
+</ol>
+<p>Any check failing means the commitment is not completed. All five are mechanical;
+none is a judgement call.</p>
+<p><strong>All five now run in code.</strong> <code>destinationIsPermitted</code> in <code>method/lock/commitment.mjs</code>
+performs them, and <code>verifyCommitment</code> calls it on every commitment. Until
+26 October only three did: nothing verified an attestation signature anywhere
+in the project, so a list could have been edited freely and still read as
+attested. The specification described the check; no code performed it, and a
+check nobody performs is a comment.</p>
+<p>Three rules in particular, learned from writing it:</p>
+<ul>
+<li><strong>Every signer must be a listed attestor.</strong> A real signature from somebody
+who is not on the list is still somebody who is not on the list.</li>
+<li><strong>Two signatures from the same attestor count once.</strong> Otherwise a single
+attestor meets any threshold alone, and the threshold means nothing.</li>
+<li><strong>A threshold higher than the number of attestors is a broken list</strong>, not a
+safe one, and is refused rather than treated as unsatisfiable.</li>
+</ul>
+<p>A commitment handed a destinations list with no attestor set is refused
+outright rather than checked for age alone. A list nobody vouches for is the
+attack this section exists to stop, and silently checking a weaker rule is how
+that attack would have succeeded.</p>
+<p>Attestor addresses carry the prefix of the network the instance runs on, so a
+testnet attestation is checked against testnet rules. Checking it against
+mainnet derives a different address and reports, misleadingly, that the
+signature belongs to somebody else.</p>
+<h2 id="verifying-the-list-yourself">Verifying the list yourself</h2>
+<p>Anybody, with no permission and nothing but the repository:</p>
+<ol>
+<li>Rebuild each entry&#39;s canonical line from the fields, including this
+instance&#39;s declaration hash. <strong>Every entry&#39;s <code>instance</code> must be this
+Crowdlock&#39;s declaration hash</strong>: an entry attested for another Crowdlock is
+not an entry of this list, even if the same attestor signed it.</li>
+<li>Hash it, and confirm the next entry&#39;s <code>prev</code> matches.</li>
+<li>Verify each attestation against the attestor addresses of the keys the
+Crowdlock&#39;s file names, using the same verifier the register uses.</li>
+<li>Compare <code>added</code> against the commit history and against a mirror, to catch a
+backdated entry.</li>
+</ol>
+<p>A list whose chain breaks, or whose attestations do not verify, is not to be
+relied on and no commitment should be completed against it.</p>
+<h2 id="what-this-does-not-protect-against">What this does not protect against</h2>
+<p><strong>A legitimate destination that is the wrong one.</strong> If an address is genuinely
+attested and genuinely waited out its waiting period, this document is satisfied
+even if the purchase behind it is a bad idea. Nothing here judges whether a
+purchase is worth making. That is what the absence of commitments is for.</p>
+<p><strong>Routine small spends are the worse target, not the purchase.</strong> Nobody is going
+to wave through a forged proposal for the price of a football club. A plausible
+invoice for a routine-looking amount, arriving when everybody is used to
+approving such things, is
+the realistic attack — which is why small operating costs are met from a separate
+transparent fund with published receipts, and never from locked money.</p>
+<h2 id="amendments">Amendments</h2>
+<p>This document is versioned and may change. The declaration cannot. If the two
+ever appear to conflict, the declaration governs and this document is wrong.</p>
+
+<p class="note">This page is generated from <a href="../spec/destinations-format.md">destinations-format.md</a>, the plain text it was written in.</p>
+</main>
+
+<footer class="foot"><div class="wrap">
+  <p>Questions, problems or ideas: <a href="mailto:hello@crowdlock.org">hello@crowdlock.org</a>.</p>
+  <p>Code: MIT licence. Documents: CC BY 4.0.</p>
+  <p>Crowdlock is not a financial investment service. Nothing here is legal or financial advice.</p>
+</div></footer>
+
+</body>
+</html>

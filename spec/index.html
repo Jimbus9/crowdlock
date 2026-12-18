@@ -51,49 +51,49 @@
         <p class="file">An example, The Kop Fund's: <a href="declaration-v1.txt">declaration-v1.txt</a> · v1 · 3,408 bytes · <span class="mono">sha256:3a0a0bca…6209b96</span></p>
       </div></li>
       <li><span class="n" aria-hidden="true">2</span><div>
-        <h3><a href="https://github.com/Jimbus9/crowdlock/blob/main/spec/registration-format.md">Registration format</a></h3>
+        <h3><a href="registration-format.html">Registration format</a></h3>
         <p>What a membership record is, how to make one, how to check one, and how to submit it without anyone's permission. Two fields: an address and a signature.</p>
         <p class="file">Plain file: <a href="registration-format.md">registration-format.md</a> · v1</p>
       </div></li>
       <li><span class="n" aria-hidden="true">3</span><div>
-        <h3><a href="https://github.com/Jimbus9/crowdlock/blob/main/spec/counting-rule.md">Counting rule</a></h3>
+        <h3><a href="counting-rule.html">Counting rule</a></h3>
         <p>How every published figure is worked out, precisely enough that two people reach the same answer from public data. Includes what must never be published, and why.</p>
         <p class="file">Plain file: <a href="counting-rule.md">counting-rule.md</a> · v1</p>
       </div></li>
       <li><span class="n" aria-hidden="true">4</span><div>
-        <h3><a href="https://github.com/Jimbus9/crowdlock/blob/main/spec/lock-format.md">Lock format</a></h3>
+        <h3><a href="lock-format.html">Lock format</a></h3>
         <p>How locked money is held: the script, the two ways out, the lengths on offer, and the four behaviours that must hold or nothing else can be relied on.</p>
         <p class="file">Plain file: <a href="lock-format.md">lock-format.md</a> · v1</p>
       </div></li>
       <li><span class="n" aria-hidden="true">5</span><div>
-        <h3><a href="https://github.com/Jimbus9/crowdlock/blob/main/spec/proposal-and-settlement.md">Proposal and settlement format</a></h3>
+        <h3><a href="proposal-and-settlement.html">Proposal and settlement format</a></h3>
         <p>How locked money is spent. There is no vote: a proposal is funded or it is not. The windows, how settlement is paced, and what happens when a proposal fails.</p>
         <p class="file">Plain file: <a href="proposal-and-settlement.md">proposal-and-settlement.md</a> · v1</p>
       </div></li>
       <li><span class="n" aria-hidden="true">6</span><div>
-        <h3><a href="https://github.com/Jimbus9/crowdlock/blob/main/spec/commitment-format.md">Commitment format</a></h3>
+        <h3><a href="commitment-format.html">Commitment format</a></h3>
         <p>The record by which one person backs one purchase: a single payment, signed by its owner and nobody else, which cannot move a coin until the co-signer adds the second signature.</p>
         <p class="file">Plain file: <a href="commitment-format.md">commitment-format.md</a> · v1</p>
       </div></li>
       <li><span class="n" aria-hidden="true">7</span><div>
-        <h3><a href="https://github.com/Jimbus9/crowdlock/blob/main/spec/destinations-format.md">Published destinations format</a></h3>
+        <h3><a href="destinations-format.html">Published destinations format</a></h3>
         <p>The only addresses locked money may be sent to, and the whole defence against a forged proposal. Entries can only be added, each one is signed, and each waits in public for a period its Crowdlock chooses (seven days is recommended) before a proposal may name it.</p>
         <p class="file">Plain file: <a href="destinations-format.md">destinations-format.md</a> · v1</p>
       </div></li>
       <li><span class="n" aria-hidden="true">8</span><div>
-        <h3><a href="https://github.com/Jimbus9/crowdlock/blob/main/spec/signed-file.md">Signed Crowdlock file</a></h3>
+        <h3><a href="signed-file.html">Signed Crowdlock file</a></h3>
         <p>How anybody can tell a Crowdlock's real rules from a copy without trusting a website, a host or a relay. The file is signed by its newest co-signer key and numbered, so the newest genuine copy wins wherever it was found, and nothing old can be passed off as current.</p>
         <p class="file">Plain file: <a href="signed-file.md">signed-file.md</a> · v1</p>
       </div></li>
     </ol>
-    <p class="note"><a href="https://github.com/Jimbus9/crowdlock/blob/main/spec/running-your-own.md">Running your own</a> covers which of these are general, what your own Crowdlock must publish, what the method is good and bad at, and what every Crowdlock shares. Plain file: <a href="running-your-own.md">running-your-own.md</a></p>
+    <p class="note"><a href="running-your-own.html">Running your own</a> covers which of these are general, what your own Crowdlock must publish, what the method is good and bad at, and what every Crowdlock shares. Plain file: <a href="running-your-own.md">running-your-own.md</a></p>
   </section>
 
   <section class="prose">
     <h2>Take it</h2>
     <p>Everything here is free to copy, for any club, any sport, or any cause that fits. Copying it is not just allowed, it is the point. Nobody needs permission, nobody needs to tell us, and nothing is owed to anybody if it works.</p>
     <p>Write your own declaration and keep the other seven documents as they are. They describe a mechanism, not a football club: a crowd committing money towards buying something it means to keep, with nobody ever holding anybody else's money. A pub, a woodland, a local paper, a shuttered factory: same shape.</p>
-    <p>A Crowdlock is for a crowd that wants the thing itself, and a say in it, not a profit. It pays no financial return. Investments that pay returns have legal rules to follow, to protect the people putting money in, and Crowdlock follows none of them. That is not what it is for. <a href="https://github.com/Jimbus9/crowdlock/blob/main/spec/running-your-own.md">Running your own</a> spells out the rest.</p>
+    <p>A Crowdlock is for a crowd that wants the thing itself, and a say in it, not a profit. It pays no financial return. Investments that pay returns have legal rules to follow, to protect the people putting money in, and Crowdlock follows none of them. That is not what it is for. <a href="running-your-own.html">Running your own</a> spells out the rest.</p>
   </section>
 
   <section class="prose">
@@ -128,7 +128,7 @@ node method/js/crowdlock.test.mjs
 
 # a register: every published signature, checked for real
 node method/js/register.test.mjs</pre>
-    <p class="note">A declaration's fingerprint can be reproduced from its published text with the rules in the registration format. Nothing here asks to be believed. <a href="https://github.com/Jimbus9/crowdlock/blob/main/REVIEWING.md">Reviewing Crowdlock</a> has the full list of tests, and says what is and isn't proven.</p>
+    <p class="note">A declaration's fingerprint can be reproduced from its published text with the rules in the registration format. Nothing here asks to be believed. <a href="../reviewing.html">Reviewing Crowdlock</a> has the full list of tests, and says what is and isn't proven.</p>
   </section>
 
   <section>
@@ -147,7 +147,7 @@ node method/js/register.test.mjs</pre>
       </tbody>
     </table></div>
     <p class="note"><strong>What a version means here.</strong> A declaration's version is load-bearing: a signature is made over one exact text, so a second version would be published with its reason and members asked whether they wish to sign it, never applied to words they did not read. The other documents are working documents. They were drafted over the week to 24 October 2026 and are all at version 1. Every change since is in the public commit history.</p>
-    <p class="note"><strong>Copy them.</strong> These documents are licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>: copy, adapt and use them for anything, including your own club or cause, as long as you credit where they came from and say what you changed. The code is under the MIT licence. Details in <a href="https://github.com/Jimbus9/crowdlock/blob/main/spec/LICENSE">spec/LICENSE</a>.</p>
+    <p class="note"><strong>Copy them.</strong> These documents are licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>: copy, adapt and use them for anything, including your own club or cause, as long as you credit where they came from and say what you changed. The code is under the MIT licence. Details in <a href="LICENSE">spec/LICENSE</a>.</p>
   </section>
 
 </main>

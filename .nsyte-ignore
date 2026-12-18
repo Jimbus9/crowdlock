@@ -1,0 +1,13 @@
+# What is NOT published when crowdlock.org is copied to Nostr as an nsite
+# (see method/site/README.md). Everything else at the top of this repository
+# is the website: the pages, style.css, assets/, spec/, crowdlocks/, get/.
+.github/
+app/
+method/
+.gitattributes
+.gitignore
+.nojekyll
+CNAME
+CLAUDE.md
+package.json
+SECURITY-LOOP-REPORT.md

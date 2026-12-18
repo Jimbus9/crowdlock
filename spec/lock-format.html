@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lock format — Crowdlock</title>
+<meta name="description" content="How locked bitcoin is held, and the only two ways out.">
+<link rel="canonical" href="https://crowdlock.org/spec/lock-format.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Crowdlock">
+<meta property="og:title" content="Lock format — Crowdlock">
+<meta property="og:description" content="How locked bitcoin is held, and the only two ways out.">
+<meta property="og:url" content="https://crowdlock.org/spec/lock-format.html">
+<meta property="og:image" content="https://crowdlock.org/assets/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<!-- Generated from spec/lock-format.md by method/site/build.mjs. Edit the Markdown, not this page. -->
+
+<header class="top"><div class="wrap">
+  <a class="brand" href=".././">
+    <svg class="mark" width="40" height="40" viewBox="0 0 96 100" role="img" aria-label="Crowdlock"><path d="M9,78 V55 a13,13 0 0 1 26,0 V78 M35,55 a13,13 0 0 1 26,0 V78 M61,55 a13,13 0 0 1 26,0 V78"></path><circle cx="22" cy="27" r="7.5"></circle><circle cx="74" cy="27" r="7.5"></circle><circle class="mid" cx="48" cy="27" r="7.5"></circle></svg>
+    Crowdlock
+  </a>
+  <nav aria-label="Main">
+    <a href="../spec/" aria-current="true">The documents</a>
+    <a href="../reviewing.html">Reviewing</a>
+    <a href="https://github.com/Jimbus9/crowdlock">Source</a>
+  </nav>
+</div></header>
+
+<main class="wrap doc">
+<h1 id="lock-format">Lock format</h1>
+<p><strong>Version 1 · 24 October 2026</strong></p>
+<p><strong>11 November 2026:</strong> a lapsed lock is not counted and no total of lapsed money is published (cross-reference to the counting rule corrected). The format itself is unchanged.</p>
+<p><strong>17 November 2026, security loop:</strong> a lock dated by block height is a lock only on a private test chain. The register&#39;s inbox always refused one on a real network; readers and commitment checkers now refuse it too. The format itself is unchanged.</p>
+<p>A lock is how a supporter commits money without anyone taking custody of it.
+It is an ordinary Bitcoin output with a script that permits exactly two ways
+out and no others.</p>
+<h2 id="the-two-exits">The two exits</h2>
+<div class="scroller"><table>
+<thead><tr><th></th><th>Who signs</th><th>When</th></tr></thead>
+<tbody>
+<tr><td><strong>Going home</strong></td><td>The owner, alone</td><td>Only at or after the locktime</td></tr>
+<tr><td><strong>Into a purchase</strong></td><td>The owner <strong>and</strong> the co-signer</td><td>Any time</td></tr>
+</tbody></table></div>
+<h2 id="the-script">The script</h2>
+<p>P2WSH, with both exits in one witness script. It reads: <strong>the owner always
+signs, and then either the date has passed or the co-signer signs too.</strong></p>
+<pre><code>&lt;ownerPubkey&gt; OP_CHECKSIGVERIFY
+OP_IF
+  &lt;locktime&gt; OP_CHECKLOCKTIMEVERIFY
+OP_ELSE
+  &lt;cosignerPubkey&gt; OP_CHECKSIG
+OP_ENDIF
+</code></pre>
+<p>The spender selects a branch with the witness item beneath the owner&#39;s
+signature: <code>01</code> for going home, an empty item for the purchase route. In full,
+bottom of the stack first:</p>
+<div class="scroller"><table>
+<thead><tr><th>Exit</th><th>Witness</th></tr></thead>
+<tbody>
+<tr><td>Going home</td><td><code>01</code>, owner&#39;s signature, script</td></tr>
+<tr><td>Into a purchase</td><td>co-signer&#39;s signature, empty, owner&#39;s signature, script</td></tr>
+</tbody></table></div>
+<p><strong>The first line is the most important in this specification.</strong> It runs before
+either branch is chosen, so no way out of a lock exists without the owner&#39;s
+signature. The co-signer can never move a coin alone.</p>
+<p>Note also what is <em>absent</em>: the co-signer does not appear in the going-home
+branch. They cannot block a withdrawal, delay one, or be asked to approve one.</p>
+<h3 id="why-it-is-written-in-this-form">Why it is written in this form</h3>
+<p>The script is standard <strong>miniscript</strong>:
+<code>and_v(v:pk(owner),or_i(after(locktime),pk(cosigner)))</code>. Any wallet or tool that
+understands miniscript, including Bitcoin Core, can read a lock and sign for it
+with no code of ours.</p>
+<p>That matters most for the co-signer. A purchase may gather tens of thousands of
+commitments, each a separate transaction needing its own co-signature. No
+hardware wallet will approve that many one at a time. Instead the co-signing key
+lives on a dedicated computer that is never connected to the internet, running
+Bitcoin Core: the commitments arrive on a USB stick, every one is checked and
+signed automatically, and the signatures leave the same way. The co-signer makes
+one decision per proposal, which is all the role was ever meant to be.</p>
+<p>An earlier form of this lock named the owner&#39;s key in both branches. It behaved
+identically but is not valid miniscript, because miniscript refuses a key that
+appears twice. No real lock was ever made in that form.</p>
+<h2 id="locktime">Locktime</h2>
+<p>A unix timestamp (≥ 500,000,000), so a lock expresses a date a supporter can
+understand. <code>OP_CHECKLOCKTIMEVERIFY</code> compares it against the block&#39;s
+median-time-past, so a lock becomes spendable at approximately rather than
+exactly that moment — typically within an hour. Immaterial for a lock measured
+in years.</p>
+<p>A block height may be used instead and behaves identically, <strong>on a private
+test chain (regtest) only</strong>, where heights are exact and quick. On every other
+network a lock is dated by a date, and a record dated by a height is not a
+lock: it is not added to a register, not counted by a reader, and not taken as
+a commitment. A height below the chain&#39;s present height is a &quot;lock&quot; its owner
+can open alone today, and nothing about a height says which it is without
+asking the chain.</p>
+<p>A locktime is a whole number from 1 to 4,294,967,295, the most a transaction&#39;s
+own locktime can hold. In the script it is pushed as a minimal number; 1 to 16
+are written with their own opcodes (<code>OP_1</code> to <code>OP_16</code>), as Bitcoin&#39;s tools
+write them. (Only a test chain&#39;s heights are ever that small.)</p>
+<h3 id="rounding-and-why-it-is-utc">Rounding, and why it is UTC</h3>
+<p>A client turns a chosen length into a locktime by adding it to the current time
+and then, <strong>for any length of a day or more, rounding up to the next midnight
+UTC</strong>. Shorter lengths, which exist only on test networks, are not rounded.</p>
+<p><strong>A year is 365.25 days exactly</strong> — 31,557,600 seconds. That is not a detail of
+one implementation; it is part of the format, because the locktime goes into the
+address. A client using 365 days would derive a different address for the same
+supporter making the same choice on the same day, and their money would land
+somewhere the register is not watching.</p>
+<p><strong>UTC, not the supporter&#39;s own midnight.</strong> Two consequences follow, and a
+client that rounds to local midnight gets both wrong. First, a lock&#39;s address
+is derived from its locktime, so the same supporter choosing the same length on
+the same day must land on the same address wherever they are standing — a
+client in Sydney and a client in Liverpool have to agree. Second, two locks by
+one member that round to the same date <em>are the same address</em>, and money sent
+to the second simply joins the first; that is intended, and it only holds if
+everybody rounds identically.</p>
+<p>Rounding at all is what keeps the register readable: without it, expiry dates
+scatter across every minute of the day and no two supporters&#39; locks ever share
+one.</p>
+<p>A spend down the going-home branch must set the transaction&#39;s <code>nLockTime</code> to
+the lock&#39;s locktime, and <code>nSequence</code> below <code>0xffffffff</code> so that <code>nLockTime</code> is
+honoured.</p>
+<h2 id="offered-lengths">Offered lengths</h2>
+<p><strong>A short list of fixed lengths, chosen by the supporter at the moment of
+locking.</strong> The list is the instance&#39;s own, published as <code>lock_lengths_years</code> in
+its Crowdlock file — The Kop Fund offers <strong>one, three or five years</strong>; a test
+copy offers fractions of a year, so that expiry can be watched happening.</p>
+<p>Fixed options rather than free choice: free choice scatters expiry dates across
+a register nobody can read at a glance, and the point of the register is that
+it can be read. <strong>What is general here is &quot;a few fixed options&quot;, not the
+particular three.</strong> An instance with a nearer goal may sensibly offer shorter
+ones, as long as it is honest that a shorter lock counts for less and must be
+renewed more often.</p>
+<p><strong>Length is a genuine trade, in both directions.</strong> A longer lock counts for more
+and signals more. It also extends the period during which an outstanding
+commitment to a dead proposal could, by a dishonest co-signer, still be
+completed — because the locktime is when an owner regains the ability to kill
+such a commitment by moving the coin alone. See the proposal and settlement
+format. This must be presented to a supporter at the moment they choose, not
+buried.</p>
+<h2 id="top-ups">Top-ups</h2>
+<p>A top-up is a <strong>new lock</strong>, not an extension of an existing one.</p>
+<p>Simpler to build and simpler to verify. A supporter may hold several locks with
+different dates; the counting rule adds them up and a client should present
+them as one figure with the individual dates available.</p>
+<h2 id="the-published-list">The published list</h2>
+<p>The co-signer signs a purchase-route spend <strong>only</strong> where the destination
+appears on the published list of approved destinations.</p>
+<p>Bitcoin cannot enforce a destination without covenants, which do not exist on
+the network today. So this is policy rather than script — and it is the whole
+defence against a forged proposal. Stealing committed money would require the
+published list to be corrupted as well, not merely a convincing-looking
+proposal to be put up.</p>
+<p>The list is <code>destinations.json</code> in the project repository, and it has its own
+specification: <strong>published destinations format</strong>. In short, it is append-only
+and hash-chained, each entry is separately signed by keys that are <strong>never</strong> the
+co-signing key, and an address must have been publicly visible for the
+Crowdlock&#39;s waiting period (its own choice; seven days is recommended on real
+bitcoin) before a proposal may name it.</p>
+<h2 id="expiry">Expiry</h2>
+<p>Nothing happens at the locktime. Bitcoin performs no scheduled actions.</p>
+<p>The coin remains exactly where it was and simply becomes spendable by its owner
+alone. It stays there indefinitely until they sign. For how this affects the
+figures, see the counting rule — a lapsed lock is not counted, and no total of
+lapsed money is published.</p>
+<p>Renewal cannot be automatic, since no coin moves without a signature. It is a
+new transaction with a new fee. A client should prompt ahead of the date and
+pre-build the transaction, but it cannot act for the owner.</p>
+<h2 id="verifying-a-lock">Verifying a lock</h2>
+<p>The owner key is <strong>the same key that signed the declaration</strong> — see the
+registration format. Nothing extra ties a lock to a member: hash the owner key
+and the member&#39;s address falls out.</p>
+<p>Given a lock address, an owner key, a co-signer key and a locktime:</p>
+<ol>
+<li>Check the owner key and the co-signer key are different keys. If they are
+the same — or one is the other&#39;s mirror image, sharing its x-coordinate — it
+is not a lock: one person could supply both purchase signatures and move the
+coin at any time. It is not counted.</li>
+<li>Rebuild the witness script exactly as above. Both keys must be compressed
+public keys: 33 bytes, beginning <code>02</code> or <code>03</code>. Anything else makes no
+script and is not a lock.</li>
+<li>Derive the P2WSH address from it.</li>
+<li>The lock is genuine if and only if the derived address matches.</li>
+</ol>
+<p>The co-signer key is compared <strong>whole</strong>, sign byte included, with the keys
+the Crowdlock&#39;s file names. A key and its mirror image (<code>02…</code> and <code>03…</code> over
+the same x-coordinate) make different locks, and the co-signer&#39;s key opens
+only one of them: a lock naming the mirror is not a lock of this Crowdlock.
+(Step 1 compares the owner&#39;s key and the co-signer&#39;s on the x-coordinate alone,
+because there the question is whether one person holds both.)</p>
+<p>The co-signer therefore cannot lock their own coins with their co-signing key.
+Anyone who is both a member and a co-signer uses a separate key for each role.</p>
+<h2 id="publishing-a-lock">Publishing a lock</h2>
+<p>A lock address is the hash of its script, so the chain shows only some coins at
+some address until the lock is spent. Nobody can find a lock by looking. Its
+owner publishes the terms, and anybody can then check them with the four steps
+above.</p>
+<p><strong>Publishing a lock needs no signature, and that is deliberate.</strong> Joining the
+register does need one, because a registration asserts <em>agreement</em> — that a
+particular person read the declaration and accepted it — and only a signature
+can establish that. A lock asserts something different: that an address is a
+lock with these terms, belonging to this member. Every part of that is a fact
+about the chain and some arithmetic, and anybody can check it for themselves
+without anybody&#39;s permission. A signature would prove consent to publish, not
+truth, and this register deals in the second.</p>
+<p>The consequence should be stated rather than discovered. <strong>A member cannot
+keep a funded lock private.</strong> Once their owner key is known — which it is from
+the moment their first lock is published — anybody who guesses the date can
+derive the address, see the coins on the chain, and publish the lock for them.
+Nothing is stolen and no figure is inflated, because the coins are the
+member&#39;s own and were always going to be counted. What is lost is the choice
+of <em>when</em> a lock becomes public. Somebody who minds should lock later rather
+than earlier, not expect the register to keep their secret.</p>
+<p>A lock on the register is a record of exactly these fields:</p>
+<div class="scroller"><table>
+<thead><tr><th>Field</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td><code>address</code></td><td>The lock address</td></tr>
+<tr><td><code>member</code></td><td>The address the owner key hashes to — the member who owns it</td></tr>
+<tr><td><code>owner_pubkey</code></td><td>The owner&#39;s compressed public key, hex</td></tr>
+<tr><td><code>cosigner_pubkey</code></td><td>The co-signer key the lock names, hex. Must be one of this Crowdlock&#39;s <code>cosigner_keys</code>; a new lock must name the newest (the last), and older keys only keep counting the locks already made with them</td></tr>
+<tr><td><code>locktime</code></td><td>The locktime as a number</td></tr>
+<tr><td><code>unlocks</code></td><td>The same date written as <code>YYYY-MM-DD</code>, for reading at a glance</td></tr>
+<tr><td><code>submitted</code></td><td>When it was published</td></tr>
+</tbody></table></div>
+<p>A lock record posted to the relays may also carry <code>owner_signature</code>: a standard
+Bitcoin Signed Message, by the member&#39;s own address, over the line</p>
+<pre><code>&lt;declaration sha256&gt;|lock|&lt;address&gt;|&lt;owner_pubkey&gt;|&lt;cosigner_pubkey&gt;|&lt;locktime&gt;
+</code></pre>
+<p>It is optional, and not kept on the register. A signature that is there must
+check, or the record is refused; a signed record is asked about ahead of
+unsigned ones naming the same key, so a flood of records naming somebody&#39;s key
+can&#39;t hold their own lock up (decided 18 November 2026). The phone signs every
+lock it posts when the key is on the phone; a Ledger&#39;s lock, and one posted
+from the website, go unsigned and are still taken.</p>
+<p>Before a lock is published, the register checks that:</p>
+<ol>
+<li>it passes &quot;Verifying a lock&quot; above — two different keys, and the address
+rebuilds from the terms;</li>
+<li>its co-signer key is this Crowdlock&#39;s, because a lock is counted by the
+Crowdlock whose co-signer it names;</li>
+<li>its locktime is a date (never a block height, except on a private test
+chain), not already past, and no longer than the longest offered length
+plus a month;</li>
+<li>its owner is a member — the owner key hashes to an address on the register;</li>
+<li>it is not already on the register;</li>
+<li>confirmed coins are at the address. Until a coin has confirmed there is
+nothing on the chain to point at, and publishing empty addresses would let
+anybody fill the register for free.</li>
+</ol>
+<p>A lock <strong>below the minimum is still published</strong>. The minimum is a counting rule,
+not a validity rule; such a lock is shown and not counted.</p>
+<p><strong>A lock record carries no signature</strong>, so anybody can post any number of
+them naming a member&#39;s published key, and each costs the register a question
+to a block explorer. The repository&#39;s inbox therefore asks about a limited
+number in each pass: at most 200 in all and 5 for any one owner&#39;s key, a
+different selection each pass. A flood naming one member&#39;s key can delay that
+member&#39;s next lock reaching the register by this route; it does not hold up
+anybody else&#39;s, and a pull request is not affected.</p>
+<p><strong>Submit</strong> either way, and both count the same:</p>
+<ul>
+<li>Post the three terms — <code>owner_pubkey</code>, <code>cosigner_pubkey</code>, <code>locktime</code> — to the
+Crowdlock&#39;s <code>lock_endpoint</code>, if it publishes one. It runs the checks above and
+adds the record. It can refuse a lock but cannot invent one, because the terms,
+not the endpoint, decide who can ever move the coins.</li>
+<li>Open a pull request adding the record to the registrations file.</li>
+</ul>
+<p>Changing any single element — either key, the locktime, the order of the keys —
+produces a different address. A lock therefore commits to its own terms, and
+those terms cannot be altered after coins are sent to it.</p>
+<h2 id="taproot">Taproot</h2>
+<p><strong>Not in use.</strong> Every lock this document specifies is P2WSH, built by
+<code>method/lock/lock.mjs</code>. A taproot version exists in <code>method/lock/taproot.mjs</code>, is tested, and
+is called by nothing. This section records what it would give and what would
+call for it, so the option stays open and nobody mistakes it for live.</p>
+<p>It gives smaller witnesses and keeps the unused branch private. It changes
+nothing about the two exits.</p>
+<p>Each exit lives in its own leaf of a tapscript tree rather than in two branches
+of one script, so a spend reveals only the leaf it used. Going home reveals 40
+bytes and never shows that a purchase exit existed; a purchase reveals 68 bytes
+and never shows the date the lock would have expired. The P2WSH form reveals all
+79 bytes of both branches on either spend.</p>
+<p>Both leaves are standard tapscript miniscript, for the same reason as the P2WSH
+form: going home is <code>and_v(v:pk(owner),after(locktime))</code>, a purchase is
+<code>and_v(v:pk(owner),pk(cosigner))</code>.</p>
+<p>The internal key is BIP-341&#39;s suggested unspendable point
+(<code>50929b74c1a0…803ac0</code>), so there is no key-path shortcut past the two leaves.
+Without that, whoever knew the internal key could spend a lock with no script at
+all.</p>
+<p>P2WSH is specified because the behaviour is what matters and P2WSH has the
+widest tooling and wallet support, leaving less novel cryptography between the
+design and the proof. In particular, Ledger and Trezor handle P2WSH miniscript
+more reliably today than custom tapscript, and a fan being able to check a lock
+with a wallet they already own outweighs the saving.</p>
+<p>Two things would call for taproot, and either is enough:</p>
+<ul>
+<li><strong>The co-signer becoming several keys instead of one.</strong> A tapscript tree
+holds extra branches at no cost to the address and reveals only the branch
+used. In P2WSH, every added co-signer key lengthens the script and every
+spend publishes all of them.</li>
+<li><strong>Hardware wallet support for custom tapscript catching up</strong> with its
+support for the P2WSH equivalent.</li>
+</ul>
+<p>The two forms may coexist if it comes to that — the counting rule treats them
+identically — but taproot must have its own live-network proof first.</p>
+<p><code>method/lock/taproot.test.mjs</code> proves the taproot construction and its signatures
+offline. Its enforcement has not yet been proven on a live network — unlike the
+P2WSH form, which now has been — which is the
+only reason this document still specifies P2WSH first.</p>
+<h2 id="what-a-spend-refuses-to-build">What a spend refuses to build</h2>
+<p>A spend&#39;s output value is the coin minus the fee, and an unchecked subtraction
+is how a wallet quietly destroys somebody&#39;s money. These are refused at
+construction rather than discovered afterwards:</p>
+<div class="scroller"><table>
+<thead><tr><th>Refused</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>A fee larger than or equal to the coin</td><td>The output value goes negative or to nothing</td></tr>
+<tr><td>A negative or fractional fee</td><td>Would pay out more than the coin holds; satoshis are whole</td></tr>
+<tr><td>An output below the dust limit</td><td>Valid, but no node relays it, so it never reaches a miner</td></tr>
+<tr><td>A fee taking more than half the coin</td><td>Almost always satoshis typed where bitcoin was meant</td></tr>
+<tr><td>A destination of another network, or not an address</td><td>Caught here rather than by a node, with a readable reason</td></tr>
+<tr><td>A coin with a malformed id, a negative index, or no value</td><td>Not a coin</td></tr>
+</tbody></table></div>
+<p><strong>The dust rule is the one worth understanding</strong>, because it is the only
+failure on this list that is silent. A transaction paying an output below the
+dust limit is perfectly valid. It is simply not relayed, by anybody — so it
+never reaches a miner, nothing rejects it, no error appears anywhere, and the
+coin sits in the lock as though the attempt had never been made. A fan would
+have no way to know why.</p>
+<p>The threshold is Bitcoin Core&#39;s: three times what the output costs in bytes at
+the dust relay fee, counting what it will one day cost to spend it. That gives
+<strong>294 satoshis for a <code>bc1q</code> output, 330 for <code>bc1p</code> or a P2WSH, and 546 for a
+legacy address</strong> — and the implementation is checked against those figures
+rather than trusting the arithmetic.</p>
+<p>The half-the-coin rule is a judgement rather than a rule of Bitcoin&#39;s, so it
+can be overridden. Sweeping a nearly worthless lock is the honest case where a
+fee really is most of the coin.</p>
+<h2 id="reference-implementation">Reference implementation</h2>
+<p><code>method/lock/</code> in the repository. <code>selftest.mjs</code> proves the construction offline;
+<code>run-testnet.mjs</code> proves the network&#39;s enforcement, which no local test can.</p>
+<p>The four behaviours that must hold — <strong>all four confirmed on testnet4, 25 and
+26 October 2026</strong>:</p>
+<div class="scroller"><table>
+<thead><tr><th>Attempt</th><th>Required</th><th>What the node said</th></tr></thead>
+<tbody>
+<tr><td>Owner alone, before the locktime</td><td>Rejected</td><td><code>non-final</code></td></tr>
+<tr><td>Co-signer alone, ever</td><td>Rejected</td><td><code>Script failed an OP_CHECKSIGVERIFY operation</code></td></tr>
+<tr><td>Owner and co-signer, any time</td><td>Accepted</td><td>txid <code>fddc6525…a89ae50</code></td></tr>
+<tr><td>Owner alone, at or after the locktime</td><td>Accepted</td><td>txid <code>765bbc23…6385cdb8</code></td></tr>
+</tbody></table></div>
+<p>If any of these does not hold, nothing else in this project should be relied
+upon. They were checked rather than assumed, by a Bitcoin node with no interest
+in the answer.</p>
+
+<p class="note">This page is generated from <a href="../spec/lock-format.md">lock-format.md</a>, the plain text it was written in.</p>
+</main>
+
+<footer class="foot"><div class="wrap">
+  <p>Questions, problems or ideas: <a href="mailto:hello@crowdlock.org">hello@crowdlock.org</a>.</p>
+  <p>Code: MIT licence. Documents: CC BY 4.0.</p>
+  <p>Crowdlock is not a financial investment service. Nothing here is legal or financial advice.</p>
+</div></footer>
+
+</body>
+</html>

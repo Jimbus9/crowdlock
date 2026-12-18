@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Running your own — Crowdlock</title>
+<meta name="description" content="Starting a Crowdlock of your own.">
+<link rel="canonical" href="https://crowdlock.org/spec/running-your-own.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Crowdlock">
+<meta property="og:title" content="Running your own — Crowdlock">
+<meta property="og:description" content="Starting a Crowdlock of your own.">
+<meta property="og:url" content="https://crowdlock.org/spec/running-your-own.html">
+<meta property="og:image" content="https://crowdlock.org/assets/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<!-- Generated from spec/running-your-own.md by method/site/build.mjs. Edit the Markdown, not this page. -->
+
+<header class="top"><div class="wrap">
+  <a class="brand" href=".././">
+    <svg class="mark" width="40" height="40" viewBox="0 0 96 100" role="img" aria-label="Crowdlock"><path d="M9,78 V55 a13,13 0 0 1 26,0 V78 M35,55 a13,13 0 0 1 26,0 V78 M61,55 a13,13 0 0 1 26,0 V78"></path><circle cx="22" cy="27" r="7.5"></circle><circle cx="74" cy="27" r="7.5"></circle><circle class="mid" cx="48" cy="27" r="7.5"></circle></svg>
+    Crowdlock
+  </a>
+  <nav aria-label="Main">
+    <a href="../spec/" aria-current="true">The documents</a>
+    <a href="../reviewing.html">Reviewing</a>
+    <a href="https://github.com/Jimbus9/crowdlock">Source</a>
+  </nav>
+</div></header>
+
+<main class="wrap doc">
+<h1 id="running-your-own">Running your own</h1>
+<p><strong>Version 1 · 24 October 2026</strong></p>
+<p><strong>11 November 2026:</strong> &quot;Publish the figures you would rather not&quot; no longer lists lapsed locks; no total of lapsed money is published (see the counting rule).</p>
+<p><strong>14 November 2026:</strong> &quot;What every Crowdlock shares&quot; (formerly &quot;The one condition that is not negotiable&quot;) was reworded. The rule is unchanged: a Crowdlock pays no financial return. The wording now also says what contributors do get.</p>
+<p><strong>15 November 2026:</strong> a Crowdlock may publish later versions of its declaration (<code>declaration_versions</code>); see the registration format, &quot;Versioning&quot;. A new section, &quot;Publishing a new version of your declaration, by hand&quot;, says how to do it without the app.</p>
+<p>Everything here is free to copy, for any club, any sport, or any cause that fits.
+Copying it is not tolerated, it is the intended outcome. Nobody needs permission,
+nobody needs to tell us, and nothing is owed to anybody if it works.</p>
+<p>This document separates the <strong>method</strong> — which is general — from <strong>this
+instance</strong>, which happens to be about buying a stake in Liverpool Football Club.</p>
+<p>The method is called <strong>Crowdlock</strong>. It is a set of published rules, not a
+program: anyone can build software that follows them, or follow them with an
+ordinary wallet and no app at all. An instance is <em>a</em> Crowdlock, the way a
+particular society is a co-operative. <strong>The Kop Fund is a Crowdlock.</strong> Yours
+will be another, with its own name and its own declaration.</p>
+<h2 id="crowdlock-is-seven-documents-plus-your-own-declaration">Crowdlock is seven documents, plus your own declaration</h2>
+<div class="scroller"><table>
+<thead><tr><th></th><th>Document</th><th>General?</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>The declaration</td><td><strong>No — yours will say something else entirely</strong></td></tr>
+<tr><td>2</td><td>Registration format</td><td>Yes</td></tr>
+<tr><td>3</td><td>Counting rule</td><td>Yes</td></tr>
+<tr><td>4</td><td>Lock format</td><td>Yes</td></tr>
+<tr><td>5</td><td>Proposal and settlement format</td><td>Yes</td></tr>
+<tr><td>6</td><td>Commitment format</td><td>Yes</td></tr>
+<tr><td>7</td><td>Published destinations format</td><td>Yes</td></tr>
+<tr><td>8</td><td>Signed Crowdlock file</td><td>Yes</td></tr>
+</tbody></table></div>
+<p>The declaration is the only one that is <em>about</em> anything. The other seven describe
+a mechanism: how a crowd of strangers can commit money towards buying something,
+with nobody ever holding anybody else&#39;s money, and no way for anyone to be made
+to pay.</p>
+<p>Write your own declaration. Keep the six.</p>
+<h2 id="what-crowdlock-is-for">What Crowdlock is for</h2>
+<p><strong>A crowd buying an asset it intends to hold permanently and never take income
+from, without a custodian.</strong></p>
+<p>A football club is one example. A pub, a piece of woodland, a local newspaper, a
+building, a windfarm, a shuttered factory — all the same shape. What matters is
+that there is a thing, a seller, a price, and a large number of people who would
+each put in a small share and want the thing itself, not a profit.</p>
+<h3 id="what-every-crowdlock-shares">What every Crowdlock shares</h3>
+<p><strong>A Crowdlock is not a financial investment, and it pays no financial return.</strong>
+No dividend, no interest, no profit share, no buyback, no appreciation anyone
+can cash in.</p>
+<p>What contributors do get is real: the thing they set out to fund, and a say in
+it. Each person&#39;s money only ever goes to a purchase they sign themselves.</p>
+<p>If you want to pay people a return, you need a different, regulated setup. In
+most countries that is a collective investment scheme, and the design here has
+none of the protections such a scheme is required to have. Take proper advice
+rather than copying this.</p>
+<p>The whole design leans on this. It is why nobody needs to be trusted
+with a pot of money, why there is no custodian, and why the thing cannot quietly
+become somebody&#39;s business.</p>
+<h2 id="what-crowdlock-is-bad-at">What Crowdlock is bad at</h2>
+<p>Said plainly, so that nobody adopts it for the wrong job:</p>
+<ul>
+<li><strong>Small amounts.</strong> On-chain fees and on-ramp costs make small commitments poor
+value — somewhere around a couple of hundred pounds, dollars or euros is where
+it starts to make sense, and it cannot sensibly do a tenner. The threshold is
+set by the fee market, not by us, so check it against the fees of the day
+rather than trusting this sentence.</li>
+<li><strong>Speed.</strong> A proposal takes weeks by design and settlement is paced across
+days. It cannot react to an opportunity that closes on Friday.</li>
+<li><strong>Vague goals.</strong> It needs an identifiable seller, a price, and an address that
+can be published and attested in advance. &quot;Fund our campaign&quot; does not fit.</li>
+<li><strong>Anybody who might need their money back on demand.</strong> A lock is a lock.</li>
+<li><strong>A trickle rather than a target.</strong> Crowdlock funds something with a price: a
+stake, a building, a year&#39;s costs written as a figure and a date. It has no
+notion of a standing order, so it cannot be a subscription. A charity&#39;s whole
+year <em>can</em> be a target. &quot;A bit each month, forever&quot; cannot.</li>
+</ul>
+<h2 id="what-the-money-may-be-spent-on-is-your-declarations-business">What the money may be spent on is your declaration&#39;s business</h2>
+<p>The Kop Fund&#39;s declaration says committed money buys and holds a stake, so its
+running costs have to come from somewhere else. <strong>That is a rule The Kop Fund
+wrote for itself, not a limit of the method.</strong></p>
+<p>A Crowdlock whose declaration says it funds an air ambulance every year, or a
+stadium expansion once a stake is owned, is doing exactly what it told its
+members it would do. Repeat purchases are a normal shape. So is running several
+Crowdlocks side by side, each with its own declaration and its own register,
+which is what the instance files are for.</p>
+<p>What stays the same is the part every Crowdlock shares: <strong>no financial
+return.</strong> A donation is not a return, and neither is watching the thing you paid
+for get built.</p>
+<p>One warning for anyone funding something they only partly own. If supporters
+hold two per cent of a club and then pay for a stand, ninety-eight per cent of
+what they paid for belongs to the people they were trying to counterbalance. The
+stand may well be worth building anyway — but that is a transfer, it should be
+named as one, and a declaration that permits this should say so where its members
+will read it.</p>
+<h2 id="what-your-instance-must-publish">What your instance must publish</h2>
+<p>The six general documents are written against parameters rather than fixed
+numbers. Publish your values for all of these <strong>in one file</strong>,
+<code>crowdlocks/&lt;your-name&gt;.json</code>, and your instance is fully specified. The Kop
+Fund&#39;s is <code>crowdlocks/kop-fund.json</code>: copy it and change the values.</p>
+<div class="scroller"><table>
+<thead><tr><th>Parameter</th><th>What it is</th><th>This instance</th></tr></thead>
+<tbody>
+<tr><td><code>name</code></td><td>What your Crowdlock is called</td><td>The Kop Fund</td></tr>
+<tr><td><code>declaration</code></td><td>Its title, version, file and SHA-256. <strong>The SHA-256 is your instance&#39;s identity</strong></td><td>Supporters&#39; Declaration v1, <code>declaration-v1.txt</code>, <code>3a0a0bca…6209b96</code></td></tr>
+<tr><td><code>declaration_versions</code></td><td><em>Optional.</em> Later versions of the declaration, oldest first, each with its file, SHA-256, date and a one-line reason. The newest is the one new members sign; the founding SHA-256 stays your identity. See the registration format, &quot;Versioning&quot;</td><td>Left out: there is only version 1</td></tr>
+<tr><td><code>network</code></td><td>Which chain</td><td><code>mainnet</code></td></tr>
+<tr><td><code>unit</code></td><td>Unit of account for every published figure</td><td><code>BTC</code></td></tr>
+<tr><td><code>lock_lengths_years</code></td><td>The fixed options a member may choose. Whole years on real bitcoin; a test Crowdlock may offer fractions (an hour is <code>1/8766</code>) so a lock can be made and taken home in one sitting</td><td>1, 3 or 5</td></tr>
+<tr><td><code>minimum_counted_lock_sats</code></td><td>Below this, a lock does not count towards the total</td><td>200,000</td></tr>
+<tr><td><code>cosigner_keys</code></td><td>Public keys for the lock&#39;s purchase exit</td><td><strong>Not yet chosen</strong> — an empty list</td></tr>
+<tr><td><code>cosigner_xpubs</code></td><td><em>Optional.</em> Each co-signer key&#39;s xpub, so members with a hardware wallet can lock (see below). Each must stand for one of <code>cosigner_keys</code></td><td>Left out</td></tr>
+<tr><td><code>gathering_window_max_days</code></td><td>Longest a proposal may gather; each proposal chooses within it. Your choice; we recommend 28, long enough to reach supporters who only look now and then</td><td>28</td></tr>
+<tr><td><code>settlement_window_max_days</code></td><td>Longest settlement may take after that. Your choice; we recommend 14, room to pace the sending</td><td>14</td></tr>
+<tr><td><code>destination_wait_days</code></td><td>How long a destination must be public before a proposal may name it. Your choice; we recommend at least 7 on real bitcoin. A test copy may use 0</td><td>7</td></tr>
+<tr><td><code>attestor_keys</code></td><td>Who attests destinations. <strong>Never a co-signer&#39;s key</strong></td><td><strong>Not yet chosen</strong> — an empty list</td></tr>
+<tr><td><code>attestor_threshold</code></td><td>How many attestations an entry needs</td><td>1</td></tr>
+<tr><td><code>max_commitment_fee</code></td><td>Fee cap on a commitment, as a fraction of the amount committed. At most 0.05</td><td>0.02</td></tr>
+<tr><td><code>register</code></td><td>Your registrations and destinations files</td><td><code>registrations.json</code>, <code>destinations.json</code></td></tr>
+<tr><td><code>chain_api</code></td><td>Where the register reads balances from. Anybody can swap in their own</td><td>mempool.space</td></tr>
+<tr><td><code>disclaimer</code></td><td>Optional. Shown on your register page</td><td>Not affiliated with Liverpool FC</td></tr>
+<tr><td><code>join_endpoint</code></td><td>Optional. An https address that accepts signed registrations, so clients and apps can submit without GitHub. It can refuse but never forge; the pull request route stays open</td><td>— (The Kop Fund no longer runs one; members join through the relays)</td></tr>
+<tr><td><code>lock_endpoint</code></td><td>Optional. The same for locks: an https address that checks a lock&#39;s terms against the chain and publishes it. Can refuse but never invent a lock; the pull request route stays open</td><td>— (The Kop Fund no longer runs one; members join through the relays)</td></tr>
+<tr><td><code>relays</code></td><td>Optional. Public Nostr relays where members post signed registrations and locks, for the Crowdlock&#39;s own repository to collect every two minutes — no endpoint, account or key in the path</td><td>—</td></tr>
+<tr><td><code>spare_relays</code></td><td>Optional. Published in advance; one replaces a live relay that has been silent for 7 days, in a commit saying so</td><td>—</td></tr>
+<tr><td><code>home</code></td><td>Optional, but do add it. Where this Crowdlock lives: <code>{ url, key, signature }</code>, the https link to this file signed by one of its co-signer keys (a Bitcoin Signed Message by that key&#39;s address over <code>crowdlock-home|&lt;url&gt;|&lt;declaration sha256&gt;</code>). Opened anywhere else, the app goes to <code>url</code> instead, so a copy put up elsewhere can&#39;t pass itself off as this one. Sign it from the app: Look after this Crowdlock → Where it lives</td><td><code>https://thekopfund.org/crowdlocks/kop-fund.json</code></td></tr>
+</tbody></table></div>
+<p>Choose them deliberately. Shorter windows suit a smaller, more connected crowd; a
+higher minimum suits fewer, larger contributors; a longer destination wait suits
+a larger purchase.</p>
+<p>Nothing about any one Crowdlock is written into the code. The register page and
+the lock tools read whichever file they are pointed at, so the same software
+serves every instance. <code>node method/js/crowdlock.test.mjs</code> checks every file listed in
+<code>crowdlocks/index.json</code>: that it is complete, that its declaration really hashes
+to the fingerprint it claims, and that its register files agree with it.</p>
+<h2 id="making-a-co-signer-key">Making a co-signer key</h2>
+<p>A co-signer key is an ordinary bitcoin key: <strong>12 words of its own</strong> (24 from
+a hardware wallet work just as well), at the
+first address of a standard native segwit wallet, <code>m/84&#39;/0&#39;/0&#39;/0/0</code>. Nothing
+about it belongs to any one program, so make it whichever way you trust:</p>
+<ul>
+<li><strong>The Crowdlock app</strong>, under <em>Make a co-signer key</em>.</li>
+<li><strong><code>method/cosigner/generate.mjs</code></strong> in this repository, on a computer that is
+offline.</li>
+<li><strong>Sparrow or Electrum</strong>: make a new native segwit wallet, write down its
+words, and take the public key of its first receiving address.</li>
+</ul>
+<p>The same words give the same key in all three — the app&#39;s tests check this
+against the published BIP84 example. Publish only the public key, in
+<code>cosigner_keys</code>. The words go on paper, twice, one copy kept away from the
+other; they are never saved on a device.</p>
+<p><strong>Publish its xpub too.</strong> A hardware wallet such as a Ledger will only sign
+for a lock whose keys it is given as xpubs — the longer form a key comes
+from — and works the plain key out itself. The co-signer key is the first key
+(<code>/0/0</code>) of the account xpub at <code>m/84&#39;/0&#39;/0&#39;</code>, so the lock is exactly the same
+either way: the xpub only lets the device recognise it. The app shows it beside
+the key, <code>generate.mjs</code> and <code>restore.mjs</code> print it, and Sparrow shows it as the
+wallet&#39;s master public key. Put it in <code>cosigner_xpubs</code>; the app and this
+repository&#39;s tests refuse one that does not stand for a listed key. Without it,
+members on hardware wallets cannot lock — nobody else is affected.</p>
+<p><strong>Never use a wallet&#39;s own words.</strong> At this standard slot they would make the
+wallet&#39;s own key, and a lock refuses a co-signer that is its owner.</p>
+<p>What the key can do: add the second signature to commitments members have
+already signed, to destinations already attested — nothing else. It cannot
+take or keep anybody&#39;s money. Lose it and no purchase can happen, but every
+lock still goes home on its date. Signing, when a proposal is funded, can be
+done the same three ways, because commitments are standard partially signed
+transactions in the published format.</p>
+<h2 id="the-co-signers-record">The co-signer&#39;s record</h2>
+<p>A lock opens two ways: by its owner alone once its date has passed, or by its
+owner and the co-signer together at any time. The second is meant only for a
+purchase, but Bitcoin cannot enforce that. A co-signer willing to sign anything
+could let members take counted money back early.</p>
+<p>What Bitcoin does record is when each lock was opened. Before its date the
+owner alone cannot open it, so every spend before the date had the co-signer&#39;s
+signature, whatever its witness looks like. &quot;Before its date&quot; is by the
+network&#39;s own clock, the median time of the eleven blocks before the spending
+block, not that block&#39;s timestamp, which its miner chooses; a lock whose
+clock can&#39;t be read is reported as not checked, never as clean. So the register page and the app
+list every lock opened before its date that sent any of its money somewhere
+other than a destination the co-signer could pay at that moment (attested,
+stamped and past its waiting period), back into the same lock or a lock of the
+same owner on the register, or out as more fee than a commitment may leave.
+It is read straight from the chain, the whole of each lock&#39;s history
+(<code>method/js/release.mjs</code>). A co-signer cannot keep one off it.
+Choose co-signers who would rather refuse than appear there.</p>
+<h2 id="putting-the-key-in-and-changing-it-later">Putting the key in, and changing it later</h2>
+<p><strong>Starting a Crowdlock in the app:</strong> it asks for the public key and will not
+go on without one, then writes it into your Crowdlock file in your own GitHub
+account. Nothing else to do.</p>
+<p><strong>Adding one to a Crowdlock that already exists:</strong> in the app, open the
+Crowdlock, then &quot;Look after this Crowdlock&quot; → &quot;For its founder and
+maintainers&quot; → paste the public key under &quot;Co-signer keys&quot; → &quot;Add this
+co-signer key&quot;. It signs you in to GitHub, refuses a key that is not a real
+public key, is your own wallet&#39;s, or is already there, and adds it alongside
+the others in one commit. It never removes one.</p>
+<p><strong>By hand</strong>, the key lives in one place:</p>
+<pre><code class="language-json">&quot;cosigner_keys&quot;: [&quot;03811ead…baf68b&quot;]
+</code></pre>
+<p>On GitHub, open <code>crowdlocks/&lt;your-name&gt;.json</code>, press the pencil, add the new
+key at the end of that list, and commit. The checks that run on every push will
+refuse a key that is not 66 characters starting <code>02</code> or <code>03</code>, or that another
+Crowdlock already uses; in this repository they also refuse one that is not a
+real point on the curve.</p>
+<p><strong>Before you change one, read this.</strong> A lock names its co-signer key inside
+the script that makes its address, and that script is frozen the moment the
+address exists. So:</p>
+<ul>
+<li><strong>Removing a key orphans every lock that names it.</strong> Those locks still work
+— the coins are safe and still come home on their dates — but the register
+will no longer count them, because a lock is counted by the Crowdlock whose
+co-signer it names. If your Crowdlock has locks, <strong>add the new key alongside
+the old one</strong> rather than replacing it. <code>cosigner_keys</code> is a list for exactly
+this reason.</li>
+<li><strong>New locks use the newest key — the last in the list</strong>, so the old key stays
+in service only for the locks already made. It can come out of the list once
+the last of them has lapsed.</li>
+<li><strong>Plan the change for a renewal.</strong> Members re-lock when a lock reaches its
+date anyway, so a key change costs nobody an extra transaction if it rides
+along with that. Twenty early members can be asked directly; twenty thousand
+cannot, which is the real reason to settle the shape of your co-signer
+before you are large rather than after.</li>
+</ul>
+<p><strong>Losing the words is not the same as changing the key.</strong> A lost co-signer key
+cannot be replaced for locks that already name it: no purchase those locks
+were meant to fund can ever complete, though every one of them still goes home
+on its date. That is the whole case for the paper, twice, in two places.</p>
+<h2 id="several-crowdlocks-side-by-side">Several Crowdlocks side by side</h2>
+<p>One site, or one app, can carry as many Crowdlocks as people add. Add your file
+to <code>crowdlocks/</code>, add its name to <code>crowdlocks/index.json</code>, and your register is
+at <code>register/?c=&lt;your-name&gt;</code>. Three rules keep them apart:</p>
+<ul>
+<li><strong>Every Crowdlock has its own declaration.</strong> Two sharing one would be the same
+Crowdlock, and the checks refuse it.</li>
+<li><strong>No two Crowdlocks share a co-signer key.</strong> A lock is counted by the
+Crowdlock whose co-signer it names, so a shared key would let one coin be
+counted twice. The checks refuse it, and a commitment checked against the
+wrong Crowdlock&#39;s file is refused too, so money committed to one can never be
+counted by another.</li>
+<li><strong>One key across several Crowdlocks links your memberships publicly.</strong> Your
+member address is derived from your key, so anyone can see that the same
+person backs both. That is a matter of privacy, not of safety, and nothing
+stops you doing it. If you would rather the two were not connected, use a
+separate wallet for each.</li>
+</ul>
+<h2 id="your-instance-is-identified-by-its-declarations-hash">Your instance is identified by its declaration&#39;s hash</h2>
+<p>This is not decoration. <strong>Every signature in the method is made over a statement
+containing that hash</strong>, so a signature cannot be lifted out of one instance and
+replayed into another. A registration proves agreement to <em>your</em> declaration, and
+a destination attestation attests an entry in <em>your</em> list.</p>
+<p>Two instances that copied the same parameters but wrote different declarations
+remain cryptographically separate, with no coordination and no registry of
+instances.</p>
+<h2 id="publishing-a-new-version-of-your-declaration-by-hand">Publishing a new version of your declaration, by hand</h2>
+<p>If your declaration has to change (a solicitor says it must, or you got
+something wrong), you publish a new version beside the old one. Your
+Crowdlock keeps its identity, its members keep their numbers, and nobody&#39;s
+lock is touched; members are asked to sign the new version, with no deadline.
+The rules are in the registration format, under &quot;Versioning&quot;.</p>
+<p>The Crowdlock app does this for you (Look after it → Publish a new version of
+the declaration). <strong>Nothing needs the app.</strong> It is two changes to your
+repository, which anyone with write access can make on GitHub&#39;s own website
+or with git:</p>
+<ol>
+<li><p><strong>Write the new text</strong> in a plain text file next to the old one, for
+example <code>spec/declaration-v2.txt</code>. Start from the current version&#39;s file,
+not from a web page, so nothing changes that you did not mean to change.
+Keep the line that says contributors receive no financial return: it is
+what every Crowdlock shares.</p>
+</li>
+<li><p><strong>Work out its fingerprint</strong> with the published script, which needs only
+Node and does exactly what every register and app does:</p>
+<pre><code>node method/declaration/fingerprint.mjs spec/declaration-v2.txt --fix --crowdlock crowdlocks/your-crowdlock.json --reason &quot;One line saying why.&quot;
+</code></pre>
+<p><code>--fix</code> saves the file in the one exact form that is hashed (no spaces at
+the ends of lines, plain line endings, one newline at the very end). It
+prints the fingerprint, the line members will sign, and the entry to add.
+Without Node, any SHA-256 tool gives the same answer <strong>only if</strong> the file
+is already in that form; the script tells you whether it is.</p>
+</li>
+<li><p><strong>Add the entry</strong> it prints to the end of <code>declaration_versions</code> in your
+Crowdlock file (make the list if it isn&#39;t there), with the version number,
+the file, the fingerprint, today&#39;s date and the one-line reason. Leave
+<code>declaration</code>, the founding version, exactly as it is.</p>
+</li>
+<li><p><strong>Commit both files together</strong>, and say why in the commit message.</p>
+</li>
+</ol>
+<p>Then check it, straight away. Run the script again on the file as committed:
+it must print the fingerprint your entry gives. <strong>A mismatch is not harmless.</strong>
+The relay inbox skips a Crowdlock whose file doesn&#39;t check out, so nobody&#39;s
+signature reaches the register until it is fixed. Your repository&#39;s checks
+(<code>relay/check.mjs</code>, run on every push that touches a Crowdlock file or a
+declaration, in repositories on the app&#39;s template from 2026-11-15b on) turn
+red when that happens and GitHub emails whoever pushed, and
+the inbox&#39;s own run fails rather than carrying on in silence; the app refuses
+the file outright. If your
+repository anchors its files, the new text is anchored the first time the job
+sees it; anchor it yourself otherwise, so it can&#39;t be backdated.</p>
+<p><strong>Never edit a published version&#39;s file.</strong> Its fingerprint is in every
+signature made over it. A change, however small, is always a new version.</p>
+<h2 id="about-the-language">About the language</h2>
+<p>These documents say &quot;supporter&quot;, &quot;fan&quot; and &quot;the club&quot; throughout, because the
+instance that wrote them is about football. If you are buying a woodland, change
+every word of that — it is tone, not mechanism. Nothing in the behaviour depends
+on it.</p>
+<p><strong>But two sentences are machinery wearing the clothes of prose, and translating
+them breaks your Crowdlock.</strong> Both are strings that get <em>signed</em>, and a
+signature is only checkable because the verifier can rebuild the exact bytes
+that were signed:</p>
+<pre><code>I agree to the &lt;title&gt; v&lt;version&gt; (sha256:&lt;fingerprint&gt;) and join as a member.
+I attest destination entry &lt;n&gt; (sha256:&lt;hash of the line&gt;).
+</code></pre>
+<p><strong>Leave both exactly as they are, in English, whatever language your instance
+speaks.</strong> The parts that are yours are already inside them — your declaration&#39;s
+title, its version, its fingerprint. The English around those is a protocol
+constant, like the <code>|</code> between fields or the <code>sha256:</code> prefix, and it is no more
+translatable than they are. Translate the first sentence and every member&#39;s
+signature stops verifying; translate the second and your destinations list can
+no longer be shown to be attested.</p>
+<p>This is an uncomfortable rule and it is worth being straight about why it
+stands. A signed statement has to be reproducible byte for byte by anyone
+checking it, years later, from the published files alone. A translation is a
+second possible set of bytes, and once two exist the verifier has to guess —
+the same reason the proposal line has fixed fields in a fixed order. There is
+nothing stopping you <em>displaying</em> a translation beside it, and you should: show
+people what they are signing in their own language, and sign the constant.</p>
+<p>Three places where the words matter more than style:</p>
+<ul>
+<li><p><strong>The two statements above.</strong> Not style at all. Do not touch them.</p>
+</li>
+<li><p>The <strong>declaration</strong> is signed too, but differently: its <em>fingerprint</em> is what
+goes into the statement, so its words are entirely yours. Write them in any
+language. They are the thing people agreed to.
+Write it as though it will be quoted back at you in ten years, because it will.</p>
+</li>
+<li><p>The <strong>principles the other documents refer to by number</strong> are your
+declaration&#39;s, not ours. If you renumber, check the references.</p>
+</li>
+</ul>
+<h2 id="what-we-would-do-differently-if-starting-again">What we would do differently if starting again</h2>
+<p>Offered because it is cheaper to read than to rediscover:</p>
+<ul>
+<li><strong>Do not pool money, in any form, however convenient.</strong> Almost every hard
+problem in this project&#39;s earlier designs came from assuming a pot had to
+exist. Removing it removed all of them at once.</li>
+<li><strong>Decide nothing by vote that can be decided by funding.</strong> A vote exists to
+instruct somebody holding money. If nobody holds money, the vote is machinery
+with nothing to do.</li>
+<li><strong>Put nothing in the declaration that will ever need to change.</strong> Dates,
+numbers, names, procedures and technologies all belong elsewhere. Ours shrank
+by two thirds when that rule was applied, and it got stronger.</li>
+<li><strong>Publish the figures you would rather not.</strong> Failed registrations,
+proposals that died. A register that only shows good news is not a register.
+(Lapsed money is the exception we chose: the counted total already falls when
+a lock lapses, so nothing is hidden, and a second figure of uncommitted money
+reads as inflation. See the counting rule.)</li>
+<li><strong>Separate the key that approves a destination from the key that spends to
+it.</strong> One compromise should not be able to deliver both halves.</li>
+<li><strong>Ask people whether they would contribute before building any of this.</strong> We
+have still not done it. It remains the cheapest and most important untested
+assumption in the whole project, and we would be further along if we had
+started there.</li>
+</ul>
+<h2 id="licence-and-warranty">Licence and warranty</h2>
+<p>Take it. There is no warranty of any kind. Nobody outside this project has
+reviewed the code or the documents, and the only real money any of it has held
+is one lock, the founder&#39;s own (10 November 2026).</p>
+<p>If you find something wrong, saying so publicly helps every instance at once.</p>
+
+<p class="note">This page is generated from <a href="../spec/running-your-own.md">running-your-own.md</a>, the plain text it was written in.</p>
+</main>
+
+<footer class="foot"><div class="wrap">
+  <p>Questions, problems or ideas: <a href="mailto:hello@crowdlock.org">hello@crowdlock.org</a>.</p>
+  <p>Code: MIT licence. Documents: CC BY 4.0.</p>
+  <p>Crowdlock is not a financial investment service. Nothing here is legal or financial advice.</p>
+</div></footer>
+
+</body>
+</html>
