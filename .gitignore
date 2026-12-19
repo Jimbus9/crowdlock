@@ -5,3 +5,6 @@ method/cosigner/cosigner-xpub.txt
 method/relay/.message
 method/relay/.broken
 method/relay/cursors.json
+
+# nsyte settings for the nsite copy of the site (kept on the publisher's laptop)
+.nsite/
