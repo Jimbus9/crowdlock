@@ -9,7 +9,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join, dirname } from "node:path";
 import { newCosignerWords, cosignerKeyFromWords, signFileWith } from "../src/wallet/core.mjs";
-import { loadCrowdlock, connectSignedFiles, ANCHORS, memberSince, memberSinceText, rulesWithProposal, destinationsOf, rulesWithDestinations } from "../src/crowdlocks.mjs";
+import { loadCrowdlock, connectSignedFiles, ANCHORS, memberSince, memberSinceText, rulesWithProposal, destinationsOf, rulesWithDestinations, idFor, fingerprintOfId, signedTargetOf, signedLinksFor, fileUrlFromOpenLink, rulesWithCosignerKey, rulesWithAttestorKey, rulesWithDeclarationVersion } from "../src/crowdlocks.mjs";
+import { declarationHash, canonicalise } from "../../method/js/crowdlock.mjs";
 import { proposalHash, fieldsOf } from "../../method/js/proposals.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -44,8 +45,9 @@ const site = ({ file = rulesWith([keyA]), down = false, registerDown = false } =
 };
 
 /** A phone: its own store, and relays that answer with `onRelays`. */
-let stored = {}, urls = {}, onRelays = [], records = [], savedRegisters = {}, reposted = [], lastRepost = {};
+let stored = {}, urls = {}, onRelays = [], records = [], savedRegisters = {}, reposted = [], lastRepost = {}, linked = {};
 const phone = (withRegister = false) => connectSignedFiles({
+  loadAnchor: async (f) => linked[f] ?? null,
   load: async (f) => stored[f] ?? null,
   save: async (f, url, b) => { stored[f] = b; urls[url] = f; },
   fingerprintFor: async (url) => urls[url] ?? null,
@@ -59,7 +61,7 @@ const phone = (withRegister = false) => connectSignedFiles({
     setLastRepost: async (f, t) => { lastRepost[f] = t; },
   } : {}),
 });
-const reset = () => { stored = {}; urls = {}; onRelays = []; records = []; savedRegisters = {}; reposted = []; lastRepost = {}; };
+const reset = () => { linked = {}; stored = {}; urls = {}; onRelays = []; records = []; savedRegisters = {}; reposted = []; lastRepost = {}; };
 
 // --- No signed file: as before -----------------------------------------
 phone(); reset();
@@ -219,6 +221,53 @@ const d0 = destinationsOf(r3p.file);
 const extraEntry = { ...d0.entries.at(-1), index: d0.entries.length + 1, text: "copied entry" };
 const r4 = signFileWith({ file: rulesWithDestinations(r3p.file, { ...d0, entries: [...d0.entries, extraEntry] }), previous: r3p, anchor: keyA, declarations, words: wordsA });
 check("A destinations list signed into the rules travels with them", r4.file.destinations.entries.length === d0.entries.length + 1 && r4.file.proposals.proposals.length === realProposals.proposals.length + 1);
+
+// --- Share links and Crowdlocks with no website ---------------------------
+const links = signedLinksFor(fp, keyA);
+check("The app link carries the fingerprint and the co-signer key", JSON.stringify(signedTargetOf(links.app)) === JSON.stringify({ fingerprint: fp, key: keyA }));
+check("…and so does the web link", JSON.stringify(signedTargetOf(links.web)) === JSON.stringify({ fingerprint: fp, key: keyA }));
+check("Either opens the Crowdlock by its fingerprint", fileUrlFromOpenLink(links.app) === idFor(fp) && fileUrlFromOpenLink(links.web) === idFor(fp) && fingerprintOfId(idFor(fp)) === fp);
+check("A link with a broken key or fingerprint is refused", signedTargetOf(`crowdlock://open?c=${fp}&k=02abc`) === null && signedTargetOf(`crowdlock://open?c=1234&k=${keyA}`) === null);
+check("An old add link still works as before", fileUrlFromOpenLink(`crowdlock://add?url=${encodeURIComponent(URL_)}`) === URL_);
+
+const savedAnchor = ANCHORS[fp]; delete ANCHORS[fp];
+phone(true); reset();
+const born = signFileWith({ file: { ...rulesWith([...base.cosigner_keys, keyA]), site: links.web }, previous: null, anchor: keyA, declarations, words: wordsA });
+const fakeBorn = signFileWith({ file: rulesWith([keyThief], { max_commitment_fee: 0.05 }), previous: null, anchor: keyThief, declarations, words: wordsThief });
+onRelays = [fakeBorn, born]; records = asRelay(recordsFromRegister(realRegister), nowS - 86400); linked[fp] = keyA;
+const noSite = await loadCrowdlock(idFor(fp), async () => { throw new Error("no website should be asked"); });
+check("STARTED WITH NO GITHUB: it opens by the link, from the relays alone", noSite.ok && noSite.signed?.revision === 1 && noSite.crowdlock.cosigner_keys.includes(keyA), noSite.problems?.[0] ?? "");
+check("…with its declaration and the register rebuilt", noSite.ok && noSite.declarationText.length > 100 && noSite.register.members.length === realRegister.members.length);
+check("…and the stranger's file beside it is ignored", noSite.ok && noSite.crowdlock.max_commitment_fee === base.max_commitment_fee);
+reset(); onRelays = [born];
+check("With no link and no anchor, a Crowdlock with no website doesn't open", !(await loadCrowdlock(idFor(fp), async () => new Response("", { status: 404 }))).ok);
+
+// --- Look after jobs with no GitHub ---------------------------------------
+const withKeyB2 = rulesWithCosignerKey(born.file, keyB);
+check("Adding a co-signer key puts it last, keeping the others", withKeyB2.cosigner_keys.at(-1) === keyB && withKeyB2.cosigner_keys.length === born.file.cosigner_keys.length + 1);
+let dupKey = ""; try { rulesWithCosignerKey(born.file, keyA); } catch (e) { dupKey = e.message; }
+check("…and the same key twice is refused", /already/.test(dupKey));
+const handedB = signFileWith({ file: withKeyB2, previous: born, anchor: keyA, declarations, words: wordsB, oldWords: wordsA });
+reset(); onRelays = [born, handedB]; records = asRelay(recordsFromRegister(realRegister), nowS - 86400); linked[fp] = keyA;
+const afterHandB = await loadCrowdlock(idFor(fp), async () => new Response("", { status: 404 }));
+check("The old key hands over and the new key's revision is taken", afterHandB.ok && afterHandB.signed?.revision === 2 && afterHandB.signed?.signer === keyB, afterHandB.problems?.[0] ?? "");
+
+const noDest = { ...born.file, attestor_keys: [] }; delete noDest.destinations;
+const at1 = rulesWithAttestorKey(noDest, keyA), at2 = rulesWithAttestorKey(at1, keyB), at3 = rulesWithAttestorKey(at2, keyThief);
+check("Attestor keys: a majority is needed (1 of 1, 2 of 2, 2 of 3)", at1.attestor_threshold === 1 && at2.attestor_threshold === 2 && at3.attestor_threshold === 2);
+let lateAtt = ""; try { rulesWithAttestorKey({ ...noDest, destinations: { entries: [{}] } }, keyB); } catch (e) { lateAtt = e.message; }
+check("…and none can be added once destinations exist", /already has entries/.test(lateAtt));
+
+const v2Text = canonicalise(declarations[base.declaration.sha256] + "\nA new line for the test.\n");
+const v2Sha = declarationHash(v2Text);
+const withVer = rulesWithDeclarationVersion(handedB.file, { sha256: v2Sha, reason: "Test change", today: "2026-12-19" });
+const lastVer = withVer.declaration_versions.at(-1);
+check("A new declaration version is listed after the others", lastVer.sha256 === v2Sha && lastVer.version === (base.declaration_versions?.length ?? 0) + 2);
+const signedVer = signFileWith({ file: withVer, previous: handedB, anchor: keyA, declarations: { ...declarations, [v2Sha]: v2Text }, words: wordsB });
+reset(); onRelays = [born, handedB, signedVer]; records = asRelay(recordsFromRegister(realRegister), nowS - 86400); linked[fp] = keyA;
+const afterVer = await loadCrowdlock(idFor(fp), async () => new Response("", { status: 404 }));
+check("…and its text travels with the signed rules, so members see it", afterVer.ok && afterVer.versions.at(-1)?.sha256 === v2Sha && afterVer.versions.at(-1)?.text === v2Text, afterVer.problems?.[0] ?? "");
+ANCHORS[fp] = savedAnchor;
 
 console.log("-".repeat(80));
 process.exit(failures === 0 ? 0 : 1);

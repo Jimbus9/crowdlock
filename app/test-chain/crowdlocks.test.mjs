@@ -231,7 +231,7 @@ const priceFetch = async (url) => (url === "https://mempool.space/api/v1/prices"
 check("Real bitcoin gets a rough pound figure", (await poundsPerBtc({ network: "mainnet", chain_api: "https://mempool.space/api" }, priceFetch)) === 46000);
 check("Test bitcoin gets none, because it has no value", (await poundsPerBtc({ network: "testnet4", chain_api: "x" }, priceFetch)) === null);
 check("No price source means no pound figure, not a wrong one", (await poundsPerBtc({ network: "mainnet", chain_api: "https://down" }, async () => { throw new Error("offline"); })) === null);
-check("The link points at the counting rule's section on the minimum", COUNTING_RULE_URL.endsWith("counting-rule.md#the-minimum"));
+check("The link points at the counting rule's section on the minimum", COUNTING_RULE_URL.endsWith("counting-rule.html#the-minimum"));
 
 {
   // Only genuine locks of the member's own key count as theirs (second review,

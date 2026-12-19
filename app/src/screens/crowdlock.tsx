@@ -12,7 +12,7 @@ import { DEFAULT_RELAYS } from "../start.mjs";
 // @ts-ignore — plain module shared with the chain tests
 import {
   STARTING_LIST, loadCrowdlock, membershipOf, committedTotal, COUNTING_RULE_URL, poundsPerBtc, shortBtc, locksOnRegister, submitLock, newestCosigner, keyChanges,
-  historyLinkFor, coSignerRecord, openLinkFor, shareLinkFor, rankFound, matchesSearch, repoFromFileUrl, newVersionToSign, versionSignedBy, rulesOf, rulesChanges, rulesKept, locksSeen, markCopies, PINNED,
+  historyLinkFor, coSignerRecord, openLinkFor, shareLinkFor, signedLinksFor, rankFound, matchesSearch, repoFromFileUrl, newVersionToSign, versionSignedBy, rulesOf, rulesChanges, rulesKept, locksSeen, markCopies, PINNED,
 } from "../crowdlocks.mjs";
 // @ts-ignore — plain module
 import { TEST_APP_URL } from "../build.mjs";
@@ -418,13 +418,16 @@ export function ShareScreen({ url }: { url: string }) {
   useEffect(() => { loadCrowdlock(url).then(setC); }, [url]);
   if (!c) return <ActivityIndicator style={{ marginTop: 60 }} />;
   if (!c.ok) return <Text style={s.error}>This Crowdlock failed its checks, so it can't be shared from here.</Text>;
+  // Signed rules: a link that needs no website.
+  const links = c.signed ? signedLinksFor(c.crowdlock.declaration.sha256, c.signed.signer) : null;
   return (
     <View>
       <Text style={s.h1}>Share {c.crowdlock.name}</Text>
       <Text style={s.p}>Anyone with the app can point their phone's camera at this code to open it.</Text>
-      <View style={s.qr}><QRCode value={openLinkFor(c.url)} size={200} /></View>
+      <View style={s.qr}><QRCode value={links ? links.app : openLinkFor(c.url)} size={200} /></View>
+      {links && <Text style={s.note}>The link carries this Crowdlock's fingerprint and its co-signer's public key, so it opens with no website: the app finds the signed rules on the relays and checks them against that key. The key is public already. It can't sign anything.</Text>}
       <Btn label="Share a link" onPress={() => Share.share({
-        message: `${c.crowdlock.name} — a Crowdlock. Nobody pools money, and nobody gets anything financial back. Have a look: ${shareLinkFor(c)}`,
+        message: `${c.crowdlock.name} — a Crowdlock. Nobody pools money, and nobody gets anything financial back. Have a look: ${links ? links.web : shareLinkFor(c)}`,
       })} />
     </View>
   );

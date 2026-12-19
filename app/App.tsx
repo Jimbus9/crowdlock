@@ -23,8 +23,8 @@ import { StatusBar } from "expo-status-bar";
 // @ts-ignore — plain module shared with the chain tests
 import { takeHome } from "./src/wallet/core.mjs";
 // @ts-ignore — plain module shared with the chain tests
-import { STARTING_LIST, MOVED_ADDRESSES, fileUrlFromOpenLink, connectSignedFiles } from "./src/crowdlocks.mjs";
-import { loadFeeSpeed, loadLook, moveSavedRecords, loadSignedFile, saveSignedFile, fingerprintForLink, loadSavedRegister, saveRegisterCopy, lastRepostOf, setLastRepostOf } from "./src/storage";
+import { STARTING_LIST, MOVED_ADDRESSES, fileUrlFromOpenLink, connectSignedFiles, signedTargetOf } from "./src/crowdlocks.mjs";
+import { loadFeeSpeed, loadLook, moveSavedRecords, loadSignedFile, saveSignedFile, fingerprintForLink, loadSavedRegister, saveRegisterCopy, lastRepostOf, setLastRepostOf, saveLinkedAnchor, loadLinkedAnchor } from "./src/storage";
 import { fetchSignedFiles, fetchRecords, repostRecords } from "./src/relays.mjs";
 
 // Signed Crowdlock files: kept on this phone, read from relays (spec/signed-file.md).
@@ -33,7 +33,14 @@ connectSignedFiles({
   records: fetchRecords, repost: repostRecords,
   loadRegister: loadSavedRegister, saveRegister: saveRegisterCopy,
   lastRepost: lastRepostOf, setLastRepost: setLastRepostOf,
+  loadAnchor: loadLinkedAnchor,
 });
+
+/** A link naming a Crowdlock by fingerprint and co-signer key: note the key, then open it. */
+async function noteLinkedAnchor(link: string | null) {
+  const t = signedTargetOf(link);
+  if (t) { try { await saveLinkedAnchor(t.fingerprint, t.key); } catch {} }
+}
 import { NETWORK, IS_TEST_MONEY } from "./src/config";
 import { askAfresh } from "./src/wallet/esplora.mjs";
 // The look (one theme file) and the shared parts every screen is built from.
@@ -136,13 +143,15 @@ export default function App() {
     loadLook().then(setLook);
     // Refile anything saved under an address that has since moved, before
     // anything reads it (see src/moves.mjs).
-    moveSavedRecords(MOVED_ADDRESSES, STARTING_LIST).catch(() => false).then(() => Linking.getInitialURL()).then((u) => {
+    moveSavedRecords(MOVED_ADDRESSES, STARTING_LIST).catch(() => false).then(() => Linking.getInitialURL()).then(async (u) => {
+      await noteLinkedAnchor(u ?? null);
       pending.current = fileUrlFromOpenLink(u ?? null);
       loadWallet().then((w) => setScreen(w ? { name: "home", words: w } : { name: "welcome" }));
     });
-    const sub = Linking.addEventListener("url", (e) => {
+    const sub = Linking.addEventListener("url", async (e) => {
       const file = fileUrlFromOpenLink(e.url);
       if (!file) return;
+      await noteLinkedAnchor(e.url);
       pending.current = file;
       loadWallet().then((w) => { if (w) setScreen({ name: "home", words: w }); });
     });

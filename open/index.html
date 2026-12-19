@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open a Crowdlock</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<main class="wrap">
+  <section class="hero">
+    <h1>Open this Crowdlock</h1>
+    <p class="lede">Someone has shared a Crowdlock with you. It opens in the Crowdlock app.</p>
+    <p><a id="open" class="button" href="#">Open it in the app</a></p>
+    <p id="bad" class="soft" hidden>This link isn't complete. Ask whoever sent it to share it again.</p>
+    <h2>No app yet?</h2>
+    <p>Install the Crowdlock app first, then come back to this link and tap the button above.</p>
+    <h2>Why the link looks like this</h2>
+    <p>It carries two things: the Crowdlock's fingerprint, and its co-signer's public key. The app finds the Crowdlock's signed rules on public relays and checks them against that key, so it opens with no website at all, and a copy signed by anyone else is refused. The key is public already: it is in the rules and in every lock on the chain. It can't sign anything.</p>
+    <p class="soft small">Fingerprint: <code id="fp">–</code><br>Co-signer key: <code id="key">–</code></p>
+  </section>
+</main>
+<script>
+  // Reads the link's fragment (never sent to this website's server) and builds
+  // the app link from it. Nothing is loaded from anywhere.
+  (function () {
+    var q = new URLSearchParams(location.hash.slice(1));
+    var fp = (q.get("c") || "").toLowerCase(), key = (q.get("k") || "").toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(fp) || !/^0[23][0-9a-f]{64}$/.test(key)) {
+      document.getElementById("open").hidden = true;
+      document.getElementById("bad").hidden = false;
+      return;
+    }
+    document.getElementById("open").href = "crowdlock://open?c=" + fp + "&k=" + key;
+    document.getElementById("fp").textContent = fp;
+    document.getElementById("key").textContent = key;
+  })();
+</script>
+</body>
+</html>

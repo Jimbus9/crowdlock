@@ -369,9 +369,25 @@ export async function moveSavedRecords(moves: string[][], starting: string[]): P
 // after it.
 const SIGNED_FILES = "crowdlock.signedfiles.v1";
 
-async function readSigned(): Promise<{ byFp: Record<string, any>; urls: Record<string, string> }> {
-  try { const x = JSON.parse((await SecureStore.getItemAsync(SIGNED_FILES)) ?? "{}"); return { byFp: x.byFp ?? {}, urls: x.urls ?? {} }; }
-  catch { return { byFp: {}, urls: {} }; }
+async function readSigned(): Promise<{ byFp: Record<string, any>; urls: Record<string, string>; anchors: Record<string, string> }> {
+  try { const x = JSON.parse((await SecureStore.getItemAsync(SIGNED_FILES)) ?? "{}"); return { byFp: x.byFp ?? {}, urls: x.urls ?? {}, anchors: x.anchors ?? {} }; }
+  catch { return { byFp: {}, urls: {}, anchors: {} }; }
+}
+
+/**
+ * The co-signer public key a link named for a Crowdlock this phone had never
+ * seen: where trust in its rules starts. Never replaced: a later link can't
+ * swap in another key, and once a signed file is accepted its signer counts.
+ */
+export async function saveLinkedAnchor(fingerprint: string, key: string): Promise<void> {
+  const all = await readSigned();
+  if (all.anchors[fingerprint] || all.byFp[fingerprint]) return;
+  all.anchors[fingerprint] = key;
+  await SecureStore.setItemAsync(SIGNED_FILES, JSON.stringify(all));
+}
+
+export async function loadLinkedAnchor(fingerprint: string): Promise<string | null> {
+  return (await readSigned()).anchors[fingerprint] ?? null;
 }
 
 export async function loadSignedFile(fingerprint: string): Promise<any | null> {

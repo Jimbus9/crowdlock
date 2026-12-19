@@ -149,7 +149,11 @@ async function newestSignedFile(fingerprint, relays) {
   if (!signedFiles || !fingerprint) return null;
   let stored = null;
   try { stored = await signedFiles.load(fingerprint); } catch {}
-  const anchor = ANCHORS[fingerprint] ?? (stored ? signerOf(stored.file) : null);
+  // Built in first, then the last signed file this phone accepted, then the
+  // co-signer key from the link it was opened by.
+  let linked = null;
+  if (!ANCHORS[fingerprint] && !stored && signedFiles.loadAnchor) { try { linked = await signedFiles.loadAnchor(fingerprint); } catch {} }
+  const anchor = ANCHORS[fingerprint] ?? (stored ? signerOf(stored.file) : null) ?? linked;
   if (!anchor) return null;
   const asked = [...new Set([...(relays ?? []), ...(stored?.file?.relays ?? []), ...DEFAULT_RELAYS])];
   let found = [];
@@ -299,6 +303,45 @@ export function rulesWithDestinations(previousFile, destinations) {
   return { ...rules, destinations };
 }
 
+/** The rules with a new co-signer key (and its xpub, if given) added as the newest. Adding never removes one. */
+export function rulesWithCosignerKey(previousFile, key, xpub = null) {
+  const { revision: _r, ...rules } = previousFile;
+  const k = String(key).trim().toLowerCase();
+  const keys = rules.cosigner_keys ?? [], xpubs = rules.cosigner_xpubs ?? [];
+  const hasKey = keys.some((x) => x.slice(2) === k.slice(2));
+  const x = xpub ? String(xpub).trim() : null;
+  if (hasKey && (!x || xpubs.includes(x))) throw new Error("This Crowdlock already has that co-signer key.");
+  const next = { ...rules, cosigner_keys: hasKey ? keys : [...keys, k] };
+  const newXpubs = x && !xpubs.includes(x) ? [...xpubs, x] : xpubs;
+  if (newXpubs.length) next.cosigner_xpubs = newXpubs;
+  return next;
+}
+
+/** The rules with a new attestor key; a destination then needs a majority of them. Refused once destinations exist. */
+export function rulesWithAttestorKey(previousFile, key) {
+  const { revision: _r, ...rules } = previousFile;
+  if ((rules.destinations?.entries ?? []).length) throw new Error("Its destinations list already has entries, and adding an attestor would mean attesting every one of them again.");
+  const k = String(key).trim().toLowerCase();
+  const keys = rules.attestor_keys ?? [];
+  if (keys.some((x) => x.slice(2) === k.slice(2))) throw new Error("This Crowdlock already has that attestor key.");
+  const newKeys = [...keys, k];
+  const next = { ...rules, attestor_keys: newKeys, attestor_threshold: Math.floor(newKeys.length / 2) + 1 };
+  if (rules.destinations) {
+    const hrp = rules.network === "mainnet" ? "bc" : rules.network === "regtest" ? "bcrt" : "tb";
+    next.destinations = { ...rules.destinations, threshold: next.attestor_threshold, attestors: newKeys.map((x) => memberAddressForOwnerKey(x, hrp)) };
+  }
+  return next;
+}
+
+/** The rules with a new version of the declaration listed. Its text travels in the bundle beside them. */
+export function rulesWithDeclarationVersion(previousFile, { sha256, reason, today }) {
+  const { revision: _r, ...rules } = previousFile;
+  const later = rules.declaration_versions ?? [];
+  if ([rules.declaration, ...later].some((v) => v.sha256 === sha256)) throw new Error("That text is the same as a version already published.");
+  const version = (later.length ? later[later.length - 1] : rules.declaration).version + 1;
+  return { ...rules, declaration_versions: [...later, { version, file: `declaration-v${version}.txt`, sha256, published: today, reason: String(reason).trim() }] };
+}
+
 /** Are two links the same file? Host case and a trailing slash aside. */
 function sameLink(a, b) {
   const norm = (u) => { try { const x = new URL(String(u)); return `${x.protocol}//${x.host.toLowerCase()}${x.pathname}${x.search}`; } catch { return null; } };
@@ -310,13 +353,15 @@ export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { limitMs
   const fail = (...problems) => ({ ok: false, url, problems });
   const fileUrl = String(url ?? "").trim();
   if (/^http:\/\//i.test(fileUrl)) return fail("a Crowdlock link must start with https://");
-  if (!LINK.test(fileUrl)) return fail("that is not a link");
+  const idFp = fingerprintOfId(fileUrl);
+  if (!idFp && !LINK.test(fileUrl)) return fail("that is not a link");
 
   const getText = async (u, max = SMALL_FILE) => { const r = await getLimited(fetchImpl, u, max, limitMs); if (!r.ok) throw new Error(`${r.status} from ${u}`); return r.text; };
   const getJson = async (u, max = SMALL_FILE) => JSON.parse(await getText(u, max));
 
   let crowdlock, webProblem = null;
-  try { crowdlock = await getJson(fileUrl); }
+  if (idFp) webProblem = "it has no website, and no signed copy of its rules was found on its relays or on this phone";
+  else try { crowdlock = await getJson(fileUrl); }
   catch (e) {
     webProblem = String(e.message).startsWith("404 ")
       ? "There's no Crowdlock file at that link. Check it was copied in full."
@@ -325,7 +370,7 @@ export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { limitMs
 
   // The signed file, if this Crowdlock has one, wins over the website's copy;
   // and it is how a Crowdlock opens when its website is down.
-  let fingerprint = crowdlock?.declaration?.sha256 ?? pinnedFingerprintFor(fileUrl);
+  let fingerprint = idFp ?? crowdlock?.declaration?.sha256 ?? pinnedFingerprintFor(fileUrl);
   if (!fingerprint && signedFiles) { try { fingerprint = await signedFiles.fingerprintFor(fileUrl); } catch {} }
   // (websiteOnly: the website's own copy, for a co-signer about to sign it.)
   const signed = websiteOnly ? null : await newestSignedFile(fingerprint, crowdlock?.relays);
@@ -390,6 +435,7 @@ export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { limitMs
   let registrations, destinations, registerFrom = "website";
   let webRegisterProblem = null;
   try {
+    if (idFp) throw new Error("it has no website");
     registrations = await getJson(resolvePath(crowdlock.register.registrations, base), REGISTER_FILE);
     destinations = await getJson(resolvePath(crowdlock.register.destinations, base), REGISTER_FILE);
   } catch (e) {
@@ -474,8 +520,45 @@ export function openLinkFor(fileUrl) {
   return `crowdlock://add?url=${encodeURIComponent(fileUrl)}`;
 }
 
+// ---------------------------------------------------------------------------
+// Crowdlocks with no website (James, 19 December 2026). A Crowdlock whose
+// rules are signed needs no address at all: it is known by its declaration's
+// fingerprint, "crowdlock:<fingerprint>", and found on its relays. A link to
+// one carries that fingerprint and its co-signer's PUBLIC key (never its
+// words), which tells the app whose signature makes the rules real:
+//   crowdlock://open?c=<fingerprint>&k=<co-signer public key>
+//   https://crowdlock.org/open/#c=<fingerprint>&k=<co-signer public key>
+// The key is already public: it is in the rules, on the register and in
+// every lock on the chain.
+// ---------------------------------------------------------------------------
+
+const ID = /^crowdlock:([0-9a-f]{64})$/;
+const PUBKEY = /^0[23][0-9a-f]{64}$/;
+/** The name the app keeps a Crowdlock with no website under. */
+export function idFor(fingerprint) { return `crowdlock:${String(fingerprint).toLowerCase()}`; }
+/** The fingerprint inside such a name, or null. */
+export function fingerprintOfId(url) { const m = ID.exec(String(url ?? "").trim()); return m ? m[1] : null; }
+
+/** The fingerprint and co-signer key a link carries, or null if it carries none. */
+export function signedTargetOf(link) {
+  const t = String(link ?? "").trim();
+  const m = /^crowdlock:\/\/open\?(.+)$/i.exec(t) ?? /^https:\/\/[^\s/?#]+\/open\/?#(.+)$/i.exec(t);
+  if (!m) return null;
+  const q = new URLSearchParams(m[1]);
+  const fp = String(q.get("c") ?? "").toLowerCase(), key = String(q.get("k") ?? "").toLowerCase();
+  return /^[0-9a-f]{64}$/.test(fp) && PUBKEY.test(key) ? { fingerprint: fp, key } : null;
+}
+
+/** The links that open a signed Crowdlock: in the app, and on the web for people without it. */
+export function signedLinksFor(fingerprint, key) {
+  const q = `c=${fingerprint}&k=${key}`;
+  return { app: `crowdlock://open?${q}`, web: `https://crowdlock.org/open/#${q}` };
+}
+
 /** The Crowdlock file link inside an app link, or null if it isn't one. */
 export function fileUrlFromOpenLink(link) {
+  const signedTarget = signedTargetOf(link);
+  if (signedTarget) return idFor(signedTarget.fingerprint);
   const m = /^crowdlock:\/\/add\?url=([^&#\s]+)/i.exec(String(link ?? "").trim());
   if (!m) return null;
   let u;
