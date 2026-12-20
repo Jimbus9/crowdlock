@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join, dirname } from "node:path";
 import { newCosignerWords, cosignerKeyFromWords, signFileWith } from "../src/wallet/core.mjs";
-import { loadCrowdlock, connectSignedFiles, ANCHORS, memberSince, memberSinceText, rulesWithProposal, destinationsOf, rulesWithDestinations, idFor, fingerprintOfId, signedTargetOf, signedLinksFor, fileUrlFromOpenLink, rulesWithCosignerKey, rulesWithAttestorKey, rulesWithDeclarationVersion } from "../src/crowdlocks.mjs";
+import { loadCrowdlock, connectSignedFiles, ANCHORS, memberSince, memberSinceText, rulesWithProposal, destinationsOf, rulesWithDestinations, idFor, fingerprintOfId, signedTargetOf, signedLinksFor, fileUrlFromOpenLink, rulesWithCosignerKey, rulesWithAttestorKey, rulesWithDeclarationVersion, signedCandidates, originOf, markCopies } from "../src/crowdlocks.mjs";
 import { declarationHash, canonicalise } from "../../method/js/crowdlock.mjs";
 import { proposalHash, fieldsOf } from "../../method/js/proposals.mjs";
 
@@ -45,9 +45,10 @@ const site = ({ file = rulesWith([keyA]), down = false, registerDown = false } =
 };
 
 /** A phone: its own store, and relays that answer with `onRelays`. */
-let stored = {}, urls = {}, onRelays = [], records = [], savedRegisters = {}, reposted = [], lastRepost = {}, linked = {};
+let stored = {}, urls = {}, onRelays = [], records = [], savedRegisters = {}, reposted = [], lastRepost = {}, linked = {}, postedFiles = [];
 const phone = (withRegister = false) => connectSignedFiles({
   loadAnchor: async (f) => linked[f] ?? null,
+  postFile: async (b) => { postedFiles.push(b); return { ok: true, accepted: 1, total: 1 }; },
   load: async (f) => stored[f] ?? null,
   save: async (f, url, b) => { stored[f] = b; urls[url] = f; },
   fingerprintFor: async (url) => urls[url] ?? null,
@@ -61,7 +62,7 @@ const phone = (withRegister = false) => connectSignedFiles({
     setLastRepost: async (f, t) => { lastRepost[f] = t; },
   } : {}),
 });
-const reset = () => { linked = {}; stored = {}; urls = {}; onRelays = []; records = []; savedRegisters = {}; reposted = []; lastRepost = {}; };
+const reset = () => { postedFiles = []; linked = {}; stored = {}; urls = {}; onRelays = []; records = []; savedRegisters = {}; reposted = []; lastRepost = {}; };
 
 // --- No signed file: as before -----------------------------------------
 phone(); reset();
@@ -268,6 +269,56 @@ reset(); onRelays = [born, handedB, signedVer]; records = asRelay(recordsFromReg
 const afterVer = await loadCrowdlock(idFor(fp), async () => new Response("", { status: 404 }));
 check("…and its text travels with the signed rules, so members see it", afterVer.ok && afterVer.versions.at(-1)?.sha256 === v2Sha && afterVer.versions.at(-1)?.text === v2Text, afterVer.problems?.[0] ?? "");
 ANCHORS[fp] = savedAnchor;
+
+// --- Find: Crowdlocks read from their signed rules ------------------------
+{
+  const saved = ANCHORS[fp]; delete ANCHORS[fp];
+  const real1 = signFileWith({ file: rulesWith([...base.cosigner_keys, keyA]), previous: null, anchor: keyA, declarations, words: wordsA });
+  const real2 = signFileWith({ file: rulesWithCosignerKey(real1.file, keyB), previous: real1, anchor: keyA, declarations, words: wordsB, oldWords: wordsA });
+  const copy1 = signFileWith({ file: rulesWith([keyThief]), previous: null, anchor: keyThief, declarations, words: wordsThief });
+  const junk = { file: { declaration: { sha256: fp }, network: base.network }, signature: "nonsense", handovers: [] };
+  check("A file's starting key is its first handover's, or its signer's", originOf(real2) === keyA && originOf(real1) === keyA && originOf(copy1) === keyThief);
+  const cands = signedCandidates([real1, real2, copy1, junk], base.network);
+  const realC = cands.find((c) => c.anchor === keyA), copyC = cands.find((c) => c.anchor === keyThief);
+  check("Find lists one per starting key, at its newest revision; junk is dropped", cands.length === 2 && realC?.revision === 2 && copyC?.revision === 1, JSON.stringify(cands.map((c) => [c.anchor.slice(0, 8), c.revision])));
+  check("…and only the network asked for", signedCandidates([real1], base.network === "mainnet" ? "testnet4" : "mainnet").length === 0);
+
+  phone(true); reset();
+  records = asRelay(recordsFromRegister(realRegister), nowS - 86400);
+  const peeked = await loadCrowdlock(idFor(fp), async () => new Response("", { status: 404 }), { anchor: keyA, bundles: realC.bundles, peek: true });
+  check("Find can look at one with no website, from the files it found", peeked.ok && peeked.signed?.revision === 2 && peeked.register.members.length === realRegister.members.length, peeked.problems?.[0] ?? "");
+  check("…without keeping anything on the phone", !stored[fp] && !savedRegisters[fp] && postedFiles.length === 0 && reposted.length === 0);
+  const peekCopy = await loadCrowdlock(idFor(fp), async () => new Response("", { status: 404 }), { anchor: keyThief, bundles: copyC.bundles, peek: true });
+  check("The copy loads too, under its own key, so Find can rank it", peekCopy.ok && peekCopy.crowdlock.cosigner_keys[0] === keyThief, peekCopy.problems?.[0] ?? "");
+
+  // Most bitcoin wins among those not already believed.
+  const it = (url, sats, extra = {}) => ({ url, name: url, sats, members: sats > 0n ? 1 : 0, declaration: fp, cosigners: [], ...extra });
+  const m = markCopies([it("real", 250863n), it("copy", 0n)], []);
+  check("Same declaration, one with bitcoin: it is believed and the other is a copy", !m[0].copyOf && !m[0].sharesWith && m[1].copyOf === "real" && m[1].outranked && m[1].sats === 0n);
+  const z = markCopies([it("new", 0n), it("copy", 0n)], []);
+  check("…nothing locked on either: both carry the warning", z.every((x) => x.sharesWith && !x.copyOf));
+  const u = markCopies([it("real", 250863n, { unread: true }), it("copy", 1000n)], []);
+  check("…a total that couldn't be read doesn't hand the win to the other", u.every((x) => x.sharesWith && !x.copyOf));
+  const t = markCopies([it("real", 0n), it("copy", 5000n)], ["real"]);
+  check("…and one already believed still wins over more bitcoin", !t[0].copyOf && t[1].copyOf === "real" && !t[1].outranked);
+
+  // Kept on the relays: a phone that opens it posts the rules again when the relays' copy is old.
+  reset(); linked[fp] = keyA; onRelays = [real1, real2];
+  records = asRelay(recordsFromRegister(realRegister), nowS - 86400);
+  await loadCrowdlock(idFor(fp), async () => new Response("", { status: 404 }));
+  await new Promise((r) => setTimeout(r, 50));
+  check("Rules with no recent copy on the relays are posted again", postedFiles.length === 1 && postedFiles[0].file.revision === 2);
+  await loadCrowdlock(idFor(fp), async () => new Response("", { status: 404 }));
+  await new Promise((r) => setTimeout(r, 50));
+  check("…at most once a week from one phone", postedFiles.length === 1);
+  reset(); linked[fp] = keyA;
+  const fresh2 = JSON.parse(JSON.stringify(real2)); Object.defineProperty(fresh2, "postedAt", { value: nowS - 86400, enumerable: false });
+  onRelays = [real1, fresh2]; records = asRelay(recordsFromRegister(realRegister), nowS - 86400);
+  await loadCrowdlock(idFor(fp), async () => new Response("", { status: 404 }));
+  await new Promise((r) => setTimeout(r, 50));
+  check("…and not when the relays already hold a recent copy", postedFiles.length === 0);
+  ANCHORS[fp] = saved;
+}
 
 console.log("-".repeat(80));
 process.exit(failures === 0 ? 0 : 1);

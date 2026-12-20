@@ -145,22 +145,82 @@ function pinnedFingerprintFor(url) {
  * relays, or null if it has none. { bundle, revision, signer, file,
  * declarationText, versionTexts } or { conflict: problem }.
  */
-async function newestSignedFile(fingerprint, relays) {
-  if (!signedFiles || !fingerprint) return null;
+async function newestSignedFile(fingerprint, relays, { anchor: forced = null, bundles: given = null, peek = false } = {}) {
+  if ((!signedFiles && !given) || !fingerprint) return null;
+  // (peek: Find looking at one candidate, with the key and copies it found.
+  // Nothing on this phone is used or changed.)
   let stored = null;
-  try { stored = await signedFiles.load(fingerprint); } catch {}
+  if (!peek && signedFiles) { try { stored = await signedFiles.load(fingerprint); } catch {} }
   // Built in first, then the last signed file this phone accepted, then the
   // co-signer key from the link it was opened by.
   let linked = null;
-  if (!ANCHORS[fingerprint] && !stored && signedFiles.loadAnchor) { try { linked = await signedFiles.loadAnchor(fingerprint); } catch {} }
-  const anchor = ANCHORS[fingerprint] ?? (stored ? signerOf(stored.file) : null) ?? linked;
+  if (!forced && !ANCHORS[fingerprint] && !stored && signedFiles?.loadAnchor) { try { linked = await signedFiles.loadAnchor(fingerprint); } catch {} }
+  const anchor = forced ?? ANCHORS[fingerprint] ?? (stored ? signerOf(stored.file) : null) ?? linked;
   if (!anchor) return null;
   const asked = [...new Set([...(relays ?? []), ...(stored?.file?.relays ?? []), ...DEFAULT_RELAYS])];
-  let found = [];
-  try { found = await signedFiles.fetch(fingerprint, asked); } catch {}
+  let found = given ?? [];
+  if (!given) { try { found = await signedFiles.fetch(fingerprint, asked); } catch {} }
   const pick = chooseFile(found, { anchor, fingerprint, current: stored });
   if (!pick.ok) return pick.conflict ? { conflict: pick.problems[0] } : null;
-  return { ...pick.chosen, newer: pick.newer };
+  // When the relays last had a copy of this revision posted, to keep it there.
+  const posted = Math.max(0, ...found.filter((b) => b?.file?.revision === pick.chosen.revision).map((b) => b.postedAt ?? 0));
+  return { ...pick.chosen, newer: pick.newer, posted };
+}
+
+// How often a phone checks that a Crowdlock's signed rules are still on the
+// relays, and how old the newest copy there may be before it posts them again.
+// Find reads Crowdlocks from the relays, so rules that fade from them fade from Find.
+const RULES_CHECK_EVERY = 7 * 86400;
+const RULES_REPOST_AFTER = 30 * 86400;
+
+function keepRulesAlive(crowdlock, signed) {
+  if (!signedFiles?.postFile || !signedFiles.lastRepost) return;
+  const fp = crowdlock.declaration.sha256, key = `${fp}|rules`;
+  const relays = [...new Set([...(crowdlock.relays ?? []), ...(crowdlock.spare_relays ?? []), ...DEFAULT_RELAYS])];
+  (async () => {
+    try {
+      const now = Math.floor(Date.now() / 1000);
+      const last = await signedFiles.lastRepost(key);
+      if (last && now - last < RULES_CHECK_EVERY) return;
+      if ((signed.posted ?? 0) < now - RULES_REPOST_AFTER) await signedFiles.postFile(signed.bundle, relays);
+      await signedFiles.setLastRepost(key, now);
+    } catch {}
+  })();
+}
+
+/** Where a signed file's authority starts: the key its first handover is from, or the key that signed it. */
+export function originOf(bundle) {
+  const h = Array.isArray(bundle?.handovers) ? bundle.handovers : [];
+  const k = h.length ? h[0]?.from : signerOf(bundle?.file ?? {});
+  return typeof k === "string" ? k.toLowerCase() : null;
+}
+
+/**
+ * The signed Crowdlocks among files found on the relays: one for each
+ * fingerprint and starting key, at its newest genuine revision. Two with the
+ * same fingerprint and different keys are both listed: which is real is for
+ * the bitcoin locked under each, and the links people share, to say.
+ */
+export function signedCandidates(bundles, network = null) {
+  const groups = new Map();
+  for (const b of bundles ?? []) {
+    const fp = b?.file?.declaration?.sha256;
+    if (typeof fp !== "string" || !/^[0-9a-f]{64}$/.test(fp)) continue;
+    if (network && b.file.network !== network) continue;
+    let o = null;
+    try { o = originOf(b); } catch {}
+    if (!o) continue;
+    const k = `${fp}|${o}`;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(b);
+  }
+  const out = [];
+  for (const [k, list] of groups) {
+    const [fingerprint, anchor] = k.split("|");
+    const pick = chooseFile(list, { anchor, fingerprint });
+    if (pick.ok) out.push({ fingerprint, anchor, bundles: list, revision: pick.chosen.revision, signer: pick.chosen.signer, name: pick.chosen.bundle.file.name });
+  }
+  return out;
 }
 
 // How often a phone posts a Crowdlock's records again, and how old a
@@ -176,7 +236,7 @@ const MOST_REPOSTS = 200;
  * Saves the result, and once a day posts again any record the relays have
  * lost or will soon drop. Null if nothing at all was found.
  */
-async function rebuildFromEverywhere(crowdlock, webRegister, webDestinations) {
+async function rebuildFromEverywhere(crowdlock, webRegister, webDestinations, peek = false) {
   const fp = crowdlock.declaration.sha256;
   const relays = [...new Set([...(crowdlock.relays ?? []), ...(crowdlock.spare_relays ?? [])])];
   let saved = null, onRelays = [];
@@ -193,6 +253,7 @@ async function rebuildFromEverywhere(crowdlock, webRegister, webDestinations) {
   const destinations = crowdlock.destinations ?? webDestinations ?? saved?.destinations ?? emptyDestinations(crowdlock);
   if (!items.length && !saved && !webRegister) return null;
   const { register } = rebuildRegister(items, crowdlock);
+  if (peek) return { registrations: register, destinations, from: "rebuilt" };
   try { await signedFiles.saveRegister(fp, { registrations: register, destinations }); } catch {}
 
   // Keep them alive: what the relays lack, or hold only in old copies.
@@ -349,7 +410,7 @@ function sameLink(a, b) {
   return na !== null && nb !== null && na === nb;
 }
 
-export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { limitMs = LOAD_LIMIT_MS, cameFrom = null, websiteOnly = false } = {}) {
+export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { limitMs = LOAD_LIMIT_MS, cameFrom = null, websiteOnly = false, anchor = null, bundles = null, peek = false } = {}) {
   const fail = (...problems) => ({ ok: false, url, problems });
   const fileUrl = String(url ?? "").trim();
   if (/^http:\/\//i.test(fileUrl)) return fail("a Crowdlock link must start with https://");
@@ -373,7 +434,7 @@ export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { limitMs
   let fingerprint = idFp ?? crowdlock?.declaration?.sha256 ?? pinnedFingerprintFor(fileUrl);
   if (!fingerprint && signedFiles) { try { fingerprint = await signedFiles.fingerprintFor(fileUrl); } catch {} }
   // (websiteOnly: the website's own copy, for a co-signer about to sign it.)
-  const signed = websiteOnly ? null : await newestSignedFile(fingerprint, crowdlock?.relays);
+  const signed = websiteOnly ? null : await newestSignedFile(fingerprint, crowdlock?.relays, { anchor, bundles, peek });
   if (signed?.conflict) return fail(signed.conflict);
   if (!crowdlock && !signed) return fail(webProblem);
 
@@ -412,7 +473,10 @@ export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { limitMs
     crowdlock = signed.file;
     declarationText = signed.declarationText;
     versionTexts = signed.versionTexts;
-    if (signed.newer) { try { await signedFiles.save(crowdlock.declaration.sha256, fileUrl, signed.bundle); } catch {} }
+    if (!peek) {
+      if (signed.newer) { try { await signedFiles.save(crowdlock.declaration.sha256, fileUrl, signed.bundle); } catch {} }
+      keepRulesAlive(crowdlock, signed);
+    }
   } else {
     try { declarationText = await getText(resolvePath(crowdlock?.declaration?.file, base)); }
     catch (e) { return fail(`could not load its declaration: ${e.message}`); }
@@ -447,7 +511,7 @@ export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { limitMs
   // relays, this phone's own copy, the website's if it answered), so all of
   // them agree and none depends on any one of them.
   if (signed && signedFiles?.records) {
-    const rebuilt = await rebuildFromEverywhere(crowdlock, registrations, destinations);
+    const rebuilt = await rebuildFromEverywhere(crowdlock, registrations, destinations, peek);
     if (!rebuilt) {
       return fail(`Its rules are confirmed (signed by its co-signer, revision ${signed.revision}), but no copy of its register could be found: the website said ${webRegisterProblem ?? "nothing"}, and no relay or saved copy had it`);
     }
@@ -822,6 +886,20 @@ export function markCopies(items, trusted = []) {
     const keys = new Set(keysOf(it));
     const pair = all.find((x) => x.url !== it.url && !trusted.includes(x.url) && keysOf(x).some((k) => keys.has(k)));
     return pair ? { ...it, sharesWith: pair.name } : it;
+  }).map((it, _i, all) => {
+    // Among those sharing a declaration or key, one with strictly the most
+    // bitcoin locked is believed and the rest are copies of it: a copy brings
+    // its own key, and locks count only under the key they name. A tie,
+    // nothing locked on either side say, keeps the warning on both.
+    if (!it.sharesWith) return it;
+    const keys = new Set(keysOf(it));
+    const group = all.filter((x) => x.sharesWith && !x.unread && keysOf(x).some((k) => keys.has(k)));
+    if (it.unread || group.length < 2) return it;
+    const top = group.reduce((a, b) => (b.sats > a.sats ? b : a));
+    if (top.sats <= 0n || group.filter((x) => x.sats === top.sats).length > 1) return it;
+    if (top.url === it.url) { const { sharesWith: _s, ...rest } = it; return rest; }
+    const { sharesWith: _s, ...rest } = it;
+    return { ...rest, sats: 0n, members: 0, copyOf: top.name, outranked: true };
   });
 }
 

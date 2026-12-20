@@ -13,12 +13,13 @@ import { DEFAULT_RELAYS } from "../start.mjs";
 import {
   STARTING_LIST, loadCrowdlock, membershipOf, committedTotal, COUNTING_RULE_URL, poundsPerBtc, shortBtc, locksOnRegister, submitLock, newestCosigner, keyChanges,
   historyLinkFor, coSignerRecord, openLinkFor, shareLinkFor, signedLinksFor, rankFound, matchesSearch, repoFromFileUrl, newVersionToSign, versionSignedBy, rulesOf, rulesChanges, rulesKept, locksSeen, markCopies, PINNED,
+  DEFAULT_RELAYS as RULES_RELAYS, ANCHORS, signedCandidates, originOf, idFor,
 } from "../crowdlocks.mjs";
 // @ts-ignore — plain module
 import { TEST_APP_URL } from "../build.mjs";
 // @ts-ignore — plain module
-import { postToRelays, announce, fetchAnnouncements } from "../relays.mjs";
-import { loadAddedCrowdlocks, saveAddedCrowdlocks, loadSavedLocks, loadSeenKeys, saveSeenKeys, loadExpectedKeys, saveExpectedKeys, loadSeenRules, saveSeenRules, loadSeenLocks, saveSeenLocks } from "../storage";
+import { postToRelays, announce, fetchAnnouncements, fetchAllSignedFiles } from "../relays.mjs";
+import { loadAddedCrowdlocks, saveAddedCrowdlocks, loadSavedLocks, loadSeenKeys, saveSeenKeys, loadExpectedKeys, saveExpectedKeys, loadSeenRules, saveSeenRules, loadSeenLocks, saveSeenLocks, loadSignedFile, loadLinkedAnchor, saveLinkedAnchor } from "../storage";
 import { NETWORK, IS_TEST_MONEY, chain } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
 import { Btn, NavRow, Warning } from "../ui/parts";
@@ -489,17 +490,17 @@ export function AddCrowdlock({ words, go, link: given }: { words: string; go: Go
 // ---------------------------------------------------------------------------
 // Finding Crowdlocks
 //
-// Read from announcements on public relays — no directory, nobody to approve
-// a listing. Every Crowdlock found is loaded and checked like any other before
-// it is shown, and the list is ranked by committed bitcoin, which nobody can
-// fake by announcing.
+// Read from public relays — no directory, nobody to approve a listing: the
+// signed rules every Crowdlock posts there, and the older announcements
+// pointing at a website's file. Every Crowdlock found is loaded and checked
+// like any other before it is shown, and the list is ranked by committed
+// bitcoin, which nobody can fake by posting.
 // ---------------------------------------------------------------------------
 
-type Found = { url: string; name: string; about: string; sats: bigint; members: number; declaration: string; cosigners: string[]; copyOf?: string; sharesWith?: string; unread?: boolean };
+type Found = { url: string; name: string; about: string; sats: bigint; members: number; declaration: string; cosigners: string[]; copyOf?: string; outranked?: boolean; sharesWith?: string; unread?: boolean; signedBy?: { fingerprint: string; anchor: string }; inList?: boolean };
 
 export function FindCrowdlocks({ words, go }: { words: string; go: Go }) {
   const [found, setFound] = useState<Found[] | null>(null);
-  const [mine, setMine] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("Asking the relays…");
   const [tick, setTick] = useState(0);
@@ -508,30 +509,66 @@ export function FindCrowdlocks({ words, go }: { words: string; go: Go }) {
   useEffect(() => {
     let live = true;
     (async () => {
-      setMine(await allLinks());
-      const announced = (await fetchAnnouncements(DEFAULT_RELAYS)).filter((a: any) => a.network === NETWORK).slice(0, 40);
+      const mine: string[] = await allLinks();
+      const [announcedAll, bundles] = await Promise.all([
+        fetchAnnouncements(DEFAULT_RELAYS).catch(() => []),
+        fetchAllSignedFiles([...new Set([...RULES_RELAYS, ...DEFAULT_RELAYS])]).catch(() => []),
+      ]);
+      const announced = (announcedAll as any[]).filter((a: any) => a.network === NETWORK).slice(0, 40);
+      const candidates = signedCandidates(bundles, NETWORK as any).slice(0, 60);
       if (!live) return;
-      setStatus(announced.length ? `Checking ${announced.length} announced Crowdlock${announced.length === 1 ? "" : "s"}…` : "");
+      const count = announced.length + candidates.length;
+      setStatus(count ? `Checking ${count} Crowdlock${count === 1 ? "" : "s"} found on the relays…` : "");
       const results: Found[] = [];
+      const totalOf = async (c: any) => {
+        // A total that couldn't be read is said, not shown as nothing.
+        try { return { ...(await committedTotal(c)), unread: false }; } catch { return { sats: 0n, members: 0, unread: true }; }
+      };
+      // Older Crowdlocks, announced with their website's file link.
+      const signedOnSite: { fingerprint: string; signer: string }[] = [];
       await Promise.all(announced.map(async (a: any) => {
         const c: Loaded = await loadCrowdlock(a.url);
         if (!c.ok || c.crowdlock.network !== NETWORK) return;   // fails its checks: never shown
-        // A total that couldn't be read is said, not shown as nothing.
-        let t = { sats: 0n, members: 0 }, unread = false;
-        try { t = await committedTotal(c); } catch { unread = true; }
-        results.push({ url: c.url, name: c.crowdlock.name, about: c.crowdlock.about ?? "", sats: t.sats, members: t.members, declaration: c.crowdlock.declaration.sha256, cosigners: c.crowdlock.cosigner_keys ?? [], unread });
+        if (c.signed) signedOnSite.push({ fingerprint: c.crowdlock.declaration.sha256, signer: String(c.signed.signer).toLowerCase() });
+        const t = await totalOf(c);
+        results.push({ url: c.url, name: c.crowdlock.name, about: c.crowdlock.about ?? "", sats: t.sats, members: t.members, declaration: c.crowdlock.declaration.sha256, cosigners: c.crowdlock.cosigner_keys ?? [], unread: t.unread, inList: mine.includes(c.url) });
+      }));
+      // Crowdlocks from their signed rules: those with no website, and any
+      // other not already listed from its website. Looked at only: nothing
+      // is kept on this phone until one is opened.
+      const trustedSigned: string[] = [];
+      await Promise.all(candidates.map(async (cand: any) => {
+        if (signedOnSite.some((x) => x.fingerprint === cand.fingerprint && x.signer === String(cand.signer).toLowerCase())) return;
+        const c: Loaded = await loadCrowdlock(idFor(cand.fingerprint), undefined, { anchor: cand.anchor, bundles: cand.bundles, peek: true });
+        if (!c.ok || c.crowdlock.network !== NETWORK) return;
+        const link = signedLinksFor(cand.fingerprint, cand.anchor).app;
+        // Believed: the key the app ships with, or the one this phone already follows.
+        let stored: any = null, linked: string | null = null;
+        try { stored = await loadSignedFile(cand.fingerprint); } catch {}
+        try { linked = await loadLinkedAnchor(cand.fingerprint); } catch {}
+        const own = (ANCHORS as Record<string, string>)[cand.fingerprint] === cand.anchor || (stored && originOf(stored) === cand.anchor) || linked === cand.anchor;
+        if (own) trustedSigned.push(link);
+        const t = await totalOf(c);
+        results.push({ url: link, name: c.crowdlock.name, about: c.crowdlock.about ?? "", sats: t.sats, members: t.members, declaration: c.crowdlock.declaration.sha256, cosigners: c.crowdlock.cosigner_keys ?? [], unread: t.unread,
+          signedBy: { fingerprint: cand.fingerprint, anchor: cand.anchor }, inList: !!own && mine.includes(idFor(cand.fingerprint)) });
       }));
       // A lock counts for whichever file names its co-signer key, so a copy
       // of a Crowdlock's file would show that Crowdlock's money as its own.
       // One the app ships with, or the person already has, is believed over
-      // one that is merely announced.
-      const trusted = [...STARTING_LIST, ...(await allLinks())];
+      // one that is merely found; among the rest, the most bitcoin.
+      const trusted = [...STARTING_LIST, ...mine, ...trustedSigned];
       if (live) { setFound(rankFound(markCopies(results, trusted))); setStatus(""); }
     })().catch(() => { if (live) { setFound([]); setStatus("Couldn't reach the relays — check your connection, or turn off any VPN."); } });
     return () => { live = false; };
   }, [tick]);
 
-  const open = async (url: string) => {
+  const open = async (f: Found) => {
+    let url = f.url;
+    if (f.signedBy) {
+      // Opening one found from its rules is like opening its link: this phone follows that key from now on.
+      await saveLinkedAnchor(f.signedBy.fingerprint, f.signedBy.anchor);
+      url = idFor(f.signedBy.fingerprint);
+    }
     const added = await loadAddedCrowdlocks();
     if (!added.includes(url) && !STARTING_LIST.includes(url)) await saveAddedCrowdlocks([...added, url]);
     go({ name: "crowdlock", words, url });
@@ -541,21 +578,23 @@ export function FindCrowdlocks({ words, go }: { words: string; go: Go }) {
   return (
     <View>
       <Text style={s.h1}>Find Crowdlocks</Text>
-      <Text style={s.p}>Crowdlocks that have announced themselves, ranked by the bitcoin actually locked in them. Anyone can announce one. Locked bitcoin can't be made up, and anything that fails its checks isn't shown. A Crowdlock that names another's co-signer key or declaration is marked: the locks would be the other's.</Text>
+      <Text style={s.p}>Crowdlocks found on the public relays, ranked by the bitcoin actually locked in them. Anyone can post one. Locked bitcoin can't be made up, and anything that fails its checks isn't shown. Where two share a declaration or co-signer key, the one with the most bitcoin locked is believed and the other is marked as a copy.</Text>
       <Input style={s.input} placeholder="Search by name or purpose" value={query} onChangeText={setQuery} autoCorrect={false} />
       {status ? <Text style={s.note}>{status}</Text> : null}
       {found === null && <ActivityIndicator style={{ marginVertical: 16 }} />}
       {found !== null && shown.length === 0 && !status && <Text style={s.note}>{query ? "Nothing matches that." : "None found yet."}</Text>}
       {shown.map((f) => (
-        <Pressable key={f.url} style={s.card} onPress={() => open(f.url)}>
+        <Pressable key={f.url} style={s.card} onPress={() => open(f)}>
           <Text style={s.cardTitle}>{f.name}</Text>
           {f.about ? <Text style={s.p}>{f.about}</Text> : null}
           {f.copyOf
-            ? <Text style={s.error}>This names the same co-signer key or declaration as {f.copyOf}, which is already in your list. Its locks are that Crowdlock's, so none are counted here. It may be a copy made to mislead.</Text>
+            ? <Text style={s.error}>{f.outranked
+                ? `This has the same declaration or co-signer key as ${f.copyOf}, which has more bitcoin locked under its own key. It may be a copy made to mislead.`
+                : `This names the same co-signer key or declaration as ${f.copyOf}, which is already in your list. Its locks are that Crowdlock's, so none are counted here. It may be a copy made to mislead.`}</Text>
             : f.unread ? <Text style={s.note}>Its total couldn't be read just now</Text>
             : <Text style={s.note}>{btc(f.sats)} locked · {f.members} member{f.members === 1 ? "" : "s"} with a lock that counts</Text>}
-          {f.sharesWith && <Text style={s.error}>This and {f.sharesWith} name the same co-signer key or declaration, so the same locks count for both. Only one can be the real one: check its web address with someone you trust before you open it.</Text>}
-          <Text style={mine.includes(f.url) ? s.good : s.link}>{mine.includes(f.url) ? "In your list" : "Have a look →"}</Text>
+          {f.sharesWith && <Text style={s.error}>This and {f.sharesWith} name the same declaration or co-signer key, and neither has more bitcoin locked. Only one can be the real one: get the link from its founder, or check it with someone you trust, before you open it.</Text>}
+          <Text style={f.inList ? s.good : s.link}>{f.inList ? "In your list" : "Have a look →"}</Text>
         </Pressable>
       ))}
     </View>

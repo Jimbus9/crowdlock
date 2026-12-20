@@ -141,9 +141,39 @@ export async function fetchSignedFiles(fingerprint, relays, ms = SIGNED_FILE_WAI
       relay = await withTimeout(Relay.connect(u), ms);
       await withTimeout(new Promise((resolve) => {
         const sub = relay.subscribe([{ kinds: [FILE_KIND], "#x": [fingerprint], limit: 50 }], {
+          onevent(e) { keepBundle(seen, e, fingerprint); },
+          oneose() { sub.close(); resolve(); },
+        });
+      }), ms);
+    } catch {}
+    finally { try { relay?.close(); } catch {} }
+  }));
+  return [...seen.values()];
+}
+
+/** Keep a bundle read from an event, once per content, noting (unsaved) when it was last posted. */
+function keepBundle(seen, e, fingerprint) {
+  const b = seen.get(e.content) ?? bundleFromEvent(e, fingerprint);
+  if (!b) return;
+  if (!(b.postedAt >= e.created_at)) Object.defineProperty(b, "postedAt", { value: e.created_at, enumerable: false, configurable: true });
+  seen.set(e.content, b);
+}
+
+/**
+ * Every signed Crowdlock file on these relays, for Find. Says nothing about
+ * whether any is genuine: signedCandidates and loadCrowdlock check each.
+ */
+export async function fetchAllSignedFiles(relays, ms = SIGNED_FILE_WAIT * 2) {
+  const seen = new Map();
+  await Promise.all(relays.map(async (u) => {
+    let relay;
+    try {
+      relay = await withTimeout(Relay.connect(u), ms);
+      await withTimeout(new Promise((resolve) => {
+        const sub = relay.subscribe([{ kinds: [FILE_KIND], "#t": ["crowdlock"], limit: 1000 }], {
           onevent(e) {
-            const b = bundleFromEvent(e, fingerprint);
-            if (b) seen.set(e.content, b);
+            const fp = Array.isArray(e?.tags) ? e.tags.find((t) => t[0] === "x")?.[1] : null;
+            if (typeof fp === "string") keepBundle(seen, e, fp);
           },
           oneose() { sub.close(); resolve(); },
         });
