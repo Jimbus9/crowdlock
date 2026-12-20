@@ -11,7 +11,13 @@ import {
   loadCrowdlock, membershipOf, locksOnRegister, newestCosigner, keyChanges, newVersionToSign, rulesOf, rulesChanges,
 } from "../crowdlocks.mjs";
 import { loadSavedLocks, rememberLocks, loadSeenKeys, loadExpectedKeys, loadSeenRules, saveLook } from "../storage";
-import { NETWORK, IS_TEST_MONEY, chain, EXPLORER_WEB, EXPLORER_BACKUP_WEB, CONNECTION_TARGETS } from "../config";
+import { NETWORK, IS_TEST_MONEY, chain, explorersNow, connectionTargets, rebuildChain } from "../config";
+// @ts-ignore — plain module
+import { applyAdvanced, testExplorer, tidyExplorer, tidyRelay, publicExplorer, NO_SETTINGS } from "../advanced.mjs";
+// @ts-ignore — plain module
+import { testRelay } from "../relays.mjs";
+import { loadAdvanced, saveAdvanced } from "../storage";
+import type { AdvancedSettings } from "../storage";
 import { checkConnection, describeResult, sumUp } from "../connection.mjs";
 // The look (one theme file) and the shared parts every screen is built from.
 import { setLook, useLook } from "../ui/theme";
@@ -20,7 +26,7 @@ import { Btn, Card, NavRow, StepBar, Warning } from "../ui/parts";
 import type { TabName } from "../ui/parts";
 // @ts-ignore — plain module, tested in test-chain
 import { nextStep } from "../nextStep.mjs";
-import { whileOpen, finishedLocks, signedJustNow, allLinks, useRefresh, CheckedLine, walletAccount, btc, when, SPEED_LABEL, s } from "./shared";
+import { whileOpen, finishedLocks, signedJustNow, allLinks, useRefresh, CheckedLine, walletAccount, btc, when, SPEED_LABEL, Input, s } from "./shared";
 import type { Go, Loaded, MyLock, HomeAlert, OverviewData, Overview } from "./shared";
 import { inPile } from "./proposals";
 import { CrowdlockList } from "./crowdlock";
@@ -302,6 +308,7 @@ function MoreTab({ words, account, go }: { words: string; account: any; go: Go }
       <NavRow title="Wallet" sub={account.kind === "ledger" ? `On your Ledger (${account.ledgerName})` : "Recovery words, kept on this phone"} onPress={() => go({ name: "wallet", words })} />
       <NavRow title="For founders and co-signers" sub="Start a Crowdlock, make a co-signer key, look after one" onPress={() => go({ name: "founders", words })} />
       <NavRow title="About this app" sub={`${IS_TEST_MONEY ? "Test version" : "Real bitcoin version"} · ${NETWORK}`} onPress={() => go({ name: "about", words })} />
+      <NavRow title="Advanced" sub="Your own block explorer or relays. Nobody needs this" onPress={() => go({ name: "advanced", words })} />
       <Text style={s.h2}>Light or dark</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }} accessibilityRole="radiogroup">
         {LOOKS.map(([value, label]) => (
@@ -395,7 +402,7 @@ export function About() {
   const [checked, setChecked] = useState<any[] | null>(null);
   const check = async () => {
     setChecking(true); setChecked(null);
-    try { setChecked(await checkConnection(CONNECTION_TARGETS)); } catch { setChecked([]); }
+    try { setChecked(await checkConnection(connectionTargets())); } catch { setChecked([]); }
     setChecking(false);
   };
   return (
@@ -405,12 +412,12 @@ export function About() {
       <Text style={s.p}>Crowdlock is a set of published rules, not this app. Every key, record and action here can also be made with standard tools, so nothing depends on the app.</Text>
       <Text style={s.p}>This is not an investment. There is no return, no dividend and no payout, now or ever. Bitcoin rises and falls, and bitcoin you lock can fall in value while it is locked. Nothing here is legal or financial advice.</Text>
       <Text style={s.label}>Where the app reads the blockchain</Text>
-      <Text style={s.mono} selectable>{EXPLORER_WEB}</Text>
-      {EXPLORER_BACKUP_WEB && <>
+      <Text style={s.mono} selectable>{explorersNow().first.replace(/\/api$/, "")}</Text>
+      {explorersNow().backup ? <>
         <Text style={s.note}>If that one doesn't answer, the app asks this one instead:</Text>
-        <Text style={s.mono} selectable>{EXPLORER_BACKUP_WEB}</Text>
+        <Text style={s.mono} selectable>{String(explorersNow().backup).replace(/\/api$/, "")}</Text>
         <Text style={s.note}>Neither can move your money. The app believes whichever answers about balances and the time on the chain.</Text>
-      </>}
+      </> : <Text style={s.note}>Only that one: you set it under More → Advanced. It can't move your money.</Text>}
       <Text style={s.label}>Something not loading?</Text>
       <Btn kind="second" label={checking ? "Checking… up to 20 seconds" : "Check the connection"} disabled={checking} onPress={check} />
       {checked && <>
@@ -418,6 +425,90 @@ export function About() {
         <Text style={s.p}>{sumUp(checked)}</Text>
       </>}
       <Text style={s.note}>Asks each place the app depends on one small question and times the answer. Nothing about you or your money is sent.</Text>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// More → Advanced: your own block explorer and relays (src/advanced.mjs)
+// ---------------------------------------------------------------------------
+
+/** Read the saved settings and put them into effect. Called once at start. */
+export async function startAdvanced() {
+  const a = await loadAdvanced();
+  if (a) { applyAdvanced(a, NETWORK); rebuildChain(); }
+}
+
+export function Advanced() {
+  const [set, setSet] = useState<AdvancedSettings>(NO_SETTINGS);
+  const [explorer, setExplorer] = useState("");
+  const [relay, setRelay] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => { loadAdvanced().then((a) => { if (a) { setSet(a); setExplorer(a.explorer ?? ""); } }); }, []);
+
+  const put = async (next: AdvancedSettings, text: string) => {
+    await saveAdvanced(next);
+    applyAdvanced(next, NETWORK);
+    rebuildChain();
+    setSet(next);
+    setMsg({ ok: true, text });
+  };
+  const useExplorer = async () => {
+    setBusy("explorer"); setMsg(null);
+    const r = await testExplorer(explorer, NETWORK);
+    if (r.ok) await put({ ...set, explorer: tidyExplorer(explorer) }, `It answered: the chain is at block ${Number(r.height).toLocaleString()}. The app asks it first from now on.`);
+    else setMsg({ ok: false, text: String(r.problem) });
+    setBusy(null);
+  };
+  const addRelay = async () => {
+    const t = tidyRelay(relay);
+    if (!t) { setMsg({ ok: false, text: "That isn't a relay address. It must start with wss://" }); return; }
+    if (set.relays.includes(t)) { setMsg({ ok: false, text: "That relay is already on your list." }); return; }
+    setBusy("relay"); setMsg(null);
+    if (await testRelay(t)) { await put({ ...set, relays: [...set.relays, t] }, "It answered. The app now reads from it and posts to it too."); setRelay(""); }
+    else setMsg({ ok: false, text: "It didn't answer in 8 seconds. Check the address, and that your phone can reach it." });
+    setBusy(null);
+  };
+
+  return (
+    <View>
+      <Text style={s.h1}>Advanced</Text>
+      <Text style={s.p}>For people who run their own bitcoin node or nostr relay. Nobody else needs this page: with nothing set, the app uses public ones, which can't move your money or change what the rules count.</Text>
+
+      <Text style={s.h2}>Your block explorer</Text>
+      <Text style={s.p}>An Esplora or mempool API on your own node (Umbrel, Start9, RaspiBlitz and others can run one). Your phone must be able to reach it over https, for example through Tailscale. It is checked to be on {NETWORK} before it is used.</Text>
+      <Text style={s.note}>Now: {set.explorer ?? `${publicExplorer(NETWORK)} (public)`}</Text>
+      <Input style={s.input} placeholder="https://mynode.example/api" value={explorer} onChangeText={setExplorer} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
+      <Btn label={busy === "explorer" ? "Checking…" : "Check it and use it"} disabled={!!busy || !explorer.trim()} onPress={useExplorer} />
+      {set.explorer && <>
+        <Text style={s.label}>If your explorer doesn't answer</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }} accessibilityRole="radiogroup">
+          {([[false, "Ask a public one"], [true, "Wait for mine"]] as [boolean, string][]).map(([only, label]) => (
+            <Pressable key={label} accessibilityRole="radio" accessibilityState={{ selected: set.onlyMine === only }}
+              onPress={() => put({ ...set, onlyMine: only }, only ? "Only your explorer is asked now. If it's down, balances and sending wait for it." : "A public explorer is asked when yours doesn't answer.")}
+              style={[s.chip, set.onlyMine === only && s.chipOn]}>
+              <Text style={[s.chipText, set.onlyMine === only && s.chipTextOn]}>{set.onlyMine === only ? "✓ " : ""}{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <Text style={s.note}>"Wait for mine" means no public explorer ever sees which addresses you look at.</Text>
+        <Btn kind="second" label="Go back to the public explorer" disabled={!!busy} onPress={() => { setExplorer(""); put({ ...set, explorer: null, onlyMine: false }, "Back to the public explorer."); }} />
+      </>}
+
+      <Text style={s.h2}>Your relays</Text>
+      <Text style={s.p}>Added to every list of relays the app reads from and posts to. The Crowdlock's own relays are still used, or nobody else would see what you post.</Text>
+      {set.relays.length === 0 && <Text style={s.note}>None added.</Text>}
+      {set.relays.map((r) => (
+        <View key={r} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          <Text style={s.mono} selectable>{r}</Text>
+          <Btn kind="link" label="Remove" onPress={() => put({ ...set, relays: set.relays.filter((x) => x !== r) }, "Removed.")} />
+        </View>
+      ))}
+      <Input style={s.input} placeholder="wss://relay.example" value={relay} onChangeText={setRelay} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
+      <Btn kind="second" label={busy === "relay" ? "Checking…" : "Check it and add it"} disabled={!!busy || !relay.trim()} onPress={addRelay} />
+
+      {msg && <Text style={msg.ok ? s.good : s.error}>{msg.text}</Text>}
     </View>
   );
 }

@@ -50,7 +50,7 @@ import type { TabName } from "./src/ui/parts";
 import { whileOpen, finishedLocks, BackCtx, RefreshCtx, RevealCtx, s, setStyles, loadWallet } from "./src/screens/shared";
 import type { Screen, Refresher, Box } from "./src/screens/shared";
 import { Welcome, LedgerSetup, ShowWords, CheckWords, Restore, AddMoney, Send, WalletScreen, FeeSpeedScreen } from "./src/screens/wallet";
-import { Tabs, Help, About } from "./src/screens/home";
+import { Tabs, Help, About, Advanced, startAdvanced } from "./src/screens/home";
 import { SignScreen, LockFlow, HomeFlow } from "./src/screens/steps";
 import { ProposalScreen, CommitFlow } from "./src/screens/proposals";
 import { CrowdlockScreen, AllOf, ShareScreen, AddCrowdlock, FindCrowdlocks } from "./src/screens/crowdlock";
@@ -143,7 +143,8 @@ export default function App() {
     loadLook().then(setLook);
     // Refile anything saved under an address that has since moved, before
     // anything reads it (see src/moves.mjs).
-    moveSavedRecords(MOVED_ADDRESSES, STARTING_LIST).catch(() => false).then(() => Linking.getInitialURL()).then(async (u) => {
+    // Your own explorer and relays (More → Advanced) go into effect before anything asks the chain.
+    startAdvanced().catch(() => {}).then(() => moveSavedRecords(MOVED_ADDRESSES, STARTING_LIST)).catch(() => false).then(() => Linking.getInitialURL()).then(async (u) => {
       await noteLinkedAnchor(u ?? null);
       pending.current = fileUrlFromOpenLink(u ?? null);
       loadWallet().then((w) => setScreen(w ? { name: "home", words: w } : { name: "welcome" }));
@@ -243,6 +244,7 @@ export default function App() {
             {screen.name === "founders" && <Founders words={screen.words} go={setScreen} />}
             {screen.name === "help" && <Help from={screen.from} />}
             {screen.name === "about" && <About />}
+            {screen.name === "advanced" && <Advanced />}
             {screen.name === "crowdlock" && <CrowdlockScreen words={screen.words} url={screen.url} go={setScreen} />}
             {screen.name === "addCrowdlock" && <AddCrowdlock key={screen.link ?? "add"} words={screen.words} link={screen.link} go={setScreen} />}
             {screen.name === "startCrowdlock" && <StartCrowdlock words={screen.words} go={setScreen} />}

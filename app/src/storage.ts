@@ -435,3 +435,13 @@ export async function setLastRepostOf(fingerprint: string, when: number): Promis
   all[fingerprint] = { ...(all[fingerprint] ?? {}), reposted: when };
   await SecureStore.setItemAsync(REGISTERS, JSON.stringify(all));
 }
+
+// More → Advanced: your own block explorer and relays (src/advanced.mjs).
+const ADVANCED = "crowdlock.advanced.v1";
+export type AdvancedSettings = { explorer: string | null; onlyMine: boolean; relays: string[] };
+export async function loadAdvanced(): Promise<AdvancedSettings | null> {
+  try { const t = await SecureStore.getItemAsync(ADVANCED); return t ? JSON.parse(t) : null; } catch { return null; }
+}
+export async function saveAdvanced(a: AdvancedSettings): Promise<void> {
+  await SecureStore.setItemAsync(ADVANCED, JSON.stringify(a));
+}

@@ -46,6 +46,7 @@ export type Screen =
   | { name: "founders"; words: string }
   | { name: "help"; words?: string; from?: string }
   | { name: "about"; words: string }
+  | { name: "advanced"; words: string }
   | { name: "send"; words: string }
   | { name: "crowdlock"; words: string; url: string }
   | { name: "addCrowdlock"; words: string; link?: string }

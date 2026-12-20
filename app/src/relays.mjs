@@ -17,13 +17,28 @@ const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeo
  * Post one record to every relay the Crowdlock names.
  * Returns { ok, accepted, total, failures } — ok if at least one relay took it.
  */
+// Relays the person added under More → Advanced: added to every list, never replacing it.
+let mine = [];
+export function setMyRelays(list) { mine = Array.isArray(list) ? [...list] : []; }
+const plus = (list) => [...new Set([...(list ?? []), ...mine])];
+/** A list of relays with the person's own added. */
+export const withMyRelays = plus;
+
+/** Does this relay answer? Connects and closes. */
+export async function testRelay(url, ms = 8000) {
+  let relay;
+  try { relay = await withTimeout(Relay.connect(url), ms); return true; }
+  catch { return false; }
+  finally { try { relay?.close(); } catch {} }
+}
+
 export async function postToRelays(crowdlock, record) {
   const relays = crowdlock.relays ?? [];
   const event = finalizeEvent(
     recordEventTemplate(record, crowdlock.declaration.sha256, Math.floor(Date.now() / 1000)),
     generateSecretKey(),
   );
-  const results = await Promise.all(relays.map(async (url) => {
+  const results = await Promise.all(plus(relays).map(async (url) => {
     let relay;
     try {
       relay = await withTimeout(Relay.connect(url), TIMEOUT);
@@ -33,13 +48,13 @@ export async function postToRelays(crowdlock, record) {
     finally { try { relay?.close(); } catch {} }
   }));
   const accepted = results.filter((r) => r.ok).length;
-  return { ok: accepted > 0, accepted, total: relays.length, failures: results.filter((r) => !r.ok) };
+  return { ok: accepted > 0, accepted, total: results.length, failures: results.filter((r) => !r.ok) };
 }
 
 /** Announce a Crowdlock on relays, so the Find screen can show it. Returns how many took it. */
 export async function announce(relays, { url, name, about, network }) {
   const event = finalizeEvent(announcementTemplate({ url, name, about, network }, Math.floor(Date.now() / 1000)), generateSecretKey());
-  const results = await Promise.all(relays.map(async (u) => {
+  const results = await Promise.all(plus(relays).map(async (u) => {
     let relay;
     try { relay = await withTimeout(Relay.connect(u), TIMEOUT); await withTimeout(relay.publish(event), TIMEOUT); return true; }
     catch { return false; }
@@ -55,7 +70,7 @@ export async function announce(relays, { url, name, about, network }) {
  */
 export async function fetchAnnouncements(relays, since = Math.floor(Date.now() / 1000) - 120 * 86400) {
   const byUrl = new Map();
-  await Promise.all(relays.map(async (u) => {
+  await Promise.all(plus(relays).map(async (u) => {
     let relay;
     try {
       relay = await withTimeout(Relay.connect(u), TIMEOUT);
@@ -80,7 +95,7 @@ export async function fetchAnnouncements(relays, since = Math.floor(Date.now() /
  */
 export async function postCommitment(crowdlock, item) {
   const event = finalizeEvent(commitmentEventTemplate(item, crowdlock.declaration.sha256, Math.floor(Date.now() / 1000)), generateSecretKey());
-  const results = await Promise.all((crowdlock.relays ?? []).map(async (url) => {
+  const results = await Promise.all(plus(crowdlock.relays).map(async (url) => {
     let relay;
     try { relay = await withTimeout(Relay.connect(url), TIMEOUT); await withTimeout(relay.publish(event), TIMEOUT); return true; }
     catch { return false; }
@@ -98,7 +113,7 @@ export async function postCommitment(crowdlock, item) {
 export async function fetchCommitments(crowdlock, proposalHash, since = 0) {
   const fingerprint = crowdlock.declaration.sha256;
   const seen = new Map();
-  await Promise.all((crowdlock.relays ?? []).map(async (u) => {
+  await Promise.all(plus(crowdlock.relays).map(async (u) => {
     let relay;
     try {
       relay = await withTimeout(Relay.connect(u), TIMEOUT);
@@ -135,7 +150,7 @@ const SIGNED_FILE_WAIT = 4000;
  */
 export async function fetchSignedFiles(fingerprint, relays, ms = SIGNED_FILE_WAIT) {
   const seen = new Map();
-  await Promise.all(relays.map(async (u) => {
+  await Promise.all(plus(relays).map(async (u) => {
     let relay;
     try {
       relay = await withTimeout(Relay.connect(u), ms);
@@ -165,7 +180,7 @@ function keepBundle(seen, e, fingerprint) {
  */
 export async function fetchAllSignedFiles(relays, ms = SIGNED_FILE_WAIT * 2) {
   const seen = new Map();
-  await Promise.all(relays.map(async (u) => {
+  await Promise.all(plus(relays).map(async (u) => {
     let relay;
     try {
       relay = await withTimeout(Relay.connect(u), ms);
@@ -187,7 +202,7 @@ export async function fetchAllSignedFiles(relays, ms = SIGNED_FILE_WAIT * 2) {
 /** Post a signed Crowdlock file to these relays. Returns { ok, accepted, total }. */
 export async function postSignedFile(bundle, relays) {
   const event = finalizeEvent(fileEventTemplate(bundle, Math.floor(Date.now() / 1000)), generateSecretKey());
-  const results = await Promise.all(relays.map(async (url) => {
+  const results = await Promise.all(plus(relays).map(async (url) => {
     let relay;
     try { relay = await withTimeout(Relay.connect(url), TIMEOUT); await withTimeout(relay.publish(event), TIMEOUT); return true; }
     catch { return false; }
@@ -218,7 +233,7 @@ const sinceSeconds = (d) => (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test
 export async function fetchRecords(fingerprint, relays, ms = 8000) {
   const found = new Map();
   const since = Math.floor(Date.now() / 1000) - RECORD_WINDOW;
-  await Promise.all(relays.map(async (u) => {
+  await Promise.all(plus(relays).map(async (u) => {
     let relay;
     try {
       relay = await withTimeout(Relay.connect(u), ms);
@@ -253,7 +268,7 @@ export async function repostRecords(fingerprint, relays, items) {
   const now = Math.floor(Date.now() / 1000);
   const events = items.map(({ record, at }) => finalizeEvent(recordEventTemplate({ ...record, since: day(at) }, fingerprint, now), generateSecretKey()));
   const took = new Set();
-  await Promise.all(relays.map(async (url) => {
+  await Promise.all(plus(relays).map(async (url) => {
     let relay;
     try {
       relay = await withTimeout(Relay.connect(url), TIMEOUT);
