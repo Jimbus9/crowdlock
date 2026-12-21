@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join, dirname } from "node:path";
 import { newCosignerWords, cosignerKeyFromWords, signFileWith } from "../src/wallet/core.mjs";
-import { loadCrowdlock, connectSignedFiles, ANCHORS, memberSince, memberSinceText, rulesWithProposal, destinationsOf, rulesWithDestinations, idFor, fingerprintOfId, signedTargetOf, signedLinksFor, fileUrlFromOpenLink, rulesWithCosignerKey, rulesWithAttestorKey, rulesWithDeclarationVersion, signedCandidates, originOf, markCopies } from "../src/crowdlocks.mjs";
+import { loadCrowdlock, connectSignedFiles, ANCHORS, memberSince, memberSinceText, rulesWithProposal, destinationsOf, rulesWithDestinations, idFor, fingerprintOfId, signedTargetOf, signedLinksFor, fileUrlFromOpenLink, rulesWithCosignerKey, rulesWithAttestorKey, rulesWithDeclarationVersion, rulesWithSettings, signedCandidates, originOf, markCopies } from "../src/crowdlocks.mjs";
 import { declarationHash, canonicalise } from "../../method/js/crowdlock.mjs";
 import { proposalHash, fieldsOf } from "../../method/js/proposals.mjs";
 
@@ -268,6 +268,35 @@ const signedVer = signFileWith({ file: withVer, previous: handedB, anchor: keyA,
 reset(); onRelays = [born, handedB, signedVer]; records = asRelay(recordsFromRegister(realRegister), nowS - 86400); linked[fp] = keyA;
 const afterVer = await loadCrowdlock(idFor(fp), async () => new Response("", { status: 404 }));
 check("…and its text travels with the signed rules, so members see it", afterVer.ok && afterVer.versions.at(-1)?.sha256 === v2Sha && afterVer.versions.at(-1)?.text === v2Text, afterVer.problems?.[0] ?? "");
+
+// --- Changing settings with no website (James, 21 December 2026) -----------
+{
+  const no = (file, ch) => { try { rulesWithSettings(file, ch); return ""; } catch (e) { return e.message; } };
+  const at = handedB.file;
+  const fee2 = rulesWithSettings(at, { max_commitment_fee: 0.02 });
+  const { revision: _x, ...before } = at;
+  check("Settings: the fee limit changes and nothing else does", JSON.stringify({ ...fee2, max_commitment_fee: before.max_commitment_fee }) === JSON.stringify(before) && fee2.max_commitment_fee === 0.02);
+  const signedFee = signFileWith({ file: fee2, previous: handedB, anchor: keyA, declarations, words: wordsB });
+  reset(); onRelays = [born, handedB, signedFee]; records = asRelay(recordsFromRegister(realRegister), nowS - 86400); linked[fp] = keyA;
+  const got = await loadCrowdlock(idFor(fp), async () => { throw new Error("no website should be asked"); });
+  check("…signed as the next revision, and a phone takes it with no website", got.ok && got.signed?.revision === 3 && got.crowdlock.max_commitment_fee === 0.02 && got.crowdlock.cosigner_keys.at(-1) === keyB, got.problems?.[0] ?? "");
+  check("…with every member and lock still there", got.ok && got.register.members.length === realRegister.members.length && got.register.locks.length === realRegister.locks.length);
+  check("The same settings again are refused", /Nothing has been changed/.test(no(at, { max_commitment_fee: at.max_commitment_fee })));
+  check("A fee limit over 5% is refused", /at most 0.05/.test(no(at, { max_commitment_fee: 0.06 })));
+  check("Keys and lists can't be changed this way", /can't be changed here/.test(no(at, { cosigner_keys: [keyThief] })) && /can't be changed here/.test(no(at, { network: "mainnet" })));
+  const day = 86400000;
+  const withP = { ...at, max_commitment_fee: 0.02, proposals: JSON.parse(readFileSync(join(REPO, "crowdlocks/test/proposals.json"), "utf8")) };
+  check("With proposals, the fee limit can go up but not down", /can't be lowered/.test(no(withP, { max_commitment_fee: 0.01 })) && no(withP, { max_commitment_fee: 0.03 }) === "", no(withP, { max_commitment_fee: 0.03 }));
+  const longest = Math.max(...withP.proposals.proposals.map((p) => (Date.parse(p.closes) - Date.parse(p.opens)) / day));
+  check("…nor the gathering limit below a proposal already published", longest <= 1 || /break a proposal/.test(no(withP, { gathering_window_max_days: 1 })), `longest ${longest} days`);
+  const dest = { minimum_age_days: at.destination_wait_days, entries: [] };
+  check("The waiting period moves its empty destinations list with it", rulesWithSettings({ ...at, destinations: dest }, { destination_wait_days: 9 }).destinations.minimum_age_days === 9);
+  check("…and is fixed once there are destinations", /can't change once/.test(no({ ...at, destinations: { ...dest, entries: [{}] } }, { destination_wait_days: 9 })));
+  check("Swapping every relay at once is refused", /Keep at least one/.test(no(at, { relays: ["wss://new.example"] })));
+  const spare = at.spare_relays?.[0];
+  const moved = rulesWithSettings(at, { relays: [at.relays[0], spare] });
+  check("A spare made live is no longer listed as spare", moved.relays.includes(spare) && !moved.spare_relays.includes(spare));
+}
 ANCHORS[fp] = savedAnchor;
 
 // --- Find: Crowdlocks read from their signed rules ------------------------

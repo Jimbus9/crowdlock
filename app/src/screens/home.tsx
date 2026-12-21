@@ -368,7 +368,7 @@ const HELP_FOR: Record<string, string> = {
   feeSpeed: "A higher fee is quicker; a lower one is cheaper and can wait hours when the network is busy. The choice is used for every payment until you change it.",
   wallet: "Your wallet is the key that owns your bitcoin. If it is kept on this phone, your recovery words on paper are its only backup.",
   founders: "These pages are for someone starting a Crowdlock of their own or helping to run one. Most people never need them.",
-  lookAfter: "Looking after a Crowdlock means updating it, listing its co-signer keys and destinations, publishing proposals, adding maintainers and, rarely, publishing a new version of its declaration. Each needs the founder's or a maintainer's GitHub account.",
+  lookAfter: "Looking after a Crowdlock means changing its rules, listing its co-signer keys and destinations, publishing proposals and, rarely, publishing a new version of its declaration. Each is signed with its co-signer key. One that still lives on GitHub, with no signed rules, needs its founder's or a maintainer's GitHub account instead.",
   share: "Sharing gives someone a link or a code that opens this Crowdlock in their app. It shares nothing about you.",
   findCrowdlocks: "Find lists Crowdlocks that have announced themselves. Each one is checked on this phone before it is shown.",
   addCrowdlock: "Paste a link to a Crowdlock's file to add it to your list. It is checked on this phone first.",

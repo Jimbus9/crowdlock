@@ -47,6 +47,12 @@ crowdlock-handover|<network>|<declaration fingerprint>|<old key>|<new key>|<revi
 
 A key that hands over to two different keys has made a fork. Software refuses it and chooses neither.
 
+## Changing any other setting
+
+Changing a setting (the fee limit, the smallest lock that counts, the lengths on offer, the windows, the name, the relays) is signing the next revision with it changed, starting from the **last signed revision**. It needs no website. Software must never build a new revision from a website's copy of the file once a signed one exists: that copy may still hold an older co-signer key, and lacks the proposals and destinations signed in since.
+
+Changes that would break something already published should be refused: a lower fee limit once there are proposals (commitments signed under the old limit would stop counting), a different waiting period once there are destinations, a window shorter than a published proposal's. At least one relay should stay from one revision to the next, and a new revision should be posted to the old relays as well as the new ones.
+
 ## The bundle
 
 A signed file travels as one JSON object:

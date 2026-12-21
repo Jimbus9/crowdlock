@@ -252,7 +252,7 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
         ? "Co-signer's record: no early release found among the locks this phone can still check. The register has been rewritten since this phone first saw it, so it can't say there were none."
         : "Co-signer's record: no early releases."}</Text>}
       <NavRow title="Share it" sub="A link or a code that opens it in someone's app" onPress={() => go({ name: "share", words, url })} />
-      {repoFromFileUrl(c.url) && <NavRow title="Look after it" sub="For its founder and maintainers" onPress={() => go({ name: "lookAfter", words, url })} />}
+      {(c.signed || repoFromFileUrl(c.url)) && <NavRow title="Look after it" sub="For its founder and co-signer" onPress={() => go({ name: "lookAfter", words, url })} />}
 
       <CheckedLine />
     </View>

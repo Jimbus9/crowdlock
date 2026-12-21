@@ -406,6 +406,56 @@ export function rulesWithDeclarationVersion(previousFile, { sha256, reason, toda
   return { ...rules, declaration_versions: [...later, { version, file: `declaration-v${version}.txt`, sha256, published: today, reason: String(reason).trim() }] };
 }
 
+/** The settings a co-signer can change in signed rules, with no website (James, 21 December 2026). Everything else in the file is identity, keys or lists with jobs of their own. */
+export const SETTINGS = ["name", "about", "max_commitment_fee", "minimum_counted_lock_sats", "lock_lengths_years",
+  "gathering_window_max_days", "settlement_window_max_days", "destination_wait_days", "relays"];
+
+/**
+ * The rules of the last signed revision with some settings changed. Throws,
+ * saying why in plain words, if nothing changed or the change would break
+ * something already published:
+ *  - the fee limit can't come down once there are proposals: commitments
+ *    already signed under the old limit would stop counting;
+ *  - the destinations' waiting period can't change once there are any: it is
+ *    what each was approved under, and what past payments are judged by;
+ *  - the gathering and settling limits must still fit every proposal;
+ *  - at least one relay must stay, or phones would lose the way from the old
+ *    list to the new one.
+ * Locks already made are never affected: their terms are in their own script.
+ */
+export function rulesWithSettings(previousFile, changes) {
+  const { revision: _r, ...rules } = previousFile;
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const next = { ...rules };
+  let changed = 0;
+  for (const [k, v] of Object.entries(changes ?? {})) {
+    if (!SETTINGS.includes(k)) throw new Error(`${k} can't be changed here.`);
+    if (v === undefined || same(rules[k], v)) continue;
+    next[k] = v; changed++;
+  }
+  if (!changed) throw new Error("Nothing has been changed.");
+  if (typeof next.name !== "string" || !next.name.trim()) throw new Error("It needs a name.");
+  const proposals = rules.proposals?.proposals ?? [];
+  if (proposals.length && next.max_commitment_fee < rules.max_commitment_fee) {
+    throw new Error("The fee limit can't be lowered once there are proposals: commitments already signed under the old limit would stop counting.");
+  }
+  if (next.destination_wait_days !== rules.destination_wait_days) {
+    if ((rules.destinations?.entries ?? []).length) throw new Error("The waiting period can't change once there are destinations: each was approved under it.");
+    if (rules.destinations) next.destinations = { ...rules.destinations, minimum_age_days: next.destination_wait_days };
+  }
+  if (!same(next.relays, rules.relays)) {
+    if (!(next.relays ?? []).some((r) => (rules.relays ?? []).includes(r))) throw new Error("Keep at least one of its relays, so phones on the old list can still find the new one.");
+    if (Array.isArray(rules.spare_relays)) next.spare_relays = rules.spare_relays.filter((r) => !next.relays.includes(r));
+  }
+  const r = checkCrowdlock(next);
+  if (!r.ok) throw new Error(`Those settings don't check: ${r.problems[0]}`);
+  if (proposals.length) {
+    const pc = checkProposals(rules.proposals, next);
+    if (pc.problems?.length) throw new Error(`That would break a proposal already published: ${pc.problems[0]}`);
+  }
+  return next;
+}
+
 /** Are two links the same file? Host case and a trailing slash aside. */
 function sameLink(a, b) {
   const norm = (u) => { try { const x = new URL(String(u)); return `${x.protocol}//${x.host.toLowerCase()}${x.pathname}${x.search}`; } catch { return null; } };
