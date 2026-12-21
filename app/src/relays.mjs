@@ -10,7 +10,7 @@ import { recordEventTemplate, recordFromEvent, RECORD_KIND } from "../../method/
 import { FILE_KIND, fileEventTemplate, bundleFromEvent } from "../../method/js/rulebook.mjs";
 import { commitmentEventTemplate, commitmentFromEvent, oncePerRecord, PROPOSAL_TAG } from "../../method/js/proposals.mjs";
 
-import { readBack } from "./readback.mjs";
+import { readBack } from "../../method/js/readback.mjs";
 
 const TIMEOUT = 12000;
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("no answer")), ms))]);

@@ -11,7 +11,7 @@ import { newWords, accountFromWords, newCosignerWords, cosignerKeyFromWords, sig
 import { readPile, planFor } from "../../method/js/pile.mjs";
 import { membershipStatement } from "../../method/js/crowdlock.mjs";
 import { nextDestination, attestationStatement, stampScript } from "../../method/js/proposals.mjs";
-import { readBack } from "../src/readback.mjs";
+import { readBack } from "../../method/js/readback.mjs";
 
 let failures = 0;
 const check = (what, ok, detail = "") => { if (!ok) failures++; console.log(`${ok ? "PASS" : "FAIL"}  ${what.padEnd(76)} ${detail}`); };

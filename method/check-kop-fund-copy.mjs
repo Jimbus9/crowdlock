@@ -17,7 +17,7 @@ const other = process.argv[2];
 if (!other || !existsSync(other)) { console.error("usage: node method/check-kop-fund-copy.mjs <path to the-kop-fund>"); process.exit(2); }
 
 const PAIRS = [
-  ...["append", "crowdlock", "lockplan", "lockrecord", "pile", "proposals", "rebuild", "records", "release", "rulebook", "verify"].map((n) => [`js/${n}.mjs`, `js/${n}.mjs`]),
+  ...["append", "crowdlock", "lockplan", "lockrecord", "pile", "proposals", "readback", "rebuild", "records", "release", "rulebook", "verify"].map((n) => [`js/${n}.mjs`, `js/${n}.mjs`]),
 ];
 const walk = (d, base = "") => readdirSync(join(d, base)).flatMap((n) => {
   const rel = join(base, n);

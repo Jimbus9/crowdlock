@@ -56,7 +56,7 @@ Each app lists, opens and starts only Crowdlocks on its own network. Which one a
 | Talking to a Ledger (an adapter that carries messages; it never sees a key) | `app/src/ledgerLink.mjs`, `app/src/ledgerDevice.ts`, `app/plugins/` |
 | Loading a Crowdlock from its signed rules and checking it, counting its total, sharing | `app/src/crowdlocks.mjs` |
 | Which of the six steps Home offers next | `app/src/nextStep.mjs` |
-| Finding Crowdlocks, and posting records and signed rules, through public relays; reading a relay back past its newest posts | `app/src/relays.mjs`, `app/src/readback.mjs` |
+| Finding Crowdlocks, and posting records and signed rules, through public relays; reading a relay back past its newest posts | `app/src/relays.mjs`, `method/js/readback.mjs` |
 | Your own block explorer and relays | `app/src/advanced.mjs` |
 | Starting a Crowdlock (its file and declaration, before its co-signer key signs them) | `app/src/start.mjs` |
 | What the phone keeps (in the system keystore), and refiling it when a Crowdlock's address moves | `app/src/storage.ts`, `app/src/moves.mjs` |

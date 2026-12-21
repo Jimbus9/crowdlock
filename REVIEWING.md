@@ -43,7 +43,7 @@ Crowdlock is a method for a fund that nobody pools money into: each fan locks th
 | The signed rules: signing, handing over, choosing the newest | `method/js/rulebook.mjs`, `signFileWith` in `app/src/wallet/commitments.mjs` |
 | Changing signed rules (a proposal, a destination, a key, a setting) | the `rulesWith…` functions in `app/src/crowdlocks.mjs` |
 | The register, built from records on the relays | `method/js/rebuild.mjs` |
-| A proposal's pile: sorting members' commitments from junk, and the order they settle in | `method/js/pile.mjs`, `signedByOwners` in `app/src/wallet/commitments.mjs`, `app/src/readback.mjs` |
+| A proposal's pile: sorting members' commitments from junk, and the order they settle in | `method/js/pile.mjs`, `signedByOwners` in `app/src/wallet/commitments.mjs`, `method/js/readback.mjs` |
 | Completing a funded proposal and sending every payment | `completeAndSend` in `app/src/wallet/commitments.mjs` |
 | How a record is posted and read back | `method/js/records.mjs` |
 | Whether a record on a register really is a lock | `lockIsGenuine` in `method/js/lockrecord.mjs` |
