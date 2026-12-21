@@ -215,14 +215,14 @@ It is read straight from the chain, the whole of each lock&#39;s history
 Choose co-signers who would rather refuse than appear there.</p>
 <h2 id="putting-the-key-in-and-changing-it-later">Putting the key in, and changing it later</h2>
 <p><strong>Starting a Crowdlock in the app:</strong> it asks for the public key and will not
-go on without one, then writes it into your Crowdlock file in your own GitHub
-account. Nothing else to do.</p>
+go on without one, then signs your Crowdlock&#39;s rules with it and posts them to
+public relays (<code>signed-file.md</code>). No account or website is needed.</p>
 <p><strong>Adding one to a Crowdlock that already exists:</strong> in the app, open the
-Crowdlock, then &quot;Look after this Crowdlock&quot; → &quot;For its founder and
-maintainers&quot; → paste the public key under &quot;Co-signer keys&quot; → &quot;Add this
-co-signer key&quot;. It signs you in to GitHub, refuses a key that is not a real
-public key, is your own wallet&#39;s, or is already there, and adds it alongside
-the others in one commit. It never removes one.</p>
+Crowdlock, then &quot;Look after it&quot; → &quot;Co-signer keys&quot; → paste its xpub (or the
+public key) → &quot;Add this co-signer key&quot;. The current key hands over and the new
+one signs the next revision of the rules, so both keys&#39; words are needed, once.
+The app refuses a key that is not a real public key, is your own wallet&#39;s, or
+is already there. It never removes one.</p>
 <p><strong>By hand</strong>, the key lives in one place:</p>
 <pre><code class="language-json">&quot;cosigner_keys&quot;: [&quot;03811ead…baf68b&quot;]
 </code></pre>

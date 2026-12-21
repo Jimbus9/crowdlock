@@ -116,11 +116,13 @@ export default function App() {
     });
   }, []);
 
-  // A screen with pages of its own (locking) answers Back first; otherwise Back drops the screen.
-  const intercept = useRef<null | (() => boolean)>(null);
-  const backCtx = useMemo(() => (f: () => boolean) => { intercept.current = f; return () => { if (intercept.current === f) intercept.current = null; }; }, []);
+  // Anything on screen with pages of its own (locking, a job under Look after)
+  // answers Back first, the innermost before the one around it; if none of
+  // them has a page to go back to, Back drops the screen.
+  const intercepts = useRef<(() => boolean)[]>([]);
+  const backCtx = useMemo(() => (f: () => boolean) => { intercepts.current.push(f); return () => { intercepts.current = intercepts.current.filter((x) => x !== f); }; }, []);
   const goBack = useCallback(() => {
-    if (intercept.current?.()) return;
+    if ([...intercepts.current].reverse().some((f) => f())) return;
     setStack((old) => (old.length > 1 ? old.slice(0, -1) : old));
   }, []);
 
@@ -237,13 +239,13 @@ export default function App() {
             )}
             {screen.name === "sign" && <SignScreen words={screen.words} url={screen.url} go={setScreen} />}
             {screen.name === "share" && <ShareScreen url={screen.url} />}
-            {screen.name === "lookAfter" && <LookAfterScreen words={screen.words} url={screen.url} job={screen.job} />}
+            {screen.name === "lookAfter" && <LookAfterScreen words={screen.words} url={screen.url} />}
             {screen.name === "send" && <Send words={screen.words} go={setScreen} />}
             {screen.name === "feeSpeed" && <FeeSpeedScreen />}
             {screen.name === "wallet" && <WalletScreen words={screen.words} go={setScreen} />}
             {screen.name === "founders" && <Founders words={screen.words} go={setScreen} />}
             {screen.name === "help" && <Help from={screen.from} />}
-            {screen.name === "about" && <About />}
+            {screen.name === "about" && <About words={screen.words} go={setScreen} />}
             {screen.name === "advanced" && <Advanced />}
             {screen.name === "crowdlock" && <CrowdlockScreen words={screen.words} url={screen.url} go={setScreen} />}
             {screen.name === "addCrowdlock" && <AddCrowdlock key={screen.link ?? "add"} words={screen.words} link={screen.link} go={setScreen} />}

@@ -57,7 +57,7 @@ jobs:
       - name: The site's document pages match the Markdown they're built from
         run: (cd method/site && npm ci --no-audit --no-fund) && node method/site/build.mjs --check
 
-      - name: The app — key module on a private chain, loader, starting a Crowdlock, template up to date
+      - name: The app — key module on a private chain, loader, starting a Crowdlock
         run: |
           (cd app && npm ci --no-audit --no-fund)
           cd app/test-chain && npm ci --ignore-scripts --no-audit --no-fund && npm test
@@ -65,13 +65,3 @@ jobs:
       - name: The app — type check
         working-directory: app
         run: npx tsc --noEmit -p .
-
-      # The Kop Fund's own repository carries a copy of the reference code
-      # (the checking code its pages and relay inbox run). This fails, naming
-      # the files, when the two drift apart.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: Jimbus9/the-kop-fund
-          path: the-kop-fund
-      - name: The Kop Fund's copy of the reference code
-        run: node method/check-kop-fund-copy.mjs the-kop-fund

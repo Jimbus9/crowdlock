@@ -58,12 +58,11 @@ for (const name of ["app.yml", "app-mainnet.yml"]) {
   check("app-mainnet.yml: it is started by hand only", /\non:\n  workflow_dispatch:\n/.test(read("app-mainnet.yml")) && !/\n  push:/.test(strip(read("app-mainnet.yml"))));
 }
 
-// Every action, in every workflow here and in the template a Crowdlock copies,
-// is pinned to an exact commit: a version tag can be moved to other code
+// Every action, in every workflow here, is pinned to an exact commit: a version tag can be moved to other code
 // (security loop, "Needs James" item 11, 18 November 2026).
 {
   const { readdirSync } = await import("node:fs");
-  const dirs = [new URL("../../.github/workflows/", import.meta.url), new URL("../../app/template/", import.meta.url)];
+  const dirs = [new URL("../../.github/workflows/", import.meta.url)];
   for (const dir of dirs) for (const f of readdirSync(dir).filter((n) => n.endsWith(".yml"))) {
     const t = readFileSync(new URL(f, dir), "utf8");
     const loose = [...t.matchAll(/^\s*-?\s*uses:\s*(\S+)/gm)].map((m) => m[1]).filter((u) => !/@[0-9a-f]{40}$/.test(u));
@@ -81,7 +80,7 @@ for (const name of ["app.yml", "app-mainnet.yml"]) {
 // libraries must run as the unprivileged "inboxer" user, never as the job
 // itself, and what they leave must pass relay/accept.mjs, run from a copy
 // kept apart, before anything is committed (OpenAI review 7).
-for (const [label, file] of [["relay-inbox.yml", new URL("../../.github/workflows/relay-inbox.yml", import.meta.url)], ["the template's relay-inbox.yml", new URL("../../app/template/relay-inbox.yml", import.meta.url)]]) {
+for (const [label, file] of [["relay-inbox.yml", new URL("../../.github/workflows/relay-inbox.yml", import.meta.url)]]) {
   const t = strip(readFileSync(file, "utf8").replace(/\r\n/g, "\n"));
   const nodeRuns = t.split("\n").filter((l) => /(^|[\s;&(])node\s/.test(l));
   check(`${label}: every library run is as the inboxer user`, nodeRuns.length > 0 && nodeRuns.every((l) => /as_inboxer|sudo -u inboxer/.test(l) || /trusted\/relay\/accept\.mjs/.test(l)), nodeRuns.filter((l) => !/as_inboxer|sudo -u inboxer|trusted\/relay\/accept/.test(l)).join(" | ").trim().slice(0, 80));

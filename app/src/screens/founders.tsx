@@ -1,42 +1,35 @@
-// For founders, maintainers and co-signers: starting a Crowdlock, making a
-// co-signer key, and looking after a Crowdlock that exists (updates,
-// co-signer keys, destinations, proposals, maintainers, a new version of its
-// declaration). Everything a founder does is written to their own GitHub
-// repository through src/github.mjs.
-import { canonicalAddress, memberAddressForOwnerKey } from "../../../method/js/verify.mjs";
+// For founders and co-signers: starting a Crowdlock, making a
+// co-signer key, and looking after a Crowdlock that exists (proposals,
+// destinations, its rules, co-signer and attestor keys, a new version of its
+// declaration). Everything a founder does is signed into the Crowdlock's
+// rules with its co-signer key and posted to its relays.
+import { canonicalAddress } from "../../../method/js/verify.mjs";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Linking, Pressable, Share, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Share, Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import QRCode from "react-native-qrcode-svg";
 // @ts-ignore — plain module shared with the chain tests
 import {
-  tidyWords, newCosignerWords, cosignerKeyFromWords, COSIGNER_PATH, isPublicKey, keyFromXpub, xpubForKey, signStatementWith, NETWORKS, buildStamp, signHomeWith, signFileWith,
+  tidyWords, newCosignerWords, cosignerKeyFromWords, COSIGNER_PATH, isPublicKey, keyFromXpub, xpubForKey, signStatementWith, NETWORKS, buildStamp, signFileWith,
 } from "../wallet/core.mjs";
 import { address as bitcoinAddress } from "bitcoinjs-lib";
 import {
-  proposalHash, fieldsOf, nextDestination, attestationStatement, destinationIsPermitted, checkProposals, chainIsIntact, attestationsAreValid,
+  proposalHash, fieldsOf, nextDestination, attestationStatement, destinationIsPermitted, chainIsIntact, attestationsAreValid,
   attestorsOf, stampScript, stampsFor, stampedAt,
 } from "../../../method/js/proposals.mjs";
 import { ledgerAppFor } from "../ledgerDevice";
 // @ts-ignore — plain modules shared with the tests
-import { buildCrowdlock, declarationSkeleton, slugify, DEFAULT_RELAYS, checkWithNewKey, NO_RETURNS } from "../start.mjs";
-// @ts-ignore
-import {
-  startSignIn, waitForSignIn, whoAmI, createCrowdlockRepo, canWrite, updateCrowdlockRepo, addMaintainer, rememberSignIn, currentSignIn, addCosignerKey, addAttestorKey,
-  addDestination, publishProposal, publishDeclarationVersion, setHome,
-} from "../github.mjs";
+import { buildCrowdlock, declarationSkeleton, NO_RETURNS } from "../start.mjs";
 // @ts-ignore — plain module shared with the tests
-import { canonicalise, declarationHash, checkCrowdlock, currentVersion } from "../../../method/js/crowdlock.mjs";
+import { canonicalise, declarationHash, currentVersion } from "../../../method/js/crowdlock.mjs";
 // @ts-ignore — plain module shared with the tests
 import { signerOf } from "../../../method/js/rulebook.mjs";
-// @ts-ignore
-import template from "../template.mjs";
 // @ts-ignore — plain module shared with the chain tests
 import {
-  loadCrowdlock, pathInRepo, repoFromFileUrl, versionStatus, changesSince, baseFor, resolvePath, lineChanges, ANCHORS, DEFAULT_RELAYS as FILE_RELAYS, rulesWithProposal, destinationsOf, rulesWithDestinations, idFor, signedLinksFor, rulesWithCosignerKey, rulesWithAttestorKey, rulesWithDeclarationVersion, rulesWithSettings,
+  loadCrowdlock, baseFor, resolvePath, lineChanges, ANCHORS, DEFAULT_RELAYS as FILE_RELAYS, rulesWithProposal, destinationsOf, rulesWithDestinations, idFor, signedLinksFor, rulesWithCosignerKey, rulesWithAttestorKey, rulesWithDeclarationVersion, rulesWithSettings,
 } from "../crowdlocks.mjs";
 // @ts-ignore — plain module
-import { announce, postSignedFile } from "../relays.mjs";
+import { postSignedFile } from "../relays.mjs";
 import { loadAddedCrowdlocks, saveAddedCrowdlocks, loadExpectedKeys, saveExpectedKeys, loadSignedFile, saveSignedFile } from "../storage";
 import { NETWORK, IS_TEST_MONEY, chain } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
@@ -55,7 +48,7 @@ export function Founders({ words, go }: { words: string; go: Go }) {
       <NavRow title="Start a Crowdlock" sub="Write what it is for, and sign its rules. No account or website needed" onPress={() => go({ name: "startCrowdlock", words })} />
       <NavRow title="Make a co-signer key" sub="The key that adds the second signature to a funded purchase" onPress={() => go({ name: "cosignerKey", words })} />
       <Text style={s.h2}>Look after a Crowdlock</Text>
-      <Text style={s.p}>Update it, add co-signer keys and destinations, publish a proposal, add maintainers. Pick the Crowdlock:</Text>
+      <Text style={s.p}>Write a proposal, or change its destinations, rules or keys. Pick the Crowdlock:</Text>
       <LookAfterList words={words} go={go} />
       {!IS_TEST_MONEY && <>
         <Text style={s.h2}>Practise first, if you want to</Text>
@@ -159,9 +152,8 @@ export function CosignerKey({ words: walletWords, forStart, go }: { words: strin
   );
 }
 
-// Plain JavaScript modules: their results are used as loosely typed here.
+// A plain JavaScript module: its results are used as loosely typed here.
 const build = buildCrowdlock as (x: any) => any;
-const createRepo = createCrowdlockRepo as (x: any) => Promise<any>;
 
 // ---------------------------------------------------------------------------
 // Starting a Crowdlock
@@ -185,11 +177,10 @@ export function StartCrowdlock({ words, go }: { words: string; go: Go }) {
   const [wantTest, setWantTest] = useState<boolean>(d.wantTest ?? false);
   const [problems, setProblems] = useState<string[] | null>(null);
   const [checked, setChecked] = useState<any>(null);
-  const [stage, setStage] = useState<"form" | "signin" | "creating" | "done">("form");
-  const [code, setCode] = useState<{ userCode: string; verificationUri: string } | null>(null);
+  const [stage, setStage] = useState<"form" | "creating" | "done">("form");
   const [steps, setSteps] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ links: { label: string; url: string }[]; repoUrl: string; inboxStarted: boolean; owner: string; repo: string } | null>(null);
+  const [done, setDone] = useState<{ links: { label: string; url: string; app: string; id: string }[] } | null>(null);
   const [at, setAt] = useState<number>(d.at ?? 0);   // which page of the form
   useEffect(() => { whileOpen.startDraft = { network, name, about, title, text, minimum, waitDays, gatherDays, settleDays, cosigner, testPasted, wantTest, at }; },
     [network, name, about, title, text, minimum, waitDays, gatherDays, settleDays, cosigner, testPasted, wantTest, at]);
@@ -214,7 +205,7 @@ export function StartCrowdlock({ words, go }: { words: string; go: Go }) {
   };
 
   const check = () => {
-    const r = build(input("https://example.github.io/check/"));
+    const r = build(input("https://crowdlock.org/open/"));
     setProblems(r.ok ? null : r.problems);
     setChecked(r.ok ? r : null);
   };
@@ -257,13 +248,13 @@ export function StartCrowdlock({ words, go }: { words: string; go: Go }) {
       // Add it to this phone's list, the same as a Crowdlock opened by link.
       const added = await loadAddedCrowdlocks();
       await saveAddedCrowdlocks([...added, ...made.map((m) => m.url).filter((u) => !added.includes(u))]);
-      setDone({ links: made.map((m) => ({ label: m.label, url: m.web, app: m.app, id: m.url })) as any, repoUrl: "", inboxStarted: true, owner: "", repo: "" });
+      setDone({ links: made.map((m) => ({ label: m.label, url: m.web, app: m.app, id: m.url })) });
       whileOpen.startDraft = null;   // it exists now; the next one starts blank
       setStage("done");
     } catch (e: any) { setError(String(e.message ?? e)); setStage("form"); }
   };
 
-  if (stage === "signin" || stage === "creating") return (
+  if (stage === "creating") return (
     <View>
       <Text style={s.h1}>Starting it</Text>
       {steps.map((st, i) => <Text key={i} style={i === steps.length - 1 ? s.p : s.good}>{i === steps.length - 1 ? "…" : "✓"} {st}</Text>)}
@@ -275,7 +266,7 @@ export function StartCrowdlock({ words, go }: { words: string; go: Go }) {
     <View>
       <Text style={s.h1}>It's started</Text>
       <Text style={s.p}>Its rules are signed by its co-signer key and posted to the relays. It has no website and needs none: anyone with its link opens it, and the app checks the rules against the co-signer's key. It's already in your Crowdlocks list.</Text>
-      {done.links.map((l: any) => (
+      {done.links.map((l) => (
         <View key={l.id} style={s.card}>
           <Text style={s.cardTitle}>{l.label}</Text>
           <Text style={s.note}>Anyone opens it with this link:</Text>
@@ -436,44 +427,16 @@ export function StartCrowdlock({ words, go }: { words: string; go: Go }) {
 }
 
 // ---------------------------------------------------------------------------
-// Looking after a Crowdlock: updates and maintainers
+// Looking after a Crowdlock
 //
-// For its founder and the maintainers they add — the people GitHub lets write
-// to its repository. Nobody's update is pushed into anybody's Crowdlock: an
-// update is offered, and only someone with access can apply it, in a commit
-// that says what changed.
+// Every job here signs the next revision of its rules with its co-signer key
+// (spec/signed-file.md) and posts it to its relays. Nothing needs an account
+// anywhere. Until December 2026 these jobs wrote to a GitHub repository; a
+// Crowdlock from then has its rules signed once, and is the same as any other.
 // ---------------------------------------------------------------------------
 
-/** Sign in to GitHub when needed, showing the short code; reuses this session's sign-in. */
-function useGitHub(step: (text: string) => void = () => {}) {
-  const [code, setCode] = useState<{ userCode: string; verificationUri: string } | null>(null);
-  const withSignIn = async (task: (token: string) => Promise<void>) => {
-    let token = currentSignIn();
-    if (!token) {
-      step("Asking GitHub for a sign-in code…");
-      const c = await startSignIn();
-      step("Waiting for you to sign in to GitHub…");
-      setCode({ userCode: c.userCode, verificationUri: c.verificationUri });
-      try { token = await waitForSignIn(c); } finally { setCode(null); }
-      rememberSignIn(token);
-    }
-    await task(token as string);
-  };
-  const codeView = code && (
-    <View style={s.panel}>
-      <Text style={s.p}>Sign in to GitHub and type this code:</Text>
-      <Text style={[s.big, { textAlign: "center", letterSpacing: 2 }]} selectable>{code.userCode}</Text>
-      <Btn label="Copy the code" kind="second" onPress={() => Clipboard.setStringAsync(code.userCode)} />
-      <Btn label="Open GitHub" onPress={() => Linking.openURL(code.verificationUri)} />
-      <Text style={s.note}>Come back here once you've allowed it — this carries on by itself.</Text>
-    </View>
-  );
-  return { withSignIn, codeView };
-}
-
-// After signing in to GitHub the founder comes back to the app, and a Ledger
-// needs unlocking (PIN) and its Bitcoin app opening before it can sign. The
-// app waits for them to say it's ready rather than reaching for it at once.
+// A Ledger needs unlocking (PIN) and its Bitcoin app opening before it can
+// sign. The app waits for the person to say it's ready.
 function useLedgerReady(account: any) {
   const [go, setGo] = useState<null | (() => void)>(null);
   const ready = () => account?.kind !== "ledger" ? Promise.resolve()
@@ -487,63 +450,15 @@ function useLedgerReady(account: any) {
   return { ready, readyView };
 }
 
-function MaintainerAdvice() {
-  return <>
-    <Text style={s.p}>A maintainer can keep this Crowdlock running if you can't. They can update it and change what's published at its address — the same as you. They can never touch anyone's money.</Text>
-    <Text style={s.note}>Choose someone you trust personally, in a different household, likely to be reachable in a year. Being a committed member is a good sign but not enough on its own — anyone can become one for the price of a lock. Two maintainers is the right number.</Text>
-    <Text style={s.note}>They don't need to know GitHub: they make a free account at github.com (an email and a password) and tell you their username. You add it here; GitHub emails them an invitation; they tap Accept.</Text>
-  </>;
-}
-
-function MaintainerForm({ owner, repo }: { owner: string; repo: string }) {
-  const { withSignIn, codeView } = useGitHub();
-  const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const add = async () => {
-    setBusy(true); setMsg(null);
-    try {
-      await withSignIn(async (token) => {
-        if (!(await canWrite(token, owner, repo))) throw new Error("You're signed in to a GitHub account that isn't this Crowdlock's founder or a maintainer, so it can't add anyone.");
-        const r = await addMaintainer({ token, owner, repo, username: name });
-        setMsg({ ok: true, text: r === "already" ? `${name.trim()} already looks after it.` : `Invitation sent to ${name.trim()}. GitHub will email them — once they tap Accept, they're a maintainer.` });
-        setName("");
-      });
-    } catch (e: any) { setMsg({ ok: false, text: String(e.message ?? e) }); }
-    setBusy(false);
-  };
-  return <>
-    <Text style={s.label}>Their GitHub username</Text>
-    <Input style={s.input} autoCapitalize="none" autoCorrect={false} value={name} onChangeText={setName} placeholder="e.g. janesmith" />
-    {codeView}
-    {msg && <Text style={msg.ok ? s.good : s.error}>{msg.text}</Text>}
-    <Btn label={busy ? "Adding…" : "Add a maintainer"} disabled={busy || !name.trim()} onPress={add} />
-  </>;
-}
-
-export function LookAfterScreen({ words, url, job }: { words: string; url: string; job?: "home" }) {
+export function LookAfterScreen({ words, url }: { words: string; url: string }) {
   const account = useMemo(() => walletAccount(words), [words]);
   const [c, setC] = useState<Loaded | null>(null);
   const load = useCallback(async () => { setC(await loadCrowdlock(url)); }, [url]);
   useEffect(() => { load(); }, [load]);
   if (!c) return <ActivityIndicator style={{ marginTop: 60 }} />;
-  // Straight after starting one, its website may not be up yet.
-  if (!c.ok) return job
-    ? <View>
-        <Text style={s.p}>Its website isn't live yet. GitHub takes a minute or two to publish a new one.</Text>
-        <Btn label="Try again" onPress={() => { setC(null); load(); }} />
-      </View>
-    : <Text style={s.error}>This Crowdlock failed its checks, so nothing can be changed from here.</Text>;
-  return (
-    <View>
-      <Text style={s.kick}>For its founder and maintainers</Text>
-      <Text style={s.h1}>Look after {c.crowdlock.name}</Text>
-      <Text style={s.p}>Most members never need this page. Its rules are changed by signing them with its co-signer key; a Crowdlock that still lives on GitHub needs the GitHub account of its founder or a maintainer for the rest.</Text>
-      {c.signed || repoFromFileUrl(c.url)
-        ? <LookAfter c={c} account={account} onChange={load} alone job={job} />
-        : <Text style={s.note}>Its rules aren't signed and it isn't published from GitHub, so the app can't change it.</Text>}
-    </View>
-  );
+  if (!c.ok) return <Text style={s.error}>This Crowdlock failed its checks, so nothing can be changed from here.</Text>;
+  if (c.crowdlock.network !== NETWORK) return <Text style={s.error}>This Crowdlock is looked after from the other Crowdlock app.</Text>;
+  return c.signed ? <LookAfter c={c} account={account} onChange={load} /> : <View><LookAfterTitle c={c} /><SignRules c={c} onChange={load} /></View>;
 }
 
 /** More → For founders and co-signers: pick which Crowdlock to look after. */
@@ -552,128 +467,47 @@ function LookAfterList({ words, go }: { words: string; go: Go }) {
   useEffect(() => { allLinks().then((links) => Promise.all(links.map((u) => loadCrowdlock(u)))).then(setItems).catch(() => setItems([])); }, []);
   if (!items) return <ActivityIndicator style={{ marginVertical: 16 }} />;
   // Only this app's kind of Crowdlock: the other kind is looked after from the other app.
-  const mine = items.filter((c) => c.ok && c.crowdlock.network === NETWORK && (c.signed || repoFromFileUrl(c.url))) as Extract<Loaded, { ok: true }>[];
-  if (mine.length === 0) return <Text style={s.note}>None of the Crowdlocks in your list can be looked after from the app.</Text>;
-  return <>{mine.map((c) => <NavRow key={c.url} title={c.crowdlock.name} sub={c.signed ? "Rules, co-signer keys, destinations, proposals" : "Updates, co-signer keys, destinations, proposals, maintainers"} onPress={() => go({ name: "lookAfter", words, url: c.url })} />)}</>;
+  const mine = items.filter((c) => c.ok && c.crowdlock.network === NETWORK) as Extract<Loaded, { ok: true }>[];
+  if (mine.length === 0) return <Text style={s.note}>There is no Crowdlock in your list to look after.</Text>;
+  return <>{mine.map((c) => <NavRow key={c.url} title={c.crowdlock.name} sub={c.signed ? "Purchases, rules and keys" : "Its rules aren't signed yet"} onPress={() => go({ name: "lookAfter", words, url: c.url })} />)}</>;
 }
 
-function LookAfter({ c, account, onChange, alone, job: first }: { c: Extract<Loaded, { ok: true }>; account: any; onChange: () => void; alone?: boolean; job?: "home" }) {
-  const where = repoFromFileUrl(c.url);
-  const [status, setStatus] = useState<string>("unknown");
-  const [published, setPublished] = useState<string | null>(null);
-  const [open, setOpen] = useState(!!alone);
-  // On its own page, each job has a row; this is the one that is open.
-  const [job, setJob] = useState<null | "update" | "keys" | "attestors" | "home" | "signed" | "rules" | "destinations" | "proposal" | "maintainers" | "version">(first ?? null);
-  useBack(() => { if (alone && job) { setJob(null); return true; } return false; });
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const { withSignIn, codeView } = useGitHub();
+const LookAfterTitle = ({ c }: { c: Extract<Loaded, { ok: true }> }) => <>
+  <Text style={s.kick}>For its founder and co-signer</Text>
+  <Text style={s.h1}>Look after {c.crowdlock.name}</Text>
+</>;
 
-  useEffect(() => {
-    if (!where) return;
-    const site = baseFor(c.url);
-    (async () => {
-      let v: string | null = null, hasInbox = false;
-      // A founder's site keeps its inbox at relay/; this repository keeps it under method/.
-      for (const folder of ["relay/", "method/relay/"]) {
-        try { const r = await fetch(`${site}${folder}VERSION`, { cache: "no-store" }); if (r.ok) { v = await r.text(); break; } } catch {}
-      }
-      if (v === null) {
-        for (const folder of ["relay/", "method/relay/"]) {
-          try { if ((await fetch(`${site}${folder}inbox.mjs`, { cache: "no-store" })).ok) { hasInbox = true; break; } } catch {}
-        }
-      }
-      setPublished(v);
-      setStatus(versionStatus(v, template.version, hasInbox));
-    })();
-  }, [c.url]);
+type Job = "proposal" | "destinations" | "rules" | "version" | "keys" | "attestors";
 
-  // Not on GitHub Pages: nothing here can help. The Crowdlock method's reference
-  // repository ("source") is where this code is written, so it is never offered an
-  // update — but its maintainers can still be added here.
-  // With signed rules, the jobs that need no GitHub still work anywhere.
-  if (!where && !c.signed) return null;
-  const gh = where ?? { owner: "", repo: "" };
-
-  const update = async () => {
-    setBusy(true); setMsg(null);
-    try {
-      await withSignIn(async (token) => {
-        if (!(await canWrite(token, gh.owner, gh.repo))) throw new Error("Only this Crowdlock's founder and its maintainers can update it, and the GitHub account you signed in with isn't one of them.");
-        const changes = changesSince(published, template.changes);
-        await updateCrowdlockRepo({
-          token, owner: gh.owner, repo: gh.repo, files: template.files,
-          message: `Update this Crowdlock's inbox to ${template.version}\n\nApplied from the Crowdlock app by a maintainer. Only the inbox's code changes; the declaration, register and settings are untouched.\n\n${changes.map((x: any) => `- ${x.change}`).join("\n")}`,
-        });
-        setStatus("current"); setPublished(template.version);
-        setMsg({ ok: true, text: "Updated. Its inbox restarts on the new code within a few minutes." });
-      });
-    } catch (e: any) { setMsg({ ok: false, text: String(e.message ?? e) }); }
-    setBusy(false);
-  };
-
-  const updateBox = <>
-    {status === "behind" && <View style={s.panel}>
-      <Text style={s.p}>What the update brings:</Text>
-      {changesSince(published, template.changes).map((x: any) => <Text key={x.version} style={s.note}>• {x.change}</Text>)}
-      <Text style={s.note}>It changes only the inbox's code, in one commit anyone can read. The declaration, register and settings are untouched.</Text>
-      <Btn label={busy ? "Updating…" : "Update it"} disabled={busy} onPress={update} />
-    </View>}
-    {status === "current" && <Text style={s.good}>Its inbox is up to date.</Text>}
-    {status !== "behind" && status !== "current" && <Text style={s.note}>Nothing to update just now.</Text>}
-    {codeView}
-    {msg && <Text style={msg.ok ? s.good : s.error}>{msg.text}</Text>}
-  </>;
-  const here = c.crowdlock.network === NETWORK;
-
-  // On its own page: a list of jobs, then one job at a time.
-  if (alone) return job === null ? (
+/** The jobs, in three groups, then one job at a time. */
+function LookAfter({ c, account, onChange }: { c: Extract<Loaded, { ok: true }>; account: any; onChange: () => void }) {
+  const [job, setJob] = useState<Job | null>(null);
+  useBack(() => { if (job) { setJob(null); return true; } return false; });
+  const attestors = (c.crowdlock.attestor_keys ?? []).length;
+  if (job === null) return (
     <View>
-      {where && <NavRow title="Update it" sub={status === "behind" ? "An update is available" : status === "current" ? "Its inbox is up to date" : "Keep its inbox on the newest code"} state={status === "behind" ? { text: "Update available", good: false } : undefined} onPress={() => setJob("update")} />}
-      {(where || c.signed) && <NavRow title="Co-signer keys" sub="The keys that can add the second signature to a purchase" onPress={() => setJob("keys")} />}
-      {/* Once signed, the signed rules are the real ones. Signing the website's file again would put back whatever it still says (old keys, no proposals), so changes start from the last signed rules instead. */}
-      {c.signed
-        ? <NavRow title="Change its rules" sub={`Fee limit, lock lengths, relays and more · revision ${c.signed.revision}`} onPress={() => setJob("rules")} />
-        : <NavRow title="Sign its rules" sub="Not signed yet: if its website goes down, phones can't open it" state={{ text: "Not signed", good: false }} onPress={() => setJob("signed")} />}
-      {/* Signed rules do this job: a copy anywhere is the same Crowdlock, checked by its signature. */}
-      {!c.signed && <NavRow title="Where it lives" sub={c.crowdlock.home ? "Signed by its co-signer keys" : "Not yet signed: a copy elsewhere would look the same"} onPress={() => setJob("home")} />}
-      {here && (where || c.signed) && <NavRow title="Attestor keys" sub={(c.crowdlock.attestor_keys ?? []).length ? "The keys that approve where a proposal may pay" : "None yet, so no destination can be approved"} state={(c.crowdlock.attestor_keys ?? []).length ? undefined : { text: "None yet", good: false }} onPress={() => setJob("attestors")} />}
-      {here && <NavRow title="Destinations" sub="The addresses a proposal is allowed to pay" onPress={() => setJob("destinations")} />}
-      {here && <NavRow title="Write a proposal" sub="Put a purchase to the members" onPress={() => setJob("proposal")} />}
-      {where && <NavRow title="Maintainers" sub="Other people who can help run it" onPress={() => setJob("maintainers")} />}
-      {(where || c.signed) && <NavRow title="Publish a new version of the declaration" sub={c.versions.length > 1 ? `It is on version ${c.versions[c.versions.length - 1].version}` : "If its words ever need to change"} onPress={() => setJob("version")} />}
-    </View>
-  ) : (
-    <View>
-      <Btn kind="link" label="‹ All the jobs" onPress={() => setJob(null)} />
-      {job === "update" && <><Text style={s.h2}>Update it</Text><Text style={s.note}>A Crowdlock's inbox is the small program, in its own GitHub account, that collects new members, locks and commitments. The app can bring it up to the newest version.</Text>{updateBox}</>}
-      {job === "keys" && <><CosignerKeys c={c} account={account} owner={gh.owner} repo={gh.repo} onChange={onChange} /></>}
-      {job === "attestors" && <AttestorKeys c={c} account={account} owner={gh.owner} repo={gh.repo} onChange={onChange} />}
-      {job === "home" && <Home c={c} owner={gh.owner} repo={gh.repo} onChange={onChange} />}
-      {job === "signed" && <SignRules c={c} onChange={onChange} />}
-      {job === "rules" && <ChangeRules c={c} onChange={onChange} />}
-      {job === "destinations" && <><Destinations c={c} account={account} owner={gh.owner} repo={gh.repo} onChange={onChange} /></>}
-      {job === "proposal" && <><WriteProposal c={c} owner={gh.owner} repo={gh.repo} onChange={onChange} /></>}
-      {job === "maintainers" && <><Text style={s.h2}>Maintainers</Text><MaintainerAdvice /><MaintainerForm owner={gh.owner} repo={gh.repo} /></>}
-      {job === "version" && <NewDeclarationVersion c={c} owner={gh.owner} repo={gh.repo} onChange={onChange} />}
+      <LookAfterTitle c={c} />
+      <Text style={s.p}>Each change is signed with the co-signer key and posted for every member's phone to pick up.</Text>
+      <Text style={s.h2}>Purchases</Text>
+      <NavRow title="Write a proposal" sub="Put a purchase to the members" onPress={() => setJob("proposal")} />
+      <NavRow title="Destinations" sub="The addresses a proposal is allowed to pay" onPress={() => setJob("destinations")} />
+      <Text style={s.h2}>Rules</Text>
+      <NavRow title="Change its rules" sub={`Fee limit, lock lengths, relays and more · revision ${c.signed!.revision}`} onPress={() => setJob("rules")} />
+      <NavRow title="New version of the declaration" sub={c.versions.length > 1 ? `It is on version ${c.versions[c.versions.length - 1].version}` : "If its words ever need to change"} onPress={() => setJob("version")} />
+      <Text style={s.h2}>Keys</Text>
+      <NavRow title="Co-signer keys" sub="They add the second signature to a purchase" onPress={() => setJob("keys")} />
+      <NavRow title="Attestor keys" sub={attestors ? "They approve where a proposal may pay" : "None yet, so no destination can be approved"} state={attestors ? undefined : { text: "None yet", good: false }} onPress={() => setJob("attestors")} />
     </View>
   );
-
   return (
     <View>
-      <Text style={s.h2}>Look after this Crowdlock</Text>
-      {status === "behind" && <Text style={s.note}>An update is available for this Crowdlock's inbox.</Text>}
-      {!open ? <Btn label="For its founder and maintainers" kind="second" onPress={() => setOpen(true)} /> : <>
-        {where && updateBox}
-        {where && <CosignerKeys c={c} account={account} owner={gh.owner} repo={gh.repo} onChange={onChange} />}
-        {where && !c.signed && <Home c={c} owner={gh.owner} repo={gh.repo} onChange={onChange} />}
-        {!!c.signed && <ChangeRules c={c} onChange={onChange} />}
-        {here && <Destinations c={c} account={account} owner={gh.owner} repo={gh.repo} onChange={onChange} />}
-        {here && <WriteProposal c={c} owner={gh.owner} repo={gh.repo} onChange={onChange} />}
-        {where && <><Text style={s.label}>Maintainers</Text>
-        <MaintainerAdvice />
-        <MaintainerForm owner={gh.owner} repo={gh.repo} /></>}
-      </>}
+      <Text style={s.kick}>{c.crowdlock.name}</Text>
+      {job === "proposal" && <WriteProposal c={c} onChange={onChange} />}
+      {job === "destinations" && <Destinations c={c} account={account} onChange={onChange} />}
+      {job === "rules" && <ChangeRules c={c} onChange={onChange} />}
+      {job === "version" && <NewDeclarationVersion c={c} onChange={onChange} />}
+      {job === "keys" && <CosignerKeys c={c} account={account} onChange={onChange} />}
+      {job === "attestors" && <AttestorKeys c={c} account={account} onChange={onChange} />}
     </View>
   );
 }
@@ -682,8 +516,7 @@ function LookAfter({ c, account, onChange, alone, job: first }: { c: Extract<Loa
 // a lock names its co-signer inside its address, so removing a key would stop
 // every lock naming it from being counted. The newest key is the one new locks
 // use; the older ones retire on their own once the locks naming them lapse.
-function CosignerKeys({ c, account, owner, repo, onChange }: { c: Extract<Loaded, { ok: true }>; account: any; owner: string; repo: string; onChange: () => void }) {
-  const { withSignIn, codeView } = useGitHub();
+function CosignerKeys({ c, account, onChange }: { c: Extract<Loaded, { ok: true }>; account: any; onChange: () => void }) {
   const keys: string[] = c.crowdlock.cosigner_keys ?? [];
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
@@ -693,17 +526,14 @@ function CosignerKeys({ c, account, owner, repo, onChange }: { c: Extract<Loaded
   const k: string = (pastedXpub ? keyFromXpub(pastedXpub) : key.trim().toLowerCase()) ?? "";
   const xpubs: string[] = c.crowdlock.cosigner_xpubs ?? [];
   const has = keys.some((x) => x.slice(2) === k.slice(2));
-  // The new key signs where it lives with its own words, or kept on this phone.
-  const co = useCosignerWords(isPublicKey(k) ? [k] : [], "The new co-signer key's 12 words");
   const problem = !k ? null
     : !isPublicKey(k) ? "That isn't a public key or an xpub. Copy it whole from where the key was made."
     : k.slice(2) === String(account.publicKey).slice(2) ? "That's your own wallet's key. A co-signer must be a separate key, or the person who locks could also approve the purchase alone."
     : has && (!pastedXpub || xpubs.includes(pastedXpub)) ? "This Crowdlock already has that key."
     : null;
-  const path = pathInRepo(c.url);
-  // Signed rules: the current co-signer key hands over and the new one signs the next revision. No GitHub.
+  // The current co-signer key hands over and the new one signs the next revision.
   const sign = useSignInto(c, isPublicKey(k) && !has ? k : null);
-  const addSigned = async () => {
+  const add = async () => {
     setBusy(true); setMsg(null);
     try {
       const r = await sign.signInto((prev: any) => rulesWithCosignerKey(prev, k, pastedXpub as any));
@@ -714,35 +544,8 @@ function CosignerKeys({ c, account, owner, repo, onChange }: { c: Extract<Loaded
     } catch (e: any) { setMsg({ ok: false, text: String(e.message ?? e) }); }
     setBusy(false);
   };
-  const add = async () => {
-    if (c.signed) return addSigned();
-    setBusy(true); setMsg(null);
-    try {
-      await withSignIn(async (token) => {
-        if (!(await canWrite(token, owner, repo))) throw new Error("Only this Crowdlock's founder and its maintainers can change it, and the GitHub account you signed in with isn't one of them.");
-        // A Crowdlock that says where it lives needs the new key to sign that too.
-        let homeSignature: string | null = null;
-        let used: string | null = null;
-        if (c.crowdlock.home && !has) {
-          used = await co.words("Confirm it's you, to sign with the new co-signer key");
-          const signed = signHomeWith({ words: used, crowdlock: c.crowdlock, url: c.crowdlock.home.url });
-          if (signed.key !== k) throw new Error("Those words don't make the key you pasted, so it can't sign where this Crowdlock lives.");
-          homeSignature = signed.signature;
-        }
-        await addCosignerKey({ token, owner, repo, path, key: k, xpub: pastedXpub as any, homeSignature: homeSignature as any, check: checkWithNewKey });
-        // You made this change, so this phone needn't warn you about it —
-        // but the website hasn't caught up yet, so it's expected, not seen.
-        await saveExpectedKeys(c.url, [...(await loadExpectedKeys(c.url)), k]).catch(() => {});
-        if (used) await co.done(used);
-        setKey("");
-        setMsg({ ok: true, text: has ? "Added its xpub. Its website updates in a minute or two." : "Added. Its website updates in a minute or two — then pull down to check again and new locks will use it." });
-        setTimeout(onChange, 90000);
-      });
-    } catch (e: any) { setMsg({ ok: false, text: String(e.message ?? e) }); }
-    setBusy(false);
-  };
   return <>
-    <Text style={s.label}>Co-signer keys</Text>
+    <Text style={s.h2}>Co-signer keys</Text>
     {keys.length === 0 ? <Text style={s.note}>None yet, so nobody can lock for it. Add one below.</Text>
       : keys.map((x, i) => (
         <View key={x} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -754,31 +557,20 @@ function CosignerKeys({ c, account, owner, repo, onChange }: { c: Extract<Loaded
     {!!pastedXpub && <Text style={s.note}>That xpub stands for {k.slice(0, 10)}…{k.slice(-8)}.{has ? " This Crowdlock already has that key, so only the xpub will be added." : ""}</Text>}
     {keys.length > 0 && keys.some((x) => !xpubForKey(c.crowdlock, x)) && <Text style={s.note}>Members with a hardware wallet can only lock with a key whose xpub is published. To add one for a key already here, paste its xpub.</Text>}
     {problem && <Text style={s.error}>{problem}</Text>}
-    {c.signed ? <>
-      {!!k && !problem && <>
-        <Text style={s.note}>Its rules are signed, so this is signed in with no GitHub. {has ? "The current co-signer key signs it." : "The current co-signer key hands over to the new one, and the new one signs: both keys' words are needed, once."}</Text>
-        {sign.view}
-      </>}
-    </> : <>
-      {!!c.crowdlock.home && !!k && !has && <>
-        <Text style={s.note}>This Crowdlock says where it lives, and every co-signer key must sign that, the new one too.</Text>
-        {co.view}
-      </>}
-      {!path && <Text style={s.error}>Can't tell where this Crowdlock's file sits in its repository.</Text>}
-      {codeView}
+    {!!k && !problem && <>
+      <Text style={s.note}>{has ? "The current co-signer key signs it." : "The current co-signer key hands over to the new one, and the new one signs: both keys' words are needed, once."}</Text>
+      {sign.view}
     </>}
     {msg && <Text style={msg.ok ? s.good : s.error}>{msg.text}</Text>}
-    <Btn label={busy ? "Adding…" : "Add this co-signer key"} disabled={busy || !k || !!problem || (c.signed ? !sign.signed || !sign.wordsReady : !path || (!!c.crowdlock.home && !has && !co.ready))} onPress={add} />
+    <Btn label={busy ? "Adding…" : "Add this co-signer key"} disabled={busy || !k || !!problem || !sign.signed || !sign.wordsReady} onPress={add} />
   </>;
 }
 
 // Attestor keys: the keys that approve destinations, never a co-signer key
 // (spec/destinations-format.md). The wallet on this phone is the usual first.
-function AttestorKeys({ c, account, owner, repo, onChange }: { c: Extract<Loaded, { ok: true }>; account: any; owner: string; repo: string; onChange: () => void }) {
-  const { withSignIn, codeView } = useGitHub();
+function AttestorKeys({ c, account, onChange }: { c: Extract<Loaded, { ok: true }>; account: any; onChange: () => void }) {
   const keys: string[] = c.crowdlock.attestor_keys ?? [];
   const cosigners: string[] = c.crowdlock.cosigner_keys ?? [];
-  const hrp = c.crowdlock.network === "mainnet" ? "bc" : "tb";
   const mine = String(account.publicKey ?? "").toLowerCase();
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
@@ -790,35 +582,19 @@ function AttestorKeys({ c, account, owner, repo, onChange }: { c: Extract<Loaded
     : cosigners.some((x) => x.slice(2) === k.slice(2)) ? "That's a co-signer key. The key that approves where money may go must never be one that can send it there."
     : keys.some((x) => x.slice(2) === k.slice(2)) ? "This Crowdlock already has that attestor key."
     : null;
-  const path = pathInRepo(c.url);
-  const destinationsPath = repoPathOf(c, c.crowdlock.register.destinations);
   const sign = useSignInto(c);
   const add = async () => {
-    if (c.signed) {
-      setBusy(true); setMsg(null);
-      try {
-        const r = await sign.signInto((prev: any) => rulesWithAttestorKey(prev, k));
-        setKey("");
-        setMsg({ ok: true, text: `Added. ${sign.posting(r)}` });
-        onChange();
-      } catch (e: any) { setMsg({ ok: false, text: String(e.message ?? e) }); }
-      setBusy(false);
-      return;
-    }
     setBusy(true); setMsg(null);
     try {
-      await withSignIn(async (token) => {
-        if (!(await canWrite(token, owner, repo))) throw new Error("Only this Crowdlock's founder and its maintainers can change it, and the GitHub account you signed in with isn't one of them.");
-        const r = await addAttestorKey({ token, owner, repo, path, destinationsPath, key: k, addressOf: (x: string) => memberAddressForOwnerKey(x, hrp), check: checkWithNewKey });
-        setKey("");
-        setMsg({ ok: true, text: `Added. A destination now needs ${r.threshold} of its ${r.keys.length} attestor${r.keys.length === 1 ? "" : "s"}. Its website updates in a minute or two.` });
-        setTimeout(onChange, 90000);
-      });
+      const r = await sign.signInto((prev: any) => rulesWithAttestorKey(prev, k));
+      setKey("");
+      setMsg({ ok: true, text: `Added. ${sign.posting(r)}` });
+      onChange();
     } catch (e: any) { setMsg({ ok: false, text: String(e.message ?? e) }); }
     setBusy(false);
   };
   return <>
-    <Text style={s.label}>Attestor keys</Text>
+    <Text style={s.h2}>Attestor keys</Text>
     <Text style={s.note}>An attestor approves each address a proposal may pay, before anyone can commit to it. It must be a different key from the co-signer's, so that no one key can both approve where money goes and send it there.</Text>
     {keys.length === 0 ? <Text style={s.note}>None yet, so no destination can be approved and no proposal written.</Text>
       : keys.map((x) => (
@@ -830,75 +606,10 @@ function AttestorKeys({ c, account, owner, repo, onChange }: { c: Extract<Loaded
       {!!mine && !keys.includes(mine) && !cosigners.includes(mine) && <Btn label="Use this wallet's key" kind="second" onPress={() => { setKey(mine); setMsg(null); }} />}
       <Input style={s.input} autoCapitalize="none" autoCorrect={false} value={key} onChangeText={(t) => { setKey(t); setMsg(null); }} placeholder="Or paste a key: 02… or 03…" />
       {problem && <Text style={s.error}>{problem}</Text>}
-      {c.signed ? (!!k && !problem && <>
-        <Text style={s.note}>Its rules are signed, so the co-signer key signs this in: no GitHub.</Text>
-        {sign.view}
-      </>) : <>
-        {!path && <Text style={s.error}>Can't tell where this Crowdlock's file sits in its repository.</Text>}
-        {codeView}
-      </>}
+      {!!k && !problem && sign.view}
       {msg && <Text style={msg.ok ? s.good : s.error}>{msg.text}</Text>}
-      <Btn label={busy ? "Adding…" : "Add this attestor key"} disabled={busy || !k || !!problem || (c.signed ? !sign.signed || !sign.wordsReady : !path || !destinationsPath)} onPress={add} />
+      <Btn label={busy ? "Adding…" : "Add this attestor key"} disabled={busy || !k || !!problem || !sign.signed || !sign.wordsReady} onPress={add} />
     </>}
-  </>;
-}
-
-// Where it lives: every one of its co-signer keys signs the link to its file,
-// so a copy put up anywhere else sends people here (method/js/crowdlock.mjs).
-function Home({ c, owner, repo, onChange }: { c: Extract<Loaded, { ok: true }>; owner: string; repo: string; onChange: () => void }) {
-  const { withSignIn, codeView } = useGitHub();
-  const keys: string[] = (c.crowdlock.cosigner_keys ?? []).map((k: string) => k.toLowerCase());
-  const home = c.crowdlock.home;
-  // Signatures already published for this same link carry over.
-  const [sigs, setSigs] = useState<Record<string, string>>(() => (home && home.url === c.url ? { ...(home.signatures ?? {}) } : {}));
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const path = pathInRepo(c.url);
-  const missing = keys.filter((k) => !sigs[k]);
-  // Already published as it stands: nothing to publish.
-  const published = !!home && home.url === c.url && keys.every((k) => home.signatures?.[k] === sigs[k]);
-  // A key kept on this phone that is still to sign is offered first.
-  const co = useCosignerWords(missing, "The words of one of the keys still to sign");
-  const short = (k: string) => `${k.slice(0, 10)}…${k.slice(-8)}`;
-  const addSig = async () => {
-    setMsg(null);
-    try {
-      // Signed on this phone; the words are never sent.
-      const words = await co.words("Confirm it's you, to sign where it lives");
-      const { key, signature } = signHomeWith({ words, crowdlock: c.crowdlock, url: c.url });
-      if (!keys.includes(key)) { setMsg({ ok: false, text: "Those words make a key that isn't one of this Crowdlock's co-signer keys." }); return; }
-      setSigs((x) => ({ ...x, [key]: signature }));
-      setMsg({ ok: true, text: `Signed with ${short(key)}.` });
-      await co.done(words);
-    } catch (e: any) { setMsg({ ok: false, text: String(e.message ?? e) }); }
-  };
-  const publish = async () => {
-    setBusy(true); setMsg(null);
-    try {
-      await withSignIn(async (token) => {
-        if (!(await canWrite(token, owner, repo))) throw new Error("Only this Crowdlock's founder and its maintainers can change it, and the GitHub account you signed in with isn't one of them.");
-        await setHome({ token, owner, repo, path, home: { url: c.url, signatures: Object.fromEntries(keys.map((k) => [k, sigs[k]])) }, check: checkWithNewKey });
-        setMsg({ ok: true, text: `Published: it lives at ${c.url}. Its website updates in a minute or two.` });
-        setTimeout(onChange, 90000);
-      });
-    } catch (e: any) { setMsg({ ok: false, text: String(e.message ?? e) }); }
-    setBusy(false);
-  };
-  return <>
-    <Text style={s.label}>Where it lives</Text>
-    {home
-      ? <Text style={s.good}>It lives at {home.url}, signed by all {keys.length} of its co-signer keys. A copy put up anywhere else sends people here.</Text>
-      : <Text style={s.note}>It doesn't say where it lives yet. Anyone could put a copy of its file up at another address, and it would show this Crowdlock's locks under its own name.</Text>}
-    <Text style={s.note}>Every co-signer key signs this link, one after another, on this phone: {c.url}</Text>
-    {keys.map((k) => <Text key={k} style={sigs[k] ? s.good : s.note}>{sigs[k] ? "Signed" : "Still to sign"}: {short(k)}</Text>)}
-    {missing.length > 0 && <>
-      {co.view}
-      <Btn label="Sign" kind="second" disabled={!co.ready} onPress={addSig} />
-    </>}
-    {!path && <Text style={s.error}>Can't tell where this Crowdlock's file sits in its repository.</Text>}
-    {codeView}
-    {msg && <Text style={msg.ok ? s.good : s.error}>{msg.text}</Text>}
-    <Btn label={busy ? "Publishing…" : published ? "Published" : missing.length ? `Publish (${missing.length} key${missing.length === 1 ? "" : "s"} still to sign)` : "Publish where it lives"} disabled={busy || missing.length > 0 || !path || published} onPress={publish} />
   </>;
 }
 
@@ -972,7 +683,8 @@ function SignRules({ c, onChange }: { c: Extract<Loaded, { ok: true }>; onChange
   if (previous === undefined || draft === null) return <ActivityIndicator />;
   return <>
     <Text style={s.h2}>Sign its rules</Text>
-    <Text style={s.note}>Its file is its rulebook. Signed here by its newest co-signer key and numbered, it can be checked by anyone, wherever they find it, so the Crowdlock keeps working if its website goes down. Only the newest signed copy counts, and no phone ever goes back to an older one.</Text>
+    <Text style={s.p}>This Crowdlock's rules have never been signed, so they are only as safe as its website: if that goes down, phones can't open it. Sign them once with its co-signer key and it needs no website. Proposals, destinations, rules and keys can then be changed from here.</Text>
+    <Text style={s.note}>Only the newest signed copy counts, and no phone ever goes back to an older one.</Text>
     {previous ? <Text style={s.good}>Signed: revision {previous.file.revision}, by {short(signerOf(previous.file) ?? "")}.</Text> : <Text style={s.note}>Never signed yet.</Text>}
     {!draft.ok && <Text style={s.error}>Its website's copy can't be read, so there's nothing new to sign: {draft.problems[0]}</Text>}
     {draft.ok && changes && (same ? <Text style={s.note}>Its website's copy is the same as the signed one. Nothing to sign.</Text> : <><Text style={s.p}>What signing changes:</Text><Changes changes={changes.filter((x: any) => x.kind !== "same")} /></>)}
@@ -989,14 +701,8 @@ function SignRules({ c, onChange }: { c: Extract<Loaded, { ok: true }>; onChange
   </>;
 }
 
-// For founders and maintainers: approve a destination, and publish a proposal.
-
 function isAddressOn(address: string, network: string) {
   try { bitcoinAddress.toOutputScript(address, NETWORKS[network === "mainnet" ? "mainnet" : "testnet4"].network); return true; } catch { return false; }
-}
-
-function repoPathOf(c: Extract<Loaded, { ok: true }>, path: string) {
-  return pathInRepo(resolvePath(path, baseFor(c.url)));
 }
 
 // A destination is dated by its stamp on the chain (spec/destinations-format.md),
@@ -1024,8 +730,7 @@ function stampNote(e: any, stamps: Record<string, any> | null) {
   return st.ok ? `stamped ${new Date(st.at * 1000).toISOString().slice(0, 10)}` : st.reason.replace(/^entry \d+'s /, "");
 }
 
-// Signing a change straight into a Crowdlock's signed rules, with no
-// repository (James, 18 December 2026): the next revision, signed by its
+// Signing a change straight into a Crowdlock's rules (James, 18 December 2026): the next revision, signed by its
 // newest co-signer key, posted to its relays and kept on this phone. Changes
 // to who the co-signer is go through Co-signer keys, which handles the
 // handover.
@@ -1065,7 +770,9 @@ function useSignInto(c: Extract<Loaded, { ok: true }>, newKey: string | null = n
   };
   return {
     previous, postAgain, ready: previous !== undefined, signed: !!previous,
-    view: <>{co.view}{handing && nx.view}</>,
+    view: previous === null
+      ? <Text style={s.error}>This phone doesn't hold its signed rules yet. Open the Crowdlock again on a good connection first.</Text>
+      : <>{co.view}{handing && nx.view}</>,
     wordsReady: co.ready && (!handing || nx.ready),
     signInto, posting,
   };
@@ -1167,9 +874,8 @@ function ChangeRules({ c, onChange }: { c: Extract<Loaded, { ok: true }>; onChan
   </>;
 }
 
-function Destinations({ c, account, owner, repo, onChange }: { c: Extract<Loaded, { ok: true }>; account: any; owner: string; repo: string; onChange: () => void }) {
+function Destinations({ c, account, onChange }: { c: Extract<Loaded, { ok: true }>; account: any; onChange: () => void }) {
   const [step, setStep] = useState("");
-  const { withSignIn, codeView } = useGitHub(setStep);
   const [address, setAddress] = useState("");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1180,11 +886,10 @@ function Destinations({ c, account, owner, repo, onChange }: { c: Extract<Loaded
   // what the destinations list says of itself.
   const rules = attestorsOf(c.crowdlock, hrp);
   const isAttestor = rules.attestors.includes(account.address);
-  const path = repoPathOf(c, c.crowdlock.register.destinations);
   const stamps = useStamps(d.entries ?? []);
   const { ready, readyView } = useLedgerReady(account);
   const sign = useSignInto(c);
-  const addSigned = async () => {
+  const add = async () => {
     setBusy(true); setMsg(null);
     try {
       const prev0 = (await loadSignedFile(c.crowdlock.declaration.sha256))?.file;
@@ -1217,69 +922,31 @@ function Destinations({ c, account, owner, repo, onChange }: { c: Extract<Loaded
     } catch (e: any) { setMsg({ ok: false, text: String(e.message ?? e) }); }
     setBusy(false); setStep("");
   };
-  const add = async () => {
-    if (c.signed) return addSigned();
-    setBusy(true); setMsg(null);
-    try {
-      await withSignIn(async (token) => {
-        setStep("Checking you can change this Crowdlock…");
-        if (!(await canWrite(token, owner, repo))) throw new Error("Only this Crowdlock's founder and its maintainers can change it, and the GitHub account you signed in with isn't one of them.");
-        setStep("Reading its destinations list…");
-        await addDestination({
-          token, owner, repo, path,
-          makeEntry: (file: any) => nextDestination(file, { address, text }),
-          attest: async (entry: any) => {
-            setStep("Signed in. Your Ledger is next.");
-            await ready();
-            setStep(account.kind === "ledger" ? `Waiting for your Ledger — unlock it, open ${ledgerAppFor(NETWORK)}, and approve the message it shows.` : "Signing…");
-            const signature = await signStatementWith(await signingAccount(account), attestationStatement(entry));
-            return { address: account.address, signature };
-          },
-          stamp: async (entry: any) => {
-            setStep(account.kind === "ledger" ? `Stamping it on the chain — approve the payment on your Ledger. It pays a small network fee and sends the rest back to this wallet.` : "Stamping it on the chain…");
-            const feeRate = await chain.feeRate(whileOpen.feeSpeed);
-            const tx = await buildStamp({ account: await signingAccount(account), chain, script: stampScript(entry), feeRate });
-            await chain.broadcast(tx.hex);
-            setStep("Saving it to the Crowdlock on GitHub…");
-            return tx.txid;
-          },
-          check: (file: any) => {
-            const ch = chainIsIntact(file.entries, rules.instance);
-            const last = file.entries[file.entries.length - 1];
-            const att = attestationsAreValid(last, { attestors: rules.attestors, threshold: rules.threshold, hrp });
-            return { ok: ch.ok && att.ok, problems: [ch.reason, att.reason].filter(Boolean) };
-          },
-        });
-        setAddress(""); setText("");
-        setMsg({ ok: true, text: `Added, attested and stamped. ${c.crowdlock.destination_wait_days ? `A proposal can use it ${c.crowdlock.destination_wait_days} days after the stamp is in a block.` : "A proposal can use it as soon as the stamp is in a block, usually within half an hour (this Crowdlock has no waiting period)."} Its website updates in a minute or two.` });
-        setTimeout(onChange, 90000);
-      });
-    } catch (e: any) { setMsg({ ok: false, text: String(e.message ?? e) }); }
-    setBusy(false); setStep("");
-  };
   return <>
-    <Text style={s.label}>Destinations</Text>
+    <Text style={s.h2}>Destinations</Text>
     {(d.entries ?? []).length === 0 ? <Text style={s.note}>None yet. A proposal can only pay an address on this list, attested by this Crowdlock's attestors.</Text>
       : d.entries.map((e: any) => <Text key={e.index} style={s.note}>{e.index}. {e.op === "revoke" ? "Revoked: " : ""}{e.text} — {e.address.slice(0, 14)}…{e.address.slice(-6)}{e.op === "add" ? `, ${stampNote(e, stamps)}` : ""}</Text>)}
     {!isAttestor ? <Text style={s.note}>{rules.attestors.length ? "This wallet isn't one of its attestors, so it can't approve a destination." : "It has no attestors yet, so no destination can be approved. Add one under Attestor keys: this wallet's own key will do."}</Text> : <>
       <Input style={s.input} autoCapitalize="none" autoCorrect={false} value={address} onChangeText={(t) => { setAddress(t); setMsg(null); }} placeholder="The address a purchase would pay" />
       <Input style={s.input} value={text} onChangeText={(t) => { setText(t); setMsg(null); }} placeholder="Who it belongs to and what it's for" />
       <Text style={s.note}>Your wallet signs to say you attest it{account.kind === "ledger" ? " — approve the message on your Ledger" : ""}. Anyone can check that signature. Then it stamps it on the chain: a small payment from this wallet back to itself, carrying the destination's fingerprint, so its date can't be faked. That needs a little bitcoin in this wallet for the network fee{account.kind === "ledger" ? ", and a second approval on your Ledger" : ""}.</Text>
-      {c.signed ? <>
-        <Text style={s.note}>Its rules are signed, so the destination is signed into them by the co-signer key: no GitHub. {sign.ready && !sign.signed ? "This phone doesn't hold its signed rules yet: open it again on a good connection first." : ""}</Text>
-        {sign.view}
-      </> : codeView}
+      {sign.view}
       {readyView}
       {busy && !!step && <Text style={s.note}>{step}</Text>}
       {msg && <Text style={msg.ok ? s.good : s.error}>{msg.text}</Text>}
       {!!address.trim() && !isAddressOn(address.trim(), c.crowdlock.network) && <Text style={s.error}>That isn't a {c.crowdlock.network === "mainnet" ? "bitcoin" : "test-network"} address. Paste the seller's whole address.</Text>}
-      <Btn label={busy ? "Adding…" : "Add and attest this destination"} disabled={busy || !isAddressOn(address.trim(), c.crowdlock.network) || !text.trim() || /[|\n]/.test(text) || (c.signed ? !sign.signed || !sign.wordsReady : !path)} onPress={add} />
+      <Btn label={busy ? "Adding…" : "Add and attest this destination"} disabled={busy || !isAddressOn(address.trim(), c.crowdlock.network) || !text.trim() || /[|\n]/.test(text) || !sign.signed || !sign.wordsReady} onPress={add} />
     </>}
   </>;
 }
 
-function WriteProposal({ c, owner, repo, onChange }: { c: Extract<Loaded, { ok: true }>; owner: string; repo: string; onChange: () => void }) {
-  const { withSignIn, codeView } = useGitHub();
+// Writing a proposal, one question to a page: what, where it pays, how much,
+// how long, then a check page with the one button.
+const PROPOSAL_PAGES = ["what", "pays", "price", "time", "check"] as const;
+
+function WriteProposal({ c, onChange }: { c: Extract<Loaded, { ok: true }>; onChange: () => void }) {
+  const [at, setAt] = useState(0);
+  useBack(() => { if (at > 0) { if (!busy) { setAsking(false); setAt(at - 1); } return true; } return false; });
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const [dest, setDest] = useState<string>("");
@@ -1302,22 +969,22 @@ function WriteProposal({ c, owner, repo, onChange }: { c: Extract<Loaded, { ok: 
     address: e.address, entries: d.entries, opensAt: nowIso(), minimumAgeDays: c.crowdlock.destination_wait_days,
     ...attestorsOf(c.crowdlock, hrp), stamps: stamps ?? {},
   }).permitted);
-  const draft = (): { p?: any; problem?: string } => {
+  const draft = (): { p?: any; problem?: string; page?: number } => {
     const cur = currency.trim();
-    if (!title.trim()) return { problem: "Give it a title." };
-    if (!text.trim()) return { problem: "Say what is being bought, from whom, and why." };
-    if (!dest) return { problem: "Choose a destination." };
-    if (!/^[A-Z]{3}$/.test(cur)) return { problem: "Type the currency's three-letter code, like GBP, EUR or USD." };
+    if (!title.trim()) return { problem: "Give it a title.", page: 0 };
+    if (!text.trim()) return { problem: "Say what is being bought, from whom, and why.", page: 0 };
+    if (!dest) return { problem: "Choose a destination.", page: 1 };
+    if (!/^[A-Z]{3}$/.test(cur)) return { problem: "Type the currency's three-letter code, like GBP, EUR or USD.", page: 2 };
     const digits = minorDigits(cur);
     const t = price.trim().replace(",", ".");
-    if (!new RegExp(`^\\d+(\\.\\d{0,${digits}})?$`).test(t)) return { problem: `Write the price in ${cur}, with at most ${digits} decimal places.` };
+    if (!new RegExp(`^\\d+(\\.\\d{0,${digits}})?$`).test(t)) return { problem: `Write the price in ${cur}, with at most ${digits} decimal places.`, page: 2 };
     const [w, f = ""] = t.split(".");
     const minor = Number(w) * 10 ** digits + Number((f + "0".repeat(digits)).slice(0, digits) || "0");
-    const g = Number(days), st = Number(settle);
-    if (!Number.isInteger(g) || g < 1 || g > c.crowdlock.gathering_window_max_days) return { problem: `Gathering is 1 to ${c.crowdlock.gathering_window_max_days} days.` };
-    if (!Number.isInteger(st) || st < 0 || st > c.crowdlock.settlement_window_max_days) return { problem: `Settling is 0 to ${c.crowdlock.settlement_window_max_days} days.` };
     const sats = parseBtc(target);
-    if (!sats || sats <= 0n) return { problem: "Give the target in BTC — what the price is in bitcoin today." };
+    if (!sats || sats <= 0n) return { problem: "Give the target in BTC — what the price is in bitcoin today.", page: 2 };
+    const g = Number(days), st = Number(settle);
+    if (!Number.isInteger(g) || g < 1 || g > c.crowdlock.gathering_window_max_days) return { problem: `Gathering is 1 to ${c.crowdlock.gathering_window_max_days} days.`, page: 3 };
+    if (!Number.isInteger(st) || st < 0 || st > c.crowdlock.settlement_window_max_days) return { problem: `Settling is 0 to ${c.crowdlock.settlement_window_max_days} days.`, page: 3 };
     const opens = nowIso();
     const closes = new Date(Date.parse(opens) + g * 86400000).toISOString().replace(".000Z", "Z");
     const settlesBy = new Date(Date.parse(closes) + st * 86400000).toISOString().replace(".000Z", "Z");
@@ -1326,77 +993,97 @@ function WriteProposal({ c, owner, repo, onChange }: { c: Extract<Loaded, { ok: 
     // signed it may commit. Version 1 is left unsaid, as it always was.
     const v = currentVersion(c.crowdlock).version;
     if (v !== c.crowdlock.declaration.version) p.declaration_version = v;
-    try { p.hash = proposalHash(fieldsOf(p, c.crowdlock.declaration.sha256)); } catch (e: any) { return { problem: e.message }; }
+    try { p.hash = proposalHash(fieldsOf(p, c.crowdlock.declaration.sha256)); } catch (e: any) { return { problem: e.message, page: 0 }; }
     const rate = Number(sats) > 0 ? (minor / 10 ** digits) / (Number(sats) / 1e8) : 0;
     p.target = { sats: Number(sats), rate: `1 BTC = ${rate.toFixed(digits)} ${cur}`, at: opens };
     return { p };
   };
-  const { p: preview, problem } = draft();
-  const proposalsPath = c.crowdlock.register.proposals ?? c.crowdlock.register.destinations.replace(/[^/]*$/, "proposals.json");
+  const { p: preview, problem, page: problemPage } = draft();
   const [asking, setAsking] = useState(false);
   const sign = useSignInto(c);
   const publish = async () => {
     const now = draft();
     if (!now.p) return;
-    setAsking(false);
-    if (c.signed) {
-      setBusy(true); setMsg(null);
-      try {
-        const r = await sign.signInto((prev: any) => rulesWithProposal(prev, now.p));
-        setTitle(""); setText(""); setPrice(""); setTarget("");
-        setMsg({ ok: true, text: `Published. ${sign.posting(r)}` });
-        onChange();
-      } catch (e: any) { setMsg({ ok: false, text: String(e.message ?? e) }); }
-      setBusy(false);
-      return;
-    }
-    {
-        setBusy(true); setMsg(null);
-        try {
-          await withSignIn(async (token) => {
-            if (!(await canWrite(token, owner, repo))) throw new Error("Only this Crowdlock's founder and its maintainers can publish a proposal for it.");
-            await publishProposal({
-              token, owner, repo, crowdlockPath: pathInRepo(c.url), proposalsPath, proposal: now.p,
-              check: ({ crowdlock, file }: any) => checkProposals(file, crowdlock),
-            });
-            setTitle(""); setText(""); setPrice(""); setTarget("");
-            setMsg({ ok: true, text: "Published. Its website updates in a minute or two — then pull down on the Crowdlock to check again and it appears under Proposals." });
-            setTimeout(onChange, 90000);
-          });
-        } catch (e: any) { setMsg({ ok: false, text: String(e.message ?? e) }); }
-        setBusy(false);
-    }
+    setAsking(false); setBusy(true); setMsg(null);
+    try {
+      const r = await sign.signInto((prev: any) => rulesWithProposal(prev, now.p));
+      setTitle(""); setText(""); setPrice(""); setTarget(""); setDest(""); setAt(0);
+      setMsg({ ok: true, text: `Published. ${sign.posting(r)}` });
+      onChange();
+    } catch (e: any) { setMsg({ ok: false, text: String(e.message ?? e) }); }
+    setBusy(false);
   };
+  if (stamps === null) return <><Text style={s.h2}>Write a proposal</Text><Text style={s.note}>Checking the destinations' stamps on the chain…</Text></>;
+  if (usable.length === 0) return <>
+    <Text style={s.h2}>Write a proposal</Text>
+    <Text style={s.p}>No destination is ready yet, so there is nowhere for a proposal to pay. Add one under Destinations, then wait for its stamp to reach a block{c.crowdlock.destination_wait_days ? ` and ${c.crowdlock.destination_wait_days} days more` : ""}.</Text>
+    {msg && <Text style={msg.ok ? s.good : s.error}>{msg.text}</Text>}
+  </>;
+  const here = PROPOSAL_PAGES[at];
+  // Only this page's own gap is said, and only this page's gap stops Next.
+  const stuck = problem && problemPage !== undefined && problemPage <= at ? problem : null;
+  const chosen = usable.find((e: any) => e.address === dest);
   return <>
-    <Text style={s.label}>Write a proposal</Text>
-    {stamps === null ? <Text style={s.note}>Checking the destinations' stamps on the chain…</Text> : usable.length === 0 ? <Text style={s.note}>No destination is ready yet. Add and attest one above, then wait for its stamp to reach a block{c.crowdlock.destination_wait_days ? ` and ${c.crowdlock.destination_wait_days} days more` : ""}.</Text> : <>
-      <Input style={s.input} value={title} onChangeText={setTitle} placeholder="Title" />
-      <Input style={[s.input, { minHeight: 120, textAlignVertical: "top" }]} multiline value={text} onChangeText={setText} placeholder="What is being bought, from whom, and why" />
-      <Text style={s.label}>Pays (tap one)</Text>
-      {usable.map((e: any) => <Pressable key={e.index} onPress={() => setDest(e.address)} style={[s.btn, dest !== e.address && s.btnPlain, { alignItems: "flex-start" }]}><Text style={[s.btnText, dest !== e.address && s.btnTextPlain, { fontSize: 15 }]}>{dest === e.address ? "✓ " : ""}{e.text} — {e.address.slice(0, 14)}…{e.address.slice(-6)}</Text></Pressable>)}
+    <Text style={s.kick}>Write a proposal · {at + 1} of {PROPOSAL_PAGES.length}</Text>
+    {msg && <Text style={msg.ok ? s.good : s.error}>{msg.text}</Text>}
+    {here === "what" && <>
+      <Text style={s.h1}>What is being bought?</Text>
+      <Text style={s.label}>Title</Text>
+      <Input style={s.input} value={title} onChangeText={(t) => { setTitle(t); setMsg(null); }} placeholder="A share in the Red Lion" />
+      <Text style={s.label}>What, from whom, and why</Text>
+      <Input style={[s.input, { minHeight: 120, textAlignVertical: "top" }]} multiline value={text} onChangeText={setText} />
+    </>}
+    {here === "pays" && <>
+      <Text style={s.h1}>Who does it pay?</Text>
+      <Text style={s.p}>Only an approved destination can be paid. Check the address with the seller, not from a message.</Text>
+      {usable.map((e: any) => <Pressable key={e.index} accessibilityRole="radio" accessibilityState={{ selected: dest === e.address }} onPress={() => setDest(e.address)} style={[s.btn, dest !== e.address && s.btnPlain, { alignItems: "flex-start" }]}><Text style={[s.btnText, dest !== e.address && s.btnTextPlain, { fontSize: 15, textAlign: "left" }]}>{dest === e.address ? "✓ " : ""}{e.text}{"\n"}{e.address.slice(0, 14)}…{e.address.slice(-6)}</Text></Pressable>)}
+    </>}
+    {here === "price" && <>
+      <Text style={s.h1}>How much?</Text>
       <View style={{ flexDirection: "row", gap: 8 }}>
-        <Input style={[s.input, { flex: 2 }]} keyboardType="decimal-pad" value={price} onChangeText={setPrice} placeholder="Price" />
-        <Input style={[s.input, { flex: 1 }]} autoCapitalize="characters" value={currency} onChangeText={(t) => setCurrency(t.toUpperCase())} placeholder="Currency" maxLength={3} />
+        <View style={{ flex: 2 }}>
+          <Text style={s.label}>Price</Text>
+          <Input style={s.input} keyboardType="decimal-pad" value={price} onChangeText={setPrice} placeholder="250000" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.label}>Currency</Text>
+          <Input style={s.input} autoCapitalize="characters" value={currency} onChangeText={(t) => setCurrency(t.toUpperCase())} placeholder="GBP" maxLength={3} />
+        </View>
       </View>
-      <Input style={s.input} keyboardType="decimal-pad" value={target} onChangeText={setTarget} placeholder="Target in BTC (the price in bitcoin today)" />
-      <Text style={s.note}>Gathers for (days, at most {c.crowdlock.gathering_window_max_days}) and settles for (days, at most {c.crowdlock.settlement_window_max_days}):</Text>
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        <Input style={[s.input, { flex: 1 }]} keyboardType="number-pad" value={days} onChangeText={setDays} />
-        <Input style={[s.input, { flex: 1 }]} keyboardType="number-pad" value={settle} onChangeText={setSettle} />
-      </View>
-      {problem ? <Text style={s.note}>{problem}</Text> : <Text style={s.note}>Opens now, closes {preview.closes.slice(0, 10)}, settles by {preview.settles_by.slice(0, 10)}. Fingerprint {preview.hash.slice(0, 12)}…</Text>}
-      {c.signed ? <>
-        <Text style={s.note}>Its rules are signed, so publishing signs this proposal into them with the co-signer key: no GitHub. {sign.ready && !sign.signed ? "This phone doesn't hold its signed rules yet: open it again on a good connection first." : ""}</Text>
-        {sign.view}
-      </> : codeView}
-      {msg && <Text style={msg.ok ? s.good : s.error}>{msg.text}</Text>}
-      {asking && preview
+      <Text style={s.label}>Target in BTC</Text>
+      <Input style={s.input} keyboardType="decimal-pad" value={target} onChangeText={setTarget} placeholder="What the price is in bitcoin today" />
+      {preview && <Text style={s.note}>That makes {preview.target.rate}. If it looks wrong, one of the figures is.</Text>}
+    </>}
+    {here === "time" && <>
+      <Text style={s.h1}>How long does it run?</Text>
+      <Text style={s.label}>Days to gather commitments, at most {c.crowdlock.gathering_window_max_days}</Text>
+      <Input style={s.input} keyboardType="number-pad" value={days} onChangeText={setDays} />
+      <Text style={s.label}>Days to settle after that, at most {c.crowdlock.settlement_window_max_days}</Text>
+      <Input style={s.input} keyboardType="number-pad" value={settle} onChangeText={setSettle} />
+      <Text style={s.note}>It opens as soon as you publish it.</Text>
+    </>}
+    {here === "check" && preview && <>
+      <Text style={s.h1}>Check and publish</Text>
+      <SumRow label="Title" value={preview.title} />
+      <SumRow label="Price" value={money(preview.requires, preview.currency)} />
+      <SumRow label="Target" value={btc(BigInt(preview.target.sats))} />
+      <SumRow label="Gathers until" value={preview.closes.slice(0, 10)} />
+      <SumRow label="Settles by" value={preview.settles_by.slice(0, 10)} />
+      <Text style={s.label}>Pays{chosen ? `: ${chosen.text}` : ""}</Text>
+      <Text style={s.mono} selectable>{preview.destination}</Text>
+      <Text style={s.label}>What members read</Text>
+      <Text style={s.declaration}>{preview.text}</Text>
+      {sign.view}
+    </>}
+    {stuck && <Text style={at === PROPOSAL_PAGES.length - 1 ? s.error : s.note}>{stuck}</Text>}
+    {here !== "check" ? <Btn label="Next" disabled={!!stuck} onPress={() => { setMsg(null); setAt(at + 1); }} />
+      : asking && preview
         ? <Confirm
             title="Publish this proposal?"
             text={`"${preview.title}": ${money(preview.requires, preview.currency)} to ${preview.destination}, gathering until ${preview.closes.slice(0, 10)}. Once published it can't be changed: its wording and price are fixed by its fingerprint.`}
             yes="Publish this proposal" onYes={publish} onCancel={() => setAsking(false)} />
-        : <Btn label={busy ? "Publishing…" : "Publish this proposal"} disabled={busy || !!problem || (!!c.signed && (!sign.signed || !sign.wordsReady))} onPress={() => setAsking(true)} />}
-    </>}
+        : <Btn label={busy ? "Publishing…" : "Publish this proposal"} disabled={busy || !!problem || !sign.signed || !sign.wordsReady} onPress={() => setAsking(true)} />}
+    {at > 0 && !asking && <Btn kind="second" label="Back a page" disabled={busy} onPress={() => setAt(at - 1)} />}
   </>;
 }
 
@@ -1407,8 +1094,7 @@ function WriteProposal({ c, owner, repo, onChange }: { c: Extract<Loaded, { ok: 
  * "Versioning"). Starts from the current text, so the founder edits rather
  * than retypes.
  */
-function NewDeclarationVersion({ c, owner, repo, onChange }: { c: Extract<Loaded, { ok: true }>; owner: string; repo: string; onChange: () => void }) {
-  const { withSignIn, codeView } = useGitHub();
+function NewDeclarationVersion({ c, onChange }: { c: Extract<Loaded, { ok: true }>; onChange: () => void }) {
   const cur = c.versions[c.versions.length - 1];
   const [text, setText] = useState<string>(cur.text ?? "");
   const [reason, setReason] = useState("");
@@ -1428,29 +1114,12 @@ function NewDeclarationVersion({ c, owner, repo, onChange }: { c: Extract<Loaded
   const sign = useSignInto(c);
   const publish = async () => {
     setAsking(false); setBusy(true); setMsg(null);
-    if (c.signed) {
-      try {
-        const today = new Date().toISOString().slice(0, 10);
-        const r = await sign.signInto((prev: any) => rulesWithDeclarationVersion(prev, { sha256: sha, reason: reason.trim(), today }), { [sha]: canonical });
-        setMsg({ ok: true, text: `Published as version ${cur.version + 1}. ${sign.posting(r)} Every member now sees it on this Crowdlock's page and is asked whether they wish to sign it.` });
-        setReason("");
-        onChange();
-      } catch (e: any) { setMsg({ ok: false, text: String(e.message ?? e) }); }
-      setBusy(false);
-      return;
-    }
     try {
-      await withSignIn(async (token) => {
-        if (!(await canWrite(token, owner, repo))) throw new Error("Only this Crowdlock's founder and its maintainers can publish a new version of its declaration.");
-        const today = new Date().toISOString().slice(0, 10);
-        const r = await publishDeclarationVersion({
-          token, owner, repo, crowdlockPath: pathInRepo(c.url), text: canonical, sha256: sha, reason: reason.trim(), today,
-          check: (file: any, t: string) => checkCrowdlock(file, { versionTexts: { [file.declaration_versions.at(-1).version]: t } }),
-        });
-        setMsg({ ok: true, text: `Published as version ${r.version}. Its website updates in a minute or two; then every member sees it on this Crowdlock's page and is asked whether they wish to sign it.` });
-        setReason("");
-        setTimeout(onChange, 90000);
-      });
+      const today = new Date().toISOString().slice(0, 10);
+      const r = await sign.signInto((prev: any) => rulesWithDeclarationVersion(prev, { sha256: sha, reason: reason.trim(), today }), { [sha]: canonical });
+      setMsg({ ok: true, text: `Published as version ${cur.version + 1}. ${sign.posting(r)} Every member now sees it on this Crowdlock's page and is asked whether they wish to sign it.` });
+      setReason("");
+      onChange();
     } catch (e: any) { setMsg({ ok: false, text: String(e.message ?? e) }); }
     setBusy(false);
   };
@@ -1465,16 +1134,13 @@ function NewDeclarationVersion({ c, owner, repo, onChange }: { c: Extract<Loaded
     <Text style={s.label}>What changes</Text>
     <Changes changes={changes} />
     {problem ? <Text style={s.note}>{problem}</Text> : <Text style={s.note}>Its fingerprint will be {sha.slice(0, 12)}…</Text>}
-    {c.signed ? <>
-      <Text style={s.note}>Its rules are signed, so the co-signer key signs the new version in: no GitHub.</Text>
-      {sign.view}
-    </> : codeView}
+    {sign.view}
     {msg && <Text style={msg.ok ? s.good : s.error}>{msg.text}</Text>}
     {asking && !problem
       ? <Confirm
           title={`Publish version ${cur.version + 1}?`}
           text="This can't be undone. The new text and your reason become part of this Crowdlock's public history, and every member is asked whether they wish to sign it."
           yes={`Publish version ${cur.version + 1}`} onYes={publish} onCancel={() => setAsking(false)} />
-      : <Btn label={busy ? "Publishing…" : `Publish version ${cur.version + 1}`} kind="danger" disabled={busy || !!problem || (!!c.signed && (!sign.signed || !sign.wordsReady))} onPress={() => setAsking(true)} />}
+      : <Btn label={busy ? "Publishing…" : `Publish version ${cur.version + 1}`} kind="danger" disabled={busy || !!problem || !sign.signed || !sign.wordsReady} onPress={() => setAsking(true)} />}
   </>;
 }

@@ -12,7 +12,7 @@ import { DEFAULT_RELAYS } from "../start.mjs";
 // @ts-ignore — plain module shared with the chain tests
 import {
   STARTING_LIST, loadCrowdlock, membershipOf, committedTotal, COUNTING_RULE_URL, poundsPerBtc, shortBtc, locksOnRegister, submitLock, newestCosigner, keyChanges,
-  historyLinkFor, coSignerRecord, openLinkFor, shareLinkFor, signedLinksFor, rankFound, matchesSearch, repoFromFileUrl, newVersionToSign, versionSignedBy, rulesOf, rulesChanges, rulesKept, locksSeen, markCopies, PINNED,
+  historyLinkFor, coSignerRecord, openLinkFor, shareLinkFor, signedLinksFor, rankFound, matchesSearch, newVersionToSign, versionSignedBy, rulesOf, rulesChanges, rulesKept, locksSeen, markCopies, PINNED,
   DEFAULT_RELAYS as RULES_RELAYS, ANCHORS, signedCandidates, originOf, idFor,
 } from "../crowdlocks.mjs";
 // @ts-ignore — plain module
@@ -31,6 +31,7 @@ import { Proposals } from "./proposals";
 // Crowdlocks
 // ---------------------------------------------------------------------------
 
+const COULD_BE_COPIED = "This Crowdlock hasn't signed its rules or where it lives, so a copy of it elsewhere would look the same.";
 const hostOf = (u: string) => { try { return new URL(u).host; } catch { return u; } };
 
 export function CrowdlockList({ words, address, go }: { words: string; address: string; go: Go }) {
@@ -87,6 +88,7 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
   const [c, setC] = useState<Loaded | null>(null);
   const [total, setTotal] = useState<{ sats: bigint; locks: number; members: number } | null>(null);
   const [showText, setShowText] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
   const [gbp, setGbp] = useState<number | null>(null);
   const [keyChange, setKeyChange] = useState<{ added: string[]; removed: string[] } | null>(null);
   const [record, setRecord] = useState<{ releases: any[]; unreadable: number; gone?: number; rewritten?: boolean } | null>(null);
@@ -158,24 +160,27 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
   const waitingToJoin = !me && !!signedHere[url] && Date.now() - signedHere[url] < SIGNED_WAIT_MS;
   const toSign = here && !signedJustNow(c, account.address) ? newVersionToSign(c, account.address) : null;
   const mine = me ? versionSignedBy(c, me) : null;
+  // Where it lives, if its keys have signed that or this app knows it.
+  const lives: string | null = c.crowdlock.home?.url ?? (PINNED as Record<string, string>)[c.crowdlock.declaration?.sha256] ?? null;
+  // Signed rules have no account behind them; an unsigned file on GitHub shows who changed it.
+  const history = c.signed ? null : historyLinkFor(c.url);
 
   return (
     <View>
       {!me && here && !waitingToJoin && <Text style={s.kick}>Step 1 of 6: Understand</Text>}
       <Text style={s.h1}>{c.crowdlock.name}</Text>
       {c.crowdlock.about && <Text style={s.p}>{c.crowdlock.about}</Text>}
-      {c.crowdlock.home
-        ? <Text style={s.note}>Lives at {hostOf(c.crowdlock.home.url)}, signed by its co-signer keys.{(c as any).cameFrom ? ` You opened a copy at ${hostOf((c as any).cameFrom)}; this is the real one.` : ""}</Text>
-        : (PINNED as Record<string, string>)[c.crowdlock.declaration?.sha256] ? <Text style={s.note}>Lives at {hostOf((PINNED as Record<string, string>)[c.crowdlock.declaration.sha256])}, as this app knows.{(c as any).cameFrom ? ` You opened a copy at ${hostOf((c as any).cameFrom)}; this is the real one.` : ""}</Text>
-        : <Text style={s.note}>This Crowdlock hasn't signed where it lives, so a copy of it elsewhere would look the same.</Text>}
-      {c.crowdlock.disclaimer && <Text style={s.note}>{c.crowdlock.disclaimer}</Text>}
+      {/* A copy, or a Crowdlock that can't prove which one it is, says so to everyone; the rest is under Details. */}
+      {(c as any).cameFrom && lives && <Text style={s.note}>You opened a copy at {hostOf((c as any).cameFrom)}; this is the real one, at {hostOf(lives)}.</Text>}
+      {!me && !c.signed && !lives && <Text style={s.note}>{COULD_BE_COPIED}</Text>}
+      {!me && c.crowdlock.disclaimer && <Text style={s.note}>{c.crowdlock.disclaimer}</Text>}
 
       {keyChange && <View style={s.panel}>
         <Text style={s.error}>This Crowdlock's co-signer keys have changed since you last looked.</Text>
         {keyChange.added.map((k) => <Text key={k} style={s.note}>Added: {k.slice(0, 10)}…{k.slice(-8)}{k === newestCosigner(c.crowdlock) ? " — new locks would use this one" : ""}</Text>)}
         {keyChange.removed.map((k) => <Text key={k} style={s.note}>Removed: {k.slice(0, 10)}…{k.slice(-8)} — locks naming it no longer count</Text>)}
-        <Text style={s.note}>Founders add keys for good reasons, but a co-signer decides which purchases go ahead, so a key you don't recognise matters. Check with the founder that it was them. Every change is public, with the name of the account that made it.</Text>
-        {historyLinkFor(c.url) && <Btn label="See who changed it" kind="second" onPress={() => Linking.openURL(historyLinkFor(c.url)!)} />}
+        <Text style={s.note}>Founders add keys for good reasons, but a co-signer decides which purchases go ahead, so a key you don't recognise matters. Check with the founder that it was them.{history ? " Every change is public, with the name of the account that made it." : " The change is signed by its co-signer key."}</Text>
+        {history && <Btn label="See who changed it" kind="second" onPress={() => Linking.openURL(history)} />}
         <Text style={s.note}>New locks are paused on this phone until you've looked. Taking money home isn't affected.</Text>
         <Btn label="I've checked — carry on" onPress={async () => { await saveSeenKeys(url, c.crowdlock.cosigner_keys ?? []).catch(() => {}); setKeyChange(null); }} />
       </View>}
@@ -183,8 +188,8 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
       {ruleChange && <View style={s.panel}>
         <Text style={s.error}>Who approves where this Crowdlock's money may go has changed since you last looked.</Text>
         {ruleChange.map((n) => <Text key={n} style={s.note}>{n}</Text>)}
-        <Text style={s.note}>These are the rules that stop committed money being paid to an address somebody slipped in. Check with the founder that the change was theirs, and why. Every change is public, with the name of the account that made it.</Text>
-        {historyLinkFor(c.url) && <Btn label="See who changed it" kind="second" onPress={() => Linking.openURL(historyLinkFor(c.url)!)} />}
+        <Text style={s.note}>These are the rules that stop committed money being paid to an address somebody slipped in. Check with the founder that the change was theirs, and why.{history ? " Every change is public, with the name of the account that made it." : " The change is signed by its co-signer key."}</Text>
+        {history && <Btn label="See who changed it" kind="second" onPress={() => Linking.openURL(history)} />}
         <Text style={s.note}>Committing to a purchase, and co-signing one, are paused on this phone until you've looked. Locking and taking money home aren't affected.</Text>
         <Btn label="I've checked — carry on" onPress={async () => { await saveSeenRules(url, rulesOf(c)).catch(() => {}); setRuleChange(null); }} />
       </View>}
@@ -202,19 +207,13 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
         <Text style={s.note}>Ask the founder why. A co-signer who signs early releases makes the locked total untrustworthy.</Text>
       </View>}
 
+      {record && (record.gone ?? 0) > 0 && <Text style={s.error}>{record.gone === 1 ? "A lock this phone saw on the register is" : `${record.gone} locks this phone saw on the register are`} no longer on it as {record.gone === 1 ? "it was" : "they were"}. Nothing is ever meant to be taken off a register or changed. This phone still checks {record.gone === 1 ? "it" : "them"} for early releases. Ask the founder why.</Text>}
+      {record && record.rewritten && !((record.gone ?? 0) > 0) && <Text style={s.error}>The register no longer matches what this phone saw before: a lock's record has been removed or changed, further back than this phone can name. Nothing is ever meant to be taken off a register or changed. Ask the founder why.</Text>}
+
       <View style={s.panel}>
         <Text style={s.big}>{total ? btc(total.sats) : "…"}</Text>
         <Text style={s.note}>locked and counted{total ? ` · ${total.members} member${total.members === 1 ? "" : "s"} with a lock that counts` : ""}</Text>
-        <Text style={s.good}>Checked on this phone: the declaration matches its fingerprint and the register agrees.</Text>
       </View>
-      <Text style={s.p}>
-        A lock counts from <Text style={s.bold}>{shortBtc(c.crowdlock.minimum_counted_lock_sats)}</Text>
-        {gbp ? ` (about £${Math.round(Number(c.crowdlock.minimum_counted_lock_sats) / 1e8 * gbp)} today)` : ""}.
-        {" "}A smaller lock is still yours and still locked. It just isn't added to the total.
-      </Text>
-      <Pressable onPress={() => Linking.openURL(COUNTING_RULE_URL)} style={{ minHeight: 48, justifyContent: "center" }}>
-        <Text style={s.link}>Why there is a minimum →</Text>
-      </Pressable>
 
       {me && <Text style={[s.good, { fontSize: 18, marginTop: 8 }]}>You're a member. {since ?? ""}</Text>}
       {!me && !here && <Text style={s.note}>This Crowdlock uses a different network from this app.</Text>}
@@ -244,15 +243,25 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
       {me && (showText
         ? <><Text style={s.label}>The declaration you signed{c.versions.length > 1 && mine ? ` (version ${mine.version})` : ""}</Text><Text style={s.declaration}>{mine?.text ?? c.declarationText}</Text></>
         : <NavRow title="The declaration" sub={c.versions.length > 1 && mine ? `The words you signed: version ${mine.version}` : "The words you signed"} onPress={() => setShowText(true)} />)}
-      {record && (record.gone ?? 0) > 0 && <Text style={s.error}>{record.gone === 1 ? "A lock this phone saw on the register is" : `${record.gone} locks this phone saw on the register are`} no longer on it as {record.gone === 1 ? "it was" : "they were"}. Nothing is ever meant to be taken off a register or changed. This phone still checks {record.gone === 1 ? "it" : "them"} for early releases. Ask the founder why.</Text>}
-      {record && record.rewritten && !((record.gone ?? 0) > 0) && <Text style={s.error}>The register no longer matches what this phone saw before: a lock's record has been removed or changed, further back than this phone can name. Nothing is ever meant to be taken off a register or changed. Ask the founder why.</Text>}
-      {record && record.releases.length === 0 && ((c.register.locks ?? []).length > 0 || (record.gone ?? 0) > 0 || record.rewritten) && <Text style={s.note}>{record.unreadable
-        ? `Co-signer's record: couldn't check every lock. ${record.unreadable} lock${record.unreadable === 1 ? "" : "s"} couldn't be read in full, so this phone can't say there were no early releases.`
-        : record.rewritten
-        ? "Co-signer's record: no early release found among the locks this phone can still check. The register has been rewritten since this phone first saw it, so it can't say there were none."
-        : "Co-signer's record: no early releases."}</Text>}
+      {!showDetails
+        ? <NavRow title="Details and checks" sub="What counts, what this phone checked, and the co-signer's record" onPress={() => setShowDetails(true)} />
+        : <View style={s.panel}>
+            <Text style={s.label}>Checked on this phone</Text>
+            <Text style={s.good}>The declaration matches its fingerprint and the register agrees.</Text>
+            <Text style={s.note}>{c.signed ? `Its rules are signed by its co-signer key (revision ${c.signed.revision}), so a copy found anywhere is checked against that key and it needs no website.` : lives ? `Lives at ${hostOf(lives)}, ${c.crowdlock.home ? "signed by its co-signer keys" : "as this app knows"}.` : COULD_BE_COPIED}</Text>
+            <Text style={s.label}>The co-signer's record</Text>
+            <Text style={s.note}>{!record ? "Not checked yet."
+              : record.releases.length > 0 ? "It has released locks early: see the notice at the top of this page."
+              : record.unreadable ? `Couldn't check every lock. ${record.unreadable} lock${record.unreadable === 1 ? "" : "s"} couldn't be read in full, so this phone can't say there were no early releases.`
+              : record.rewritten ? "No early release found among the locks this phone can still check. The register has been rewritten since this phone first saw it, so it can't say there were none."
+              : (c.register.locks ?? []).length === 0 && !((record.gone ?? 0) > 0) ? "No locks yet, so nothing to check." : "No early releases."}</Text>
+            <Text style={s.label}>What counts</Text>
+            <Text style={s.note}>A lock counts from {shortBtc(c.crowdlock.minimum_counted_lock_sats)}{gbp ? ` (about £${Math.round(Number(c.crowdlock.minimum_counted_lock_sats) / 1e8 * gbp)} today)` : ""}. A smaller lock is still yours and still locked. It just isn't added to the total.</Text>
+            <Btn kind="link" label="Why there is a minimum" onPress={() => Linking.openURL(COUNTING_RULE_URL)} />
+            {c.crowdlock.disclaimer && <Text style={s.note}>{c.crowdlock.disclaimer}</Text>}
+          </View>}
       <NavRow title="Share it" sub="A link or a code that opens it in someone's app" onPress={() => go({ name: "share", words, url })} />
-      {(c.signed || repoFromFileUrl(c.url)) && <NavRow title="Look after it" sub="For its founder and co-signer" onPress={() => go({ name: "lookAfter", words, url })} />}
+      {here && <NavRow title="Look after it" sub="For its founder and co-signer" onPress={() => go({ name: "lookAfter", words, url })} />}
 
       <CheckedLine />
     </View>
@@ -329,7 +338,7 @@ function MyLocks({ account, c, onLock, onHome, onAll, all = false, paused = fals
   if (!cosigner) return (
     <View>
       <Text style={s.h2}>Your locks</Text>
-      <Text style={s.p}>This Crowdlock hasn't published its co-signer key yet, so nothing can be locked for it yet. Your waiting money stays yours in the meantime. (If it's yours, add one under "Look after this Crowdlock" below.)</Text>
+      <Text style={s.p}>This Crowdlock hasn't published its co-signer key yet, so nothing can be locked for it yet. Your waiting money stays yours in the meantime. </Text>
     </View>
   );
 

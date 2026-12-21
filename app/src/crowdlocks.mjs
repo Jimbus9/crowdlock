@@ -26,7 +26,7 @@ import { proposalVersion, stampsFor, destinationHash, relayOnlyCommitments as re
 import { checkProposals } from "../../method/js/proposals.mjs";
 import { esploraChain, EXPLORERS, BACKUP_EXPLORERS } from "./wallet/esplora.mjs";
 import { earlyReleases, readHistory, clocksFor, locksToWatch as watchLocks, locksSeen as seenLocks } from "../../method/js/release.mjs";
-import { checkCosignerXpubs, NETWORKS } from "./wallet/core.mjs";
+import { checkCosignerXpubs, isPublicKey, NETWORKS } from "./wallet/core.mjs";
 import { lockIsGenuine, hrpFor } from "../../method/js/lockrecord.mjs";
 import { memberAddressForOwnerKey } from "../../method/js/verify.mjs";
 
@@ -378,6 +378,11 @@ export function rulesWithCosignerKey(previousFile, key, xpub = null) {
   const next = { ...rules, cosigner_keys: hasKey ? keys : [...keys, k] };
   const newXpubs = x && !xpubs.includes(x) ? [...xpubs, x] : xpubs;
   if (newXpubs.length) next.cosigner_xpubs = newXpubs;
+  // A key that isn't one, or an xpub for some other key, would leave phones
+  // refusing the whole Crowdlock, or a Ledger building locks nobody counts.
+  if (!isPublicKey(k)) throw new Error("That isn't a real public key.");
+  const xc = checkCosignerXpubs(next);
+  if (!xc.ok) throw new Error(`That can't be added: ${xc.problems[0]}`);
   return next;
 }
 
@@ -1151,10 +1156,6 @@ export function matchesSearch(item, query) {
 }
 
 /**
- * The GitHub repository behind a Crowdlock published on GitHub Pages, from
- * its file's link — or null if it isn't hosted that way.
- */
-/**
  * The co-signer key new locks name: the newest in the list. Older keys stay
  * listed so the locks already naming them keep counting.
  */
@@ -1204,25 +1205,4 @@ export function repoFromFileUrl(fileUrl, domains = OWN_DOMAINS) {
 
 function ownDomainOf(u, domains) {
   return Object.keys(domains ?? {}).find((site) => u.startsWith(site)) ?? null;
-}
-
-/**
- * What a Crowdlock's published inbox version means, given the app's.
- *   "source"   The Crowdlock method's reference repository, where this code is written — never offered an update
- *   "current"  up to date
- *   "behind"   an update is available
- *   "unknown"  not made by the app
- * `published` is the text of its method/relay/VERSION, or null if there is none.
- */
-export function versionStatus(published, appVersion, hasInbox) {
-  const v = typeof published === "string" ? published.trim() : null;
-  if (v === "source") return "source";
-  if (v === null) return hasInbox ? "behind" : "unknown";   // made before versions existed
-  return v >= appVersion ? "current" : "behind";
-}
-
-/** The changes a Crowdlock on `published` would get by updating. */
-export function changesSince(published, changes) {
-  const v = typeof published === "string" ? published.trim() : "";
-  return changes.filter((c) => c.version > v);
 }

@@ -26,7 +26,7 @@ import { Btn, Card, NavRow, StepBar, Warning } from "../ui/parts";
 import type { TabName } from "../ui/parts";
 // @ts-ignore — plain module, tested in test-chain
 import { nextStep } from "../nextStep.mjs";
-import { whileOpen, finishedLocks, signedJustNow, allLinks, useRefresh, CheckedLine, walletAccount, btc, when, SPEED_LABEL, Input, s } from "./shared";
+import { whileOpen, finishedLocks, signedJustNow, allLinks, useRefresh, CheckedLine, walletAccount, btc, when, Input, s } from "./shared";
 import type { Go, Loaded, MyLock, HomeAlert, OverviewData, Overview } from "./shared";
 import { inPile } from "./proposals";
 import { CrowdlockList } from "./crowdlock";
@@ -304,11 +304,9 @@ function MoreTab({ words, account, go }: { words: string; account: any; go: Go }
   return (
     <View>
       <NavRow title="Help" sub="What the words mean, and the six steps" onPress={() => go({ name: "help", words })} />
-      <NavRow title="Fee speed" sub={SPEED_LABEL[whileOpen.feeSpeed]} onPress={() => go({ name: "feeSpeed", words })} />
-      <NavRow title="Wallet" sub={account.kind === "ledger" ? `On your Ledger (${account.ledgerName})` : "Recovery words, kept on this phone"} onPress={() => go({ name: "wallet", words })} />
+      <NavRow title="Wallet" sub={account.kind === "ledger" ? `On your Ledger (${account.ledgerName}), and fee speed` : "Recovery words, and fee speed"} onPress={() => go({ name: "wallet", words })} />
       <NavRow title="For founders and co-signers" sub="Start a Crowdlock, make a co-signer key, look after one" onPress={() => go({ name: "founders", words })} />
       <NavRow title="About this app" sub={`${IS_TEST_MONEY ? "Test version" : "Real bitcoin version"} · ${NETWORK}`} onPress={() => go({ name: "about", words })} />
-      <NavRow title="Advanced" sub="Your own block explorer or relays. Nobody needs this" onPress={() => go({ name: "advanced", words })} />
       <Text style={s.h2}>Light or dark</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }} accessibilityRole="radiogroup">
         {LOOKS.map(([value, label]) => (
@@ -356,11 +354,11 @@ const HELP_FOR: Record<string, string> = {
   home: "Home shows one next step and how much bitcoin you have waiting and locked. Do the step, or leave it: nothing here has a deadline except taking part in a purchase.",
   bitcoin: "My bitcoin shows what is waiting (yours to lock or send) and every lock, with its date. Tap a lock marked \"Ready to take home\" to take it home or lock it again.",
   crowdlocks: "Crowdlocks lists the ones you have joined or added. Tap one to read it, join it, lock for it, or see its proposals.",
-  more: "More holds Help, the fee speed, your wallet, and the pages for people who start or run a Crowdlock.",
-  crowdlock: "This is one Crowdlock's page. From the top: anything that needs your attention, what is locked in all, your own locks, and its proposals. Its declaration, sharing and upkeep are at the bottom.",
+  more: "More holds Help, your wallet with its fee speed, and the pages for people who start or run a Crowdlock.",
+  crowdlock: "This is one Crowdlock's page. From the top: anything that needs your attention, what is locked in all, your own locks, and its proposals. Its declaration, details and checks, sharing and upkeep are at the bottom.",
   sign: "Signing puts your address on this Crowdlock's public register. It is free, it moves no money, and it can't be taken back.",
   addMoney: "This is your wallet's address. Send bitcoin to it from wherever you buy bitcoin. It shows as \"arriving\" until the network confirms it, then as \"waiting\".",
-  lock: "Locking moves your waiting bitcoin into an address only you can open, and only after the date you choose. Three pages: how long, how much, then a check page. Nothing is sent before the last button.",
+  lock: "Locking moves your waiting bitcoin into an address only you can open, and only after the date you choose. Three pages: how long, how much, then a check page. Nothing is sent before the last button. Nobody outside this project has checked the code that builds a lock yet, so wait for that before locking a large amount. In many countries moving bitcoin has tax or reporting rules; finding out yours is up to you.",
   takeHome: "Once a lock's date has passed, it is yours to take home to your waiting balance, or to lock again. The date is judged by the bitcoin network's own clock, which runs about an hour behind.",
   proposal: "A proposal is a purchase the members are asked to pay for together. You can commit locked bitcoin to it while it is gathering. Nothing moves unless it reaches its target.",
   commit: "A commitment is your signed promise to pay towards a purchase from a lock. Tick one lock or several. It can't be withdrawn, and nothing moves unless the target is reached.",
@@ -368,7 +366,7 @@ const HELP_FOR: Record<string, string> = {
   feeSpeed: "A higher fee is quicker; a lower one is cheaper and can wait hours when the network is busy. The choice is used for every payment until you change it.",
   wallet: "Your wallet is the key that owns your bitcoin. If it is kept on this phone, your recovery words on paper are its only backup.",
   founders: "These pages are for someone starting a Crowdlock of their own or helping to run one. Most people never need them.",
-  lookAfter: "Looking after a Crowdlock means changing its rules, listing its co-signer keys and destinations, publishing proposals and, rarely, publishing a new version of its declaration. Each is signed with its co-signer key. One that still lives on GitHub, with no signed rules, needs its founder's or a maintainer's GitHub account instead.",
+  lookAfter: "Looking after a Crowdlock means changing its rules, listing its co-signer keys and destinations, publishing proposals and, rarely, publishing a new version of its declaration. Each is signed with its co-signer key.",
   share: "Sharing gives someone a link or a code that opens this Crowdlock in their app. It shares nothing about you.",
   findCrowdlocks: "Find lists Crowdlocks that have announced themselves. Each one is checked on this phone before it is shown.",
   addCrowdlock: "Paste a link to a Crowdlock's file to add it to your list. It is checked on this phone first.",
@@ -394,7 +392,7 @@ export function Help({ from }: { from?: string }) {
   );
 }
 
-export function About() {
+export function About({ words, go }: { words: string; go: Go }) {
   // "Check the connection": one small question to each place the app depends
   // on, timed, so a page that won't load can be told apart from a phone that
   // is offline or an explorer that is down (see src/connection.mjs).
@@ -417,7 +415,7 @@ export function About() {
         <Text style={s.note}>If that one doesn't answer, the app asks this one instead:</Text>
         <Text style={s.mono} selectable>{String(explorersNow().backup).replace(/\/api$/, "")}</Text>
         <Text style={s.note}>Neither can move your money. The app believes whichever answers about balances and the time on the chain.</Text>
-      </> : <Text style={s.note}>Only that one: you set it under More → Advanced. It can't move your money.</Text>}
+      </> : <Text style={s.note}>Only that one: you set it under Advanced, below. It can't move your money.</Text>}
       <Text style={s.label}>Something not loading?</Text>
       <Btn kind="second" label={checking ? "Checking… up to 20 seconds" : "Check the connection"} disabled={checking} onPress={check} />
       {checked && <>
@@ -425,12 +423,13 @@ export function About() {
         <Text style={s.p}>{sumUp(checked)}</Text>
       </>}
       <Text style={s.note}>Asks each place the app depends on one small question and times the answer. Nothing about you or your money is sent.</Text>
+      <NavRow title="Advanced" sub="Your own block explorer or relays. Nobody needs this" onPress={() => go({ name: "advanced", words })} />
     </View>
   );
 }
 
 // ---------------------------------------------------------------------------
-// More → Advanced: your own block explorer and relays (src/advanced.mjs)
+// More → About this app → Advanced: your own block explorer and relays (src/advanced.mjs)
 // ---------------------------------------------------------------------------
 
 /** Read the saved settings and put them into effect. Called once at start. */

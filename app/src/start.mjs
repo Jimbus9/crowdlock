@@ -1,25 +1,23 @@
-// Starting a new Crowdlock: everything a founder's repository holds, built
-// from what they typed, and checked by the same code that checks every other
-// Crowdlock before anything is created. Pure: no network, no keys.
+// Starting a new Crowdlock: its file, its declaration and an empty register,
+// built from what the founder typed, and checked by the same code that checks
+// every other Crowdlock before anything is signed. Pure: no network, no keys.
+// The app then signs the file with the co-signer key and posts it to relays
+// (src/screens/founders.tsx); it needs no website and no account.
 //
 // A real-bitcoin Crowdlock can be made with a matching test copy beside it,
 // on testnet4 with its own fingerprint, so a founder can rehearse joining,
 // locking and taking a lock home with worthless money first. A test-only
 // Crowdlock is just the test copy.
 //
-// What lands in the founder's repository:
-//   crowdlocks/index.json            which Crowdlocks the site lists
+// What it returns, by path:
 //   crowdlocks/<slug>.json           the real Crowdlock (real bitcoin only)
 //   declaration.txt                  its declaration
 //   registrations.json               its register, empty
 //   destinations.json                its destinations list, empty
 //   crowdlocks/<slug>-test.json      the test copy, and under test/ the same
-//   index.html                       a plain front page with the join link
-//   + the relay inbox and its code (src/template.mjs)
 
 import { canonicalise, declarationHash, membershipStatement, checkCrowdlock, checkRegisterFiles, checkSeparate } from "../../method/js/crowdlock.mjs";
-import template from "./template.mjs";
-import { isPublicKey, checkCosignerXpubs, keyFromXpub } from "./wallet/core.mjs";
+import { isPublicKey, keyFromXpub } from "./wallet/core.mjs";
 
 /** The one line every declaration started in the app must keep, word for word. */
 export const NO_RETURNS =
@@ -50,20 +48,7 @@ export function declarationSkeleton(title = "OUR DECLARATION") {
   ].join("\n");
 }
 
-/** A repository-safe short name from the Crowdlock's name. */
-/**
- * The checks a Crowdlock file must pass after a co-signer key is added in the
- * app: the same checks as any Crowdlock file, plus every key a real point on
- * the curve, which a pattern alone can't tell.
- */
-export function checkWithNewKey(c) {
-  const r = checkCrowdlock(c);
-  const problems = [...r.problems];
-  (c.cosigner_keys ?? []).forEach((k, i) => { if (!isPublicKey(k)) problems.push(`cosigner_keys[${i}] is not a real public key`); });
-  problems.push(...checkCosignerXpubs(c).problems);
-  return { ok: problems.length === 0, problems };
-}
-
+/** A short name, safe in a file name, from the Crowdlock's name. */
 export function slugify(name) {
   return String(name ?? "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "")
     .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "") || "crowdlock";
@@ -99,7 +84,7 @@ function crowdlockFile({ name, about, disclaimer, title, declFile, declText, net
     destination_wait_days: waitDays, // the founder's choice; 7 recommended on real bitcoin, none on the test copy
     attestor_keys: [],
     attestor_threshold: 1,
-    max_commitment_fee: 0.01,
+    max_commitment_fee: 0.02, // 2%: at 1%, small commitments fail when the network is busy (James, 21 December 2026)
     register: { registrations: `${regDir}registrations.json`, destinations: `${regDir}destinations.json` },
     chain_api: CHAIN[network],
     relays: DEFAULT_RELAYS,
@@ -107,39 +92,8 @@ function crowdlockFile({ name, about, disclaimer, title, declFile, declText, net
   };
 }
 
-const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
-
-function frontPage({ name, about, links }) {
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(name)}</title>
-<style>
-  body { font: 17px/1.55 system-ui, sans-serif; max-width: 640px; margin: 0 auto; padding: 24px 16px 60px; color: #1B2420; background: #FBF8F1; }
-  code { word-break: break-all; background: #F0EBDD; padding: 2px 4px; border-radius: 4px; font-size: 14px; }
-  .note { color: #4F5B54; font-size: 15px; }
-  .btn { display: inline-block; background: #1F4D3A; color: #fff; text-decoration: none; padding: 12px 18px; border-radius: 4px; font-weight: 700; }
-  @media (prefers-color-scheme: dark) { body { background: #101713; color: #F1EEE3; } code { background: #1A241E; } .note { color: #AAB5AC; } .btn { background: #9FD3B4; color: #0C2218; } }
-</style>
-</head>
-<body>
-<h1>${esc(name)}</h1>
-<p>${esc(about)}</p>
-<p><strong>This is a Crowdlock.</strong> Nobody pools money. Each member keeps their own bitcoin in their own wallet, locked until a date they choose, and backs a purchase only by signing for it themselves. Nobody receives anything financial in return, ever.</p>
-${links.map((l) => `<h2>${esc(l.label)}</h2>
-<p><a class="btn" href="crowdlock://add?url=${encodeURIComponent(l.url)}">Open in the Crowdlock app</a></p>
-<p class="note">Or, in the app, tap <em>Add a Crowdlock</em> and paste: <code>${esc(l.url)}</code></p>
-<p class="note"><a href="${esc(l.declaration)}">Read the declaration</a> · <a href="${esc(l.register)}">The register</a> — every signature and lock, checkable by anyone.</p>`).join("\n")}
-<p class="note">Started with the Crowdlock app. The method is published at <a href="https://crowdlock.org/spec/">crowdlock.org/spec</a>.</p>
-</body>
-</html>
-`;
-}
-
 /**
- * Everything a new Crowdlock's repository holds.
+ * Everything a new Crowdlock starts with.
  *
  *   name, about          what the founder typed
  *   title                the declaration's title (no brackets — it goes in the signed statement)
@@ -152,7 +106,7 @@ ${links.map((l) => `<h2>${esc(l.label)}</h2>
  *   cosignerPubkey       the real Crowdlock's co-signer (pasted in)
  *   testCosignerPubkey   the test copy's co-signer (made on the phone)
  *   testCopy             false: a real Crowdlock with no test copy (ignored for testnet4, which is only the test copy)
- *   siteBase             https://<owner>.github.io/<repo>/
+ *   siteBase             where its link sends people who have no app
  *   today                "YYYY-MM-DD"
  *
  * Returns { ok, problems } or { ok: true, files, links }.
@@ -238,11 +192,6 @@ export function buildCrowdlock({ name, about, title, declarationText, network, m
   }
   problems.push(...checkSeparate(crowdlocks.map((x) => x.c)).problems);
   if (problems.length) return { ok: false, problems };
-
-  files["crowdlocks/index.json"] = JSON.stringify({ crowdlocks: crowdlocks.map((x) => x.slug) }, null, 2) + "\n";
-  files["index.html"] = frontPage({ name, about, links });
-  files["README.md"] = `# ${name}\n\n${about}\n\nA Crowdlock: nobody pools money, nobody receives anything financial in return, ever. Site: ${siteBase}\n`;
-  Object.assign(files, template.files);
 
   return {
     ok: true, slug, files, links,

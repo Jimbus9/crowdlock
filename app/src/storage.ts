@@ -436,7 +436,7 @@ export async function setLastRepostOf(fingerprint: string, when: number): Promis
   await SecureStore.setItemAsync(REGISTERS, JSON.stringify(all));
 }
 
-// More → Advanced: your own block explorer and relays (src/advanced.mjs).
+// More → About this app → Advanced: your own block explorer and relays (src/advanced.mjs).
 const ADVANCED = "crowdlock.advanced.v1";
 export type AdvancedSettings = { explorer: string | null; onlyMine: boolean; relays: string[] };
 export async function loadAdvanced(): Promise<AdvancedSettings | null> {
@@ -445,3 +445,10 @@ export async function loadAdvanced(): Promise<AdvancedSettings | null> {
 export async function saveAdvanced(a: AdvancedSettings): Promise<void> {
   await SecureStore.setItemAsync(ADVANCED, JSON.stringify(a));
 }
+
+// Notes about locking that are shown before a first lock and not every time:
+// nobody outside has reviewed the code yet, and tax rules differ by country.
+// Both stay in Help, under Lock.
+const LOCK_NOTES = "crowdlock.locknotes.v1";
+export async function lockNotesSeen(): Promise<boolean> { return (await SecureStore.getItemAsync(LOCK_NOTES)) === "seen"; }
+export async function saveLockNotesSeen(): Promise<void> { await SecureStore.setItemAsync(LOCK_NOTES, "seen"); }

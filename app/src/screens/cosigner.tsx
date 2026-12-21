@@ -94,3 +94,15 @@ export function useCosignerWords(keys: string[], placeholder = "The co-signer ke
 
   return { ready, words, done, view };
 }
+
+/** Does this phone keep one of these co-signer keys? Null until it is known. */
+export function useKeepsCosigner(keys: string[]): boolean | null {
+  const [keeps, setKeeps] = useState<boolean | null>(null);
+  const want = keys.map((k) => k.toLowerCase()).join(",");
+  useEffect(() => {
+    let live = true;
+    keptCosignerKeys().then((kept) => { if (live) setKeeps(want.split(",").some((k) => kept.includes(k))); }).catch(() => { if (live) setKeeps(false); });
+    return () => { live = false; };
+  }, [want]);
+  return keeps;
+}

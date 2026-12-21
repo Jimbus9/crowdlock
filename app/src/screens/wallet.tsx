@@ -13,8 +13,8 @@ import { ledgerWalletText, withLedger, lookForLedgers, askForBluetooth, ledgerAp
 import { saveLedgerWallet, forgetWallet, canLock, readWords, forgetAddedCrowdlocks, forgetSavedLocks, forgetLedgerStore } from "../storage";
 import { NETWORK, chain, EXPLORER_WEB } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
-import { Btn, NoScreenshots, Warning } from "../ui/parts";
-import { whileOpen, SECRET_WORDS, Input, walletAccount, LedgerHint, btc, FeeChoice, Confirm, s, signingAccount, keepWords } from "./shared";
+import { Btn, NavRow, NoScreenshots, Warning } from "../ui/parts";
+import { whileOpen, SECRET_WORDS, Input, walletAccount, LedgerHint, btc, FeeChoice, SPEED_LABEL, Confirm, s, signingAccount, keepWords } from "./shared";
 import type { Go } from "./shared";
 
 export function Welcome({ go }: { go: Go }) {
@@ -376,6 +376,7 @@ export function WalletScreen({ words, go }: { words: string; go: Go }) {
         <Text style={s.note}>Checks it's the same Ledger, gives the same address, and can still sign. It signs a harmless dated message you approve on its screen; nothing is sent.</Text>
       </>}
       {account.kind !== "ledger" && <Btn label="Use a Ledger instead" onPress={() => go({ name: "ledgerSetup", from: words })} />}
+      <NavRow title="Fee speed" sub={`${SPEED_LABEL[whileOpen.feeSpeed]}. Used for every payment until you change it`} onPress={() => go({ name: "feeSpeed", words })} />
       {asking
         ? <Confirm
             title="Remove this wallet from the phone?"

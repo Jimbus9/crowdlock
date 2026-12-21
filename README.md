@@ -58,12 +58,11 @@ Each app lists, opens and starts only Crowdlocks on its own network. Which one a
 | Loading and checking a Crowdlock, counting its total, joining, sharing | `app/src/crowdlocks.mjs` |
 | Which of the six steps Home offers next | `app/src/nextStep.mjs` |
 | Finding Crowdlocks and posting records, through public relays | `app/src/relays.mjs` |
-| Starting a Crowdlock and looking after one, in the founder's own GitHub account | `app/src/start.mjs`, `app/src/github.mjs` |
+| Starting a Crowdlock (its file and declaration, before its co-signer key signs them) | `app/src/start.mjs` |
 | What the phone keeps (in the system keystore), and refiling it when a Crowdlock's address moves | `app/src/storage.ts`, `app/src/moves.mjs` |
 | Which money this build uses and where it reads the chain | `app/src/config.ts` |
 | This build's own settings: the Crowdlocks it starts with, addresses that have moved | `app/src/build.mjs` (the one file that differs between builds) |
 | "Check the connection" | `app/src/connection.mjs` |
-| The inbox copied into every new Crowdlock, packed by a script | `app/template/`, `app/src/template.mjs` (generated; `app/scripts/make-template.mjs`) |
 | Tests, including a private test chain and a pretend Ledger | `app/test-chain/` |
 
 ## Where things moved (2 November 2026 regroup)
@@ -78,13 +77,13 @@ The code moved under `method/` so the layers are visible from the top.
 | `anchor/` | `method/anchor/` | Yes |
 | `relay/` | `method/relay/` | Yes (and still not published by Pages) |
 
-Not moved, so their URLs did not change: `crowdlocks/`, `spec/`, and the founder template's own paths (`relay/`, `js/` in a founder's repository are unchanged).
+Not moved, so their URLs did not change: `crowdlocks/`, `spec/`, and the paths in Crowdlocks the app made on GitHub before 19 December 2026.
 
 What might be broken from the move, and where to look:
 
 - Any tool or bookmark that uses an old `js/`, `lock/`, `relay/`, `cosigner/` or `anchor/` path in this repository. Use the table above.
 - Founders' repositories keep the old layout. The app's version and inbox checks try both `relay/` and `method/relay/`, so both kinds of site are recognised.
-- The template is versioned `2026-11-02b` (the inbox code moved). Crowdlocks on the older version show "behind" in the app until they update.
+- The app no longer packs or updates an inbox (21 December 2026): a Crowdlock's rules are signed and posted to relays, and phones build its register from there.
 
 ## Running the checks
 
@@ -103,10 +102,7 @@ To run them yourself, install each part's dependencies first with `npm ci` in th
 
 The tests do not bundle the app. After moving or renaming any app file, also run `npx expo export --platform android --output-dir <a folder outside the repository>` in `app/`.
 
-**Two things that turn the checks red when you change shared code:**
-
-- The real fund's repository (`Jimbus9/the-kop-fund`) carries a copy of some of this code. `node method/check-kop-fund-copy.mjs <path to a clone of that repository>` compares the copies byte for byte and names any that differ. Carry the same change across by hand, or put new logic in a new file instead.
-- The same files are packed into the app's founder template. After changing one, run `node app/scripts/make-template.mjs`, raise `TEMPLATE_VERSION` and add a line to `CHANGES`.
+**When you change shared code:** The Kop Fund's site carries a copy of some of it. `node method/check-kop-fund-copy.mjs <path to a clone of that site>` compares the copies byte for byte and names any that differ. Carry the same change across by hand, or put new logic in a new file instead. The checks no longer do this by themselves: GitHub disabled that site's repository in November 2026.
 
 The method's tests read a frozen copy of the real fund at `method/fixtures/the-kop-fund/`, never its live files. Do not update the copy when the real register changes.
 

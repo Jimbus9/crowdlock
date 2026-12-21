@@ -18,7 +18,7 @@ import {
 } from "../crowdlocks.mjs";
 // @ts-ignore — plain module
 import { postToRelays } from "../relays.mjs";
-import { loadSavedLocks, saveLock, loadSeenKeys, loadExpectedKeys } from "../storage";
+import { loadSavedLocks, saveLock, loadSeenKeys, loadExpectedKeys, lockNotesSeen, saveLockNotesSeen } from "../storage";
 import { NETWORK, chain } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
 import { Btn, NavRow, Warning } from "../ui/parts";
@@ -188,6 +188,9 @@ export function LockFlow({ words, url, go }: { words: string; url: string; go: G
   const [amountText, setAmountText] = useState("");
   const [rate, setRate] = useState<number | null>(null);
   const [showSpeeds, setShowSpeeds] = useState(false);
+  // Shown before a first lock, not on every one; if in doubt, shown.
+  const [firstNotes, setFirstNotes] = useState(true);
+  useEffect(() => { lockNotesSeen().then((seen) => setFirstNotes(!seen)).catch(() => {}); }, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ sent: bigint; fee: bigint; locktime: number } | null>(null);
@@ -287,6 +290,7 @@ export function LockFlow({ words, url, go }: { words: string; url: string; go: G
       await chain.broadcast(tx.hex);
       if (viaRelays) await postToRelays(c.crowdlock, record).catch(() => {});
       whileOpen.overview = null;   // Home reads afresh
+      saveLockNotesSeen().catch(() => {});
       setDone({ sent: tx.sent, fee: tx.fee, locktime });
       setPage(4);
     } catch (e: any) { setError(String(e.message ?? e)); }
@@ -329,16 +333,18 @@ export function LockFlow({ words, url, go }: { words: string; url: string; go: G
     <View>
       <Text style={s.kick}>Step 4 of 6 · Lock · 2 of 3</Text>
       <Text style={s.h1}>How much?</Text>
-      <Text style={s.p}><Text style={s.bold}>{btc(waiting.confirmed)}</Text> is waiting. You are locking for <Text style={s.bold}>{name}</Text>.</Text>
+      <Text style={s.p}><Text style={s.bold}>{btc(waiting.confirmed)}</Text> is waiting.</Text>
       <Text style={s.label}>Amount to lock, in BTC</Text>
       <Input style={s.input} keyboardType="decimal-pad" placeholder="Everything waiting" value={amountText} onChangeText={setAmountText} />
       <Text style={chosen.problem ? s.error : s.note}>
         {chosen.problem ?? `Leave it empty to lock everything. At least ${shortBtc(c.crowdlock.minimum_counted_lock_sats)}, so that it counts. Whatever you don't lock stays waiting.`}
       </Text>
-      <Warning level="know" title="No outside review yet">
-        Nobody outside this project has checked the code that builds a lock. A mistake could leave coins stuck. If you are thinking of a large amount, wait for that review.
-      </Warning>
-      <Text style={s.note}>In many countries sending, receiving or moving bitcoin has tax or reporting rules. They differ, and finding out yours is up to you.</Text>
+      {firstNotes && <>
+        <Warning level="know" title="No outside review yet">
+          Nobody outside this project has checked the code that builds a lock. A mistake could leave coins stuck. If you are thinking of a large amount, wait for that review.
+        </Warning>
+        <Text style={s.note}>In many countries sending, receiving or moving bitcoin has tax or reporting rules. They differ, and finding out yours is up to you.</Text>
+      </>}
       <Btn label="Next" disabled={!!chosen.problem} onPress={() => setPage(3)} />
     </View>
   );
@@ -352,7 +358,7 @@ export function LockFlow({ words, url, go }: { words: string; url: string; go: G
       <SumRow label="Until" value={when(locktime)} />
       <SumRow label="Network fee" value={rate ? `about ${Math.ceil(rate * 141)} sats (${SPEED_LABEL[whileOpen.feeSpeed]})` : "being worked out"} />
       <Text style={s.note}>
-        A sat is the smallest unit of bitcoin: 100,000,000 make one bitcoin. {chosen.amount === "all" ? "The fee comes out of what you lock." : "The fee is paid from what stays waiting."}
+        {chosen.amount === "all" ? "The fee comes out of what you lock." : "The fee is paid from what stays waiting."}
       </Text>
       {!showSpeeds
         ? <Btn kind="link" label="Change the fee speed" onPress={() => setShowSpeeds(true)} />
