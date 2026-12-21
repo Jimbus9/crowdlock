@@ -115,8 +115,11 @@ export const PINNED = {
 
 /** The co-signer key authority starts from, for the Crowdlocks this app ships with: declaration fingerprint → key. */
 export const ANCHORS = {
-  // The Kop Fund's co-signer key as of November 2026. A new key is handed over to from this one.
-  "3a0a0bca96ec2161d98ff9da05ae885d6b8d68e55ed412bc85dcc7fb16209b96": "03811ead45a2cf0870ba7c2d31b3ca20d2875e02b5dc91b8f3d4e55f9c86baf68b",
+  // The Kop Fund's co-signer key since revision 2 (21 December 2026), handed
+  // over to from its November key 03811ead…, which is retired and treated as
+  // exposed. Starting from the newest key means a fork signed with the old one
+  // is never believed (spec/signed-file.md: apps ship with the newest key).
+  "3a0a0bca96ec2161d98ff9da05ae885d6b8d68e55ed412bc85dcc7fb16209b96": "03f67aa138fa7e80b590f4fa941534a641aea1d73c6cd2cad26afcf84e4a015149",
   "29f943a5bf2c110200cb33d0299b00960b19f10f1942d14699aec154b39316df": "022d292cdd06b930b79f74167f14727645aa06c439323e6e4c00070524b9a80341",
 };
 
