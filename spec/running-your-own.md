@@ -331,9 +331,8 @@ or with git:
 
 Then check it, straight away. Run the script again on the file as committed:
 it must print the fingerprint your entry gives. **A mismatch is not harmless.**
-The app refuses a Crowdlock whose file doesn't check out, and a relay inbox skips
-it, so nobody's signature reaches the register until it is fixed.
-`method/relay/check.mjs` tells you whether yours does. If your
+The app refuses a Crowdlock whose file doesn't check out.
+`node method/check-crowdlocks.mjs` tells you whether yours does. If your
 repository anchors its files, the new text is anchored the first time the job
 sees it; anchor it yourself otherwise, so it can't be backdated.
 

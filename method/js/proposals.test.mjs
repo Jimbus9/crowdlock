@@ -7,7 +7,7 @@ import {
   proposalLine, proposalHash, documentHash, fieldsOf, checkProposals, phaseOf, pilePath, checkPileShape,
   PROPOSALS_FORMAT, PILE_FORMAT, destinationLine, destinationHash, attestationStatement, attestationsAreValid,
   chainIsIntact, destinationIsPermitted, attestorsOf, nextDestination, stampLine, stampHash, stampScript, stampedAt, stampsFor, ZERO_PREV, commitmentEventTemplate, commitmentFromEvent,
-  applyCommitments, emptyPile, PER_LOCK_LIMIT, applySettlement, dueToSend, noticeStatement, noticeIsGenuine, commitmentEligible,
+  stillTakingCommitments, noticeStatement, noticeIsGenuine, commitmentEligible,
 } from "./proposals.mjs";
 import { memberAddressForOwnerKey } from "./verify.mjs";
 import bitcoinMessage from "../lock/node_modules/bitcoinjs-message/index.js";
@@ -164,10 +164,8 @@ check("…and not for another proposal or Crowdlock", commitmentFromEvent(ev, in
 const done = commitmentEventTemplate({ type: "completed", proposal: hash, tx: "abcd" }, instance, 1800000000);
 check("A completed transaction event reads back", commitmentFromEvent(done, instance, hash)?.tx === "abcd");
 
-// The pile the inbox keeps.
+// Who may back a proposal: a real lock, by a member whose own signature checks.
 {
-  // A real lock and a real member: the inbox checks the lock is genuine and
-  // the member's own signature (OpenAI review 7), not just what the register says.
   const ownerK = ECPair.makeRandom({ network: bitcoin.networks.testnet });
   const ownerPub = Buffer.from(ownerK.publicKey).toString("hex");
   const coPub = crowdlock.cosigner_keys.at(-1);
@@ -175,75 +173,23 @@ check("A completed transaction event reads back", commitmentFromEvent(done, inst
   const memberAddr = memberAddressForOwnerKey(ownerPub, "tb");
   const register = { members: [{ n: 1, address: memberAddr, signature: bitcoinMessage.sign(membershipStatement(crowdlock, crowdlock.declaration.version), Buffer.from(ownerK.privateKey), true, { segwitType: "p2wpkh" }).toString("base64"), signed: "2026-11-01" }], locks: [{ ...lock, member: memberAddr }] };
   const prop = { ...p, hash };
-  const inWindow = Math.floor(Date.parse(p.opens) / 1000) + 60;
-  const ev = (tx, at = inWindow, l = lock) => ({ id: tx, ...commitmentEventTemplate({ type: "commitment", proposal: hash, record: { proposal: hash, lock: l, tx } }, instance, at) });
-  // The owner's signature is the caller's to check (the relay inbox asks the
-  // chain); here every commitment is taken as signed unless a check says not.
-  const allSigned = async (records) => records.map(() => ({ ok: true }));
-  const run = (pile, events, signed = allSigned) => applyCommitments(pile, events, { crowdlock, proposal: prop, register, nowIso: "2026-11-12T09:00:00Z", signed });
-  {
-    // The member's own signature is checked, not the register's say-so (OpenAI review 7).
-    const forged = { ...register, members: [{ ...register.members[0], signature: "x" }] };
-    const rf = await applyCommitments(emptyPile(hash), [ev("aa")], { crowdlock, proposal: prop, register: forged, nowIso: "2026-11-12T09:00:00Z", signed: allSigned });
-    check("A commitment from a member whose signature on the declaration doesn't check is refused", rf.pile.commitments.length === 0 && /has not signed version/.test(rf.outcome[0]?.reason ?? ""), rf.outcome[0]?.reason);
-    check("…and the same check says so to every reader", !commitmentEligible({ proposal: hash, lock, tx: "aa" }, { crowdlock, register: forged, proposal: prop }).ok && commitmentEligible({ proposal: hash, lock, tx: "aa" }, { crowdlock, register, proposal: prop }).ok);
-    const later = { ...prop, declaration_version: 2 };
-    check("…and one whose owner signed only an earlier version than the proposal needs", !commitmentEligible({ proposal: hash, lock, tx: "aa" }, { crowdlock, register, proposal: later }).ok);
-  }
-  const r1 = await run(emptyPile(hash), [ev("aa"), ev("aa"), ev("bb", inWindow + 5)]);
-  check("The inbox adds each commitment once, in the order it first saw them, with its own time",
-    r1.pile.commitments.length === 2 && r1.pile.commitments[0].record.tx === "aa" && r1.pile.commitments.every((c) => c.submitted === "2026-11-12T09:00:00Z"));
-  const r2 = await run(r1.pile, [ev("aa"), ev("bb")]);
-  check("…and nothing again on the next run", r2.pile === r1.pile);
-  const r3 = await run(emptyPile(hash), [ev("cc", inWindow, { ...lock, address: "tb1qnotregistered" }), ev("dd", Math.floor(Date.parse(p.opens) / 1000) - 10), ev("zz-not-hex")]);
-  check("It refuses a lock not on the register, one posted before the proposal opened, and a malformed one",
-    r3.pile.commitments.length === 0 && r3.outcome.length === 3 && r3.outcome.every((o) => !o.added), r3.outcome.map((o) => o.reason).join("; "));
-  const many = Array.from({ length: PER_LOCK_LIMIT + 2 }, (_, i) => ev(`e${i}`.replace(/[^0-9a-f]/g, "e"), inWindow + i));
-  const r4 = await run(emptyPile(hash), many);
-  check(`It keeps at most ${PER_LOCK_LIMIT} per lock, so nobody can flood the file`, r4.pile.commitments.length === PER_LOCK_LIMIT);
-  check("A completed transaction posted to the relays is not put in the pile",
-    (await run(emptyPile(hash), [{ id: "x", ...commitmentEventTemplate({ type: "completed", proposal: hash, tx: "ab" }, instance, inWindow) }])).pile.commitments.length === 0);
-
-  // Unsigned junk must not take a lock's places. Before 17 November 2026 five
-  // junk records naming a lock were enough to shut its owner out.
-  const asked = [];
-  const onlyReal = async (records) => { asked.push(...records.map((r) => r.tx)); return records.map((r) => r.tx === "ee" ? { ok: true } : { ok: false, reason: "the lock's owner has not signed it" }); };
-  const junk = Array.from({ length: PER_LOCK_LIMIT + 3 }, (_, i) => ev(`0${i}`, inWindow + i));
-  const r5 = await run(emptyPile(hash), [...junk, ev("ee", inWindow + 50)], onlyReal);
-  check("Junk the owner never signed takes none of a lock's places, and the owner's own commitment still gets in",
-    r5.pile.commitments.length === 1 && r5.pile.commitments[0].record.tx === "ee" && r5.outcome.filter((o) => !o.added).every((o) => /has not signed/.test(o.reason)));
-  const r6 = await run(emptyPile(hash), [ev("cc", inWindow, { ...lock, address: "tb1qnotregistered" }), ev("dd", Math.floor(Date.parse(p.opens) / 1000) - 10)], onlyReal);
-  check("The signature is only asked about for records that passed every other check", !asked.includes("cc") && !asked.includes("dd") && r6.pile.commitments.length === 0);
-  // Dated inside the window but first seen hours after it closed (OpenAI review H-02).
-  const closesAt = Math.floor(Date.parse(prop.closes) / 1000);
-  const late = await applyCommitments(emptyPile(hash), [ev("ab", closesAt - 1)], { crowdlock, proposal: prop, register, nowIso: new Date((closesAt + 6 * 3600) * 1000).toISOString().replace(".000Z", "Z"), signed: allSigned });
-  check("A commitment dated before the close but first seen six hours after it is refused",
-    late.pile.commitments.length === 0 && /more than an hour after the proposal closed/.test(late.outcome[0]?.reason ?? ""), late.outcome[0]?.reason);
-  const onTime = await applyCommitments(emptyPile(hash), [ev("ac", closesAt - 1)], { crowdlock, proposal: prop, register, nowIso: new Date((closesAt + 600) * 1000).toISOString().replace(".000Z", "Z"), signed: allSigned });
-  check("…but one first seen ten minutes after (an inbox briefly down) is taken", onTime.pile.commitments.length === 1);
-  let threw = false;
-  try { await applyCommitments(emptyPile(hash), [ev("aa")], { crowdlock, proposal: prop, register, nowIso: "x" }); } catch { threw = true; }
-  check("A caller that leaves the signature check out is refused, not trusted", threw);
+  const record = { proposal: hash, lock, tx: "aa" };
+  const may = (r, over = {}) => commitmentEligible(r, { crowdlock, register, proposal: prop, ...over });
+  // The member's own signature is checked, not the register's say-so.
+  const forged = { ...register, members: [{ ...register.members[0], signature: "x" }] };
+  check("A member with a real lock may back the proposal", may(record).ok, may(record).reason);
+  check("…not one whose signature on the declaration doesn't check", !may(record, { register: forged }).ok && /has not signed version/.test(may(record, { register: forged }).reason));
+  check("…nor one who signed only an earlier version than the proposal needs", !may(record, { proposal: { ...prop, declaration_version: 2 } }).ok);
+  check("A lock whose terms don't make its address may not back it", !may({ ...record, lock: { ...lock, address: "tb1qnotregistered" } }).ok);
+  const closes = Date.parse(prop.closes) / 1000;
+  check("A commitment first seen more than an hour after closing is too late", stillTakingCommitments(prop, closes + 600) && !stillTakingCommitments(prop, closes + 6 * 3600));
 }
 
-// What the co-signer does: completions published in the pile, paced, and the notice.
+// The co-signer's notice that a proposal is dead.
 {
-  const mk = (n, witness) => { const t = new bitcoin.Transaction(); t.addInput(Buffer.alloc(32, n), 0, 0xfffffffe); t.addOutput(Buffer.from("0014" + "11".repeat(20), "hex"), 1000 + n); t.setWitness(0, witness); return t.toHex(); };
-  const half = (n) => mk(n, [Buffer.alloc(0), Buffer.alloc(0), Buffer.from("aa", "hex"), Buffer.from("bb", "hex")]);
-  const full = (n) => mk(n, [Buffer.from("cc", "hex"), Buffer.alloc(0), Buffer.from("aa", "hex"), Buffer.from("bb", "hex")]);
-  const txidOf = (h) => { try { return bitcoin.Transaction.fromHex(h).getId(); } catch { return null; } };
   const cosignerKey = ECPair.makeRandom({ network: NET });
   const cl = { ...crowdlock, cosigner_keys: [Buffer.from(cosignerKey.publicKey).toString("hex")] };
-  const pile = { ...emptyPile(hash), commitments: [1, 2, 3].map((n) => ({ submitted: "2026-11-12T09:00:00Z", record: { proposal: hash, lock: {}, tx: half(n) } })) };
-  const allGood = async (candidates) => candidates.map(() => ({ ok: true }));
-  const args = { crowdlock: cl, hash, hrp: "tb", addressOf: memberAddressForOwnerKey, txidOf, nowIso: "2026-11-12T10:00:00Z", completedBy: allGood };
-  const done = await applySettlement(pile, [{ type: "completed", tx: full(2), at: 5 }, { type: "completed", tx: full(1), at: 6 }, { type: "completed", tx: full(9), at: 7 }, { type: "completed", tx: full(2), at: 8 }], args);
-  check("Completed payments are recorded in the pile, once each, and only if they complete a commitment in it",
-    done.pile.completed.length === 2 && done.outcome.some((o) => !o.added && /completes no commitment/.test(o.reason)));
-  check("They go out oldest commitment first, a few per pass", dueToSend(done.pile, 1, txidOf)[0].txid === txidOf(half(1)) && dueToSend(done.pile, 5, txidOf).length === 2);
-  const sentOne = { ...done.pile, completed: done.pile.completed.map((c, i) => i === 0 ? { ...c, sent: "x" } : c) };
-  check("…and one already sent is not sent again", dueToSend(sentOne, 5, txidOf).length === 1);
-
+  const args = { crowdlock: cl, hash, hrp: "tb", addressOf: memberAddressForOwnerKey };
   const signNotice = (k) => ({ address: addrOf(k), signature: bitcoinMessage.sign(noticeStatement(hash), Buffer.from(k.privateKey), true, { segwitType: "p2wpkh" }).toString("base64") });
   check("The notice is a fixed sentence naming the proposal", noticeStatement(hash) === `I declare proposal ${hash} dead: it did not reach its target, and I will complete none of its commitments.`);
   check("A notice signed by the co-signer is genuine; one signed by anyone else is not",
@@ -254,26 +200,6 @@ check("A completed transaction event reads back", commitmentFromEvent(done, inst
   const rotated = { ...args, crowdlock: { ...cl, cosigner_keys: [...cl.cosigner_keys, Buffer.from(newKey.publicKey).toString("hex")] } };
   check("Once the key is replaced, a notice signed by the old one is not genuine; the new one's is",
     !noticeIsGenuine(signNotice(cosignerKey), rotated).ok && noticeIsGenuine(signNotice(newKey), rotated).ok);
-  // A copy with a made-up co-signer signature has the real completion's id.
-  // Posted first, it used to be recorded and the real one then ignored.
-  const fake = (n) => mk(n, [Buffer.from("dead", "hex"), Buffer.alloc(0), Buffer.from("aa", "hex"), Buffer.from("bb", "hex")]);
-  const realOnly = async (candidates) => candidates.map((c) => c.tx === full(1) ? { ok: true } : { ok: false, reason: "the co-signer has not signed it" });
-  const mixed = await applySettlement(pile, [{ type: "completed", tx: fake(1), at: 1 }, { type: "completed", tx: full(1), at: 2 }], { ...args, completedBy: realOnly });
-  check("A completion the co-signer never signed is not recorded, and the real one posted after it is",
-    mixed.pile.completed.length === 1 && mixed.pile.completed[0].tx === full(1) && mixed.outcome.some((o) => !o.added && /co-signer has not signed/.test(o.reason)));
-  const onlyFake = await applySettlement(pile, [{ type: "completed", tx: fake(1), at: 1 }], { ...args, completedBy: realOnly });
-  check("…and with only the fake posted, the commitment stays open for the real one", !onlyFake.pile.completed && dueToSend(onlyFake.pile, 5, txidOf).length === 0);
-
-  // A notice counts only once the proposal has closed (OpenAI review H-04), and
-  // never hides a completion: one after it is recorded, marked as a breach.
-  const closed = { ...args, closes: "2026-11-12T09:00:00Z" };
-  const early = await applySettlement(pile, [{ type: "notice", notice: signNotice(cosignerKey), at: 1 }], { ...args, closes: "2026-11-25T00:00:00Z" });
-  check("A genuine notice while the proposal is still gathering is not taken", !early.pile.notice && /not closed yet/.test(early.outcome[0]?.reason ?? ""));
-  const noClose = await applySettlement(pile, [{ type: "notice", notice: signNotice(cosignerKey), at: 1 }], args);
-  check("…nor one checked without knowing when the proposal closes", !noClose.pile.notice);
-  const dead = await applySettlement(pile, [{ type: "notice", notice: signNotice(cosignerKey), at: 1 }, { type: "completed", tx: full(1), at: 2 }], closed);
-  check("After closing, a genuine notice is taken, and a completion after it is still recorded, marked as going back on it",
-    !!dead.pile.notice && dead.pile.completed?.length === 1 && dead.pile.completed[0].after_notice === true && dead.outcome.some((o) => /AFTER the co-signer declared/.test(o.reason ?? "")));
 }
 
 {

@@ -39,7 +39,7 @@ const dateSeconds = (d) => (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(
  * The records a register is made of, each with the date it carries, so they
  * can be posted again or merged with what the relays hold.
  * Returns [{ record, at }], records in the shape posted to relays (see
- * recordFromEvent in inbox.mjs), at in unix seconds or null.
+ * recordFromEvent in records.mjs), at in unix seconds or null.
  */
 export function recordsFromRegister(register) {
   const out = [];

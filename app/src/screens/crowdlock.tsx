@@ -18,7 +18,7 @@ import {
 // @ts-ignore — plain module
 import { TEST_APP_URL } from "../build.mjs";
 // @ts-ignore — plain module
-import { postToRelays, announce, fetchAnnouncements, fetchAllSignedFiles } from "../relays.mjs";
+import { postToRelays, fetchAnnouncements, fetchAllSignedFiles } from "../relays.mjs";
 import { loadAddedCrowdlocks, saveAddedCrowdlocks, loadSavedLocks, loadSeenKeys, saveSeenKeys, loadExpectedKeys, saveExpectedKeys, loadSeenRules, saveSeenRules, loadSeenLocks, saveSeenLocks, loadSignedFile, loadLinkedAnchor, saveLinkedAnchor } from "../storage";
 import { NETWORK, IS_TEST_MONEY, chain } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
@@ -287,7 +287,7 @@ function MyLocks({ account, c, onLock, onHome, onAll, all = false, paused = fals
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const viaRelays = Array.isArray(c.crowdlock.relays);
   // Locks already posted to the relays while this page is open, so opening it
-  // again does not post them again and again. The inbox ignores repeats anyway.
+  // again does not post them again and again. Repeats are ignored anyway.
   const posted = useRef(new Set<string>());
 
   /** Put a lock on the register: through the relays if the Crowdlock names them, else its lock endpoint. */

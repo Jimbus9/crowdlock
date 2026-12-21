@@ -17,13 +17,13 @@ General to any Crowdlock. Nothing in these files names Liverpool.
 | The seven general documents: membership record, counting rule, lock, proposal and settlement, commitment, destinations, signed file | `spec/*.md` (`spec/*.html` are the same documents as web pages, built from them) |
 | How to run your own Crowdlock, and how to make a co-signer key | `spec/running-your-own.md` |
 | Checking a membership signature, and reading a Crowdlock's file | `method/js/verify.mjs`, `method/js/crowdlock.mjs` |
-| Accepting a registration or a lock, and deciding whether it counts | `method/js/append.mjs`, `method/js/lockrecord.mjs`, `method/js/inbox.mjs`, `method/js/relayhealth.mjs` |
+| How a record travels on the relays, accepting a registration or a lock, and deciding whether it counts | `method/js/records.mjs`, `method/js/append.mjs`, `method/js/lockrecord.mjs` |
 | The lock script, commitments and taproot (taproot is built but not in use) | `method/lock/` |
 | Making a co-signer key, offline | `method/cosigner/` |
 | Anchoring the declaration in Bitcoin | `method/anchor/` |
 | Signing a Crowdlock's rules, and telling the real ones from a copy | `method/js/rulebook.mjs` (`spec/signed-file.md`) |
 | Building the register, and a proposal's pile, from the records on the relays | `method/js/rebuild.mjs`, `method/js/pile.mjs` |
-| The relay inbox: the older way, a job that collects records into a repository. Kept for a Crowdlock run from one; the app needs none | `method/relay/` |
+| Whether every Crowdlock file here checks out | `method/check-crowdlocks.mjs` |
 | The licence: code MIT, documents CC BY 4.0 | `LICENSE`, `spec/LICENSE` |
 
 ## 2. The test Crowdlock and the tests' copy of The Kop Fund
@@ -31,8 +31,6 @@ General to any Crowdlock. Nothing in these files names Liverpool.
 | What | Where |
 | --- | --- |
 | The test Crowdlock on testnet4, with its own throwaway declaration | `crowdlocks/kop-fund-testnet4.json`, `crowdlocks/test/` (listed in `crowdlocks/index.json`) |
-| The relay inbox that served it until 24 November 2026. **Switched off**: phones build its register from the relays | `.github/workflows/relay-inbox.yml`, `register-history.yml` |
-| The relay inbox's own state | `method/relay/health.json`, `method/relay/announced.json`, `method/relay/VERSION` |
 | A **frozen** copy of The Kop Fund's Crowdlock file, register, destinations and declaration, used by the tests as a real mainnet Crowdlock. Not the live register | `method/fixtures/the-kop-fund/` |
 | The declaration The Kop Fund's members sign, with its Bitcoin timestamp | `spec/declaration-v1.txt`, `spec/declaration-v1.txt.ots` |
 
@@ -66,6 +64,8 @@ Each app lists, opens and starts only Crowdlocks on its own network. Which one a
 | "Check the connection" | `app/src/connection.mjs` |
 | Tests, including a private test chain and a pretend Ledger | `app/test-chain/` |
 
+Until December 2026 a job on GitHub, the relay inbox, collected every record into a register kept here. It was removed on 21 December 2026. Its last version is in this repository's history at commit `b49be6e` (`method/relay/`, `method/js/inbox.mjs`).
+
 ## Running the checks
 
 **The list of checks that must pass is `.github/workflows/checks.yml`.** It runs on every push; read it rather than a copy of it, because this section can fall behind.
@@ -77,7 +77,6 @@ To run them yourself, install each part's dependencies first with `npm ci` in th
 | `method/lock/` (first: other tests use its libraries) | `node selftest.mjs && node taproot.test.mjs && node commitment.test.mjs` |
 | the repository root | `for t in method/js/*.test.mjs; do node "$t" || break; done` |
 | `method/cosigner/` | `node cosigner.test.mjs` |
-| `method/relay/` | `npm test` |
 | `method/anchor/` | `node anchor.test.mjs` |
 | `app/`, then `app/test-chain/` (use `npm ci --ignore-scripts` there) | in `app/test-chain/`: `npm test`; in `app/`: `npx tsc --noEmit -p .` |
 

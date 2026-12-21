@@ -11,8 +11,8 @@
 
 import { sha256 } from "./vendor/noble-hashes/sha256.js";
 import { verifyMembership, memberAddressForOwnerKey, canonicalAddress } from "./verify.mjs";
-import { versionOf, hasSigned } from "./crowdlock.mjs";
-import { lockScript, lockIsGenuine, hrpFor, hasSignedVerified } from "./lockrecord.mjs";
+import { versionOf } from "./crowdlock.mjs";
+import { lockIsGenuine, hrpFor, hasSignedVerified } from "./lockrecord.mjs";
 
 export const PROPOSALS_FORMAT = "crowdlock-proposals/1";
 export const PILE_FORMAT = "crowdlock-commitments/1";
@@ -365,7 +365,7 @@ export function nextDestination(file, { address, text, now = new Date() }) {
 // ---------------------------------------------------------------------------
 
 export const PROPOSAL_TAG = "y";
-const RECORD_KIND = 3713; // method/js/inbox.mjs
+const RECORD_KIND = 3713; // records.mjs
 
 /** A commitment (the owner's half) or a completed one (the co-signer's), as a Nostr event template. */
 export function commitmentEventTemplate({ type, proposal, record, tx, notice }, fingerprint, createdAt) {
@@ -397,28 +397,17 @@ export function commitmentFromEvent(event, fingerprint, proposal) {
 }
 
 // ---------------------------------------------------------------------------
-// The pile, kept in the repository by the relay inbox (spec/proposal-and-
-// settlement.md, "Where the pile lives"). The inbox records what arrived and
-// when. Every reader — the app, the co-signer, the register page — checks
-// every commitment in full before counting or completing it. What the inbox
-// does refuse keeps the file honest and small: a commitment for a lock that
-// is not on the register, one posted outside the proposal's gathering window,
-// a malformed one, a copy of one already there, more than a handful per lock,
-// and one the lock's owner has not signed.
-//
-// That last check is the caller's (`signed`, below), because a signature
-// covers the amount of the coin it spends and so needs the chain. It is here
-// because anybody can post to the relays: without it, five unsigned records
-// naming somebody else's lock used up that lock's five places.
+// The pile: the commitments posted for a proposal (spec/proposal-and-
+// settlement.md, "Where the pile lives"). Every reader — the app, the
+// co-signer, a website — checks every commitment in full before counting or
+// completing it (pile.mjs adds them up).
 // ---------------------------------------------------------------------------
-
-export const PER_LOCK_LIMIT = 5;
 
 /**
  * How long after a proposal closes a commitment posted before the close may
- * still be taken, measured by when the repository (or a reader) first sees
- * it, not by the time its poster wrote on it, which anyone can set. Covers an
- * inbox that was briefly down.
+ * still be taken, measured by when a reader first sees it, not by the time its
+ * poster wrote on it, which anyone can set. (For a Crowdlock kept in a
+ * repository; see pile.mjs, noRepository.)
  */
 export const LATE_GRACE = 3600;
 
@@ -426,9 +415,6 @@ export const LATE_GRACE = 3600;
 export function stillTakingCommitments(proposal, nowSeconds) {
   return nowSeconds < Date.parse(proposal.closes) / 1000 + LATE_GRACE;
 }
-const MAX_TX_HEX = 4000;
-
-const KEY66 = /^0[23][0-9a-f]{64}$/;
 
 /**
  * A posted commitment record, reduced to the parts a commitment has and
@@ -450,33 +436,13 @@ export function cleanRecord(r) {
   return out;
 }
 
-/**
- * Does the remainder lock a record declares make the output its payment
- * sends the remainder to? `script` is that output's script, as hex. The
- * owner's signature covers the output but not the declaration beside it,
- * and every reader needs the declaration to check the output, so a copy
- * declaring another lock is a different, useless record.
- */
-function remainderProblem(remainder, script, lock, crowdlock) {
-  if (!remainder) return "its payment returns a remainder, but the record names no remainder lock to check it against";
-  if (!KEY66.test(remainder.owner_pubkey) || !KEY66.test(remainder.cosigner_pubkey) || !(remainder.locktime > 0)) return "its remainder lock's terms do not make a lock";
-  if (remainder.owner_pubkey !== lock.owner_pubkey) return "its remainder lock has a different owner";
-  if (remainder.locktime < lock.locktime) return "its remainder lock opens earlier than the lock it spends";
-  if (!(crowdlock.cosigner_keys ?? []).some((k) => String(k).toLowerCase() === remainder.cosigner_pubkey)) return "its remainder lock is not co-signed by this Crowdlock";
-  let made;
-  try {
-    made = "0020" + Array.from(sha256(lockScript({ ownerPubkey: remainder.owner_pubkey, cosignerPubkey: remainder.cosigner_pubkey, locktime: remainder.locktime })), (b) => b.toString(16).padStart(2, "0")).join("");
-  } catch { return "its remainder lock's terms do not make a lock"; }
-  return made === script ? null : "its payment does not return the remainder to the remainder lock the record names";
-}
-
 // ---------------------------------------------------------------------------
 // Commitments that are only on the relays.
 //
 // Anybody can post to the relays. A stranger could post hundreds naming
 // made-up locks, and if a reader asked the block explorer about each, the
 // explorer would turn it away before it reached a real one. So a reader looks
-// only at those the inbox itself could take: from a real lock on this
+// only at these: from a real lock on this
 // register, by a member who may back the proposal, a few per lock.
 // ---------------------------------------------------------------------------
 
@@ -506,11 +472,10 @@ export function relayOnlyCommitments(found, { crowdlock, register, inPile = new 
     const on = locks.get(address);
     if (!on || on.owner_pubkey !== r.lock.owner_pubkey || on.cosigner_pubkey !== r.lock.cosigner_pubkey || on.locktime !== r.lock.locktime) continue;
     // Posted while the proposal was gathering, and by a member who may back
-    // it: what the repository's inbox would take.
+    // it.
     if (proposal) {
-      // The inbox's own window, to the second: the hour's grace after closing
-      // is for the inbox to see a post made before closing, never for a
-      // post made after it.
+      // To the second: the hour's grace after closing is for seeing a post
+      // made before closing, never for a post made after it.
       if (!(Number.isFinite(it.at) && it.at >= Date.parse(proposal.opens) / 1000 && it.at < Date.parse(proposal.closes) / 1000)) continue;
       if (!commitmentEligible(r, { crowdlock, register, proposal, hrp }).ok) continue;
     }
@@ -526,7 +491,7 @@ export function relayOnlyCommitments(found, { crowdlock, register, inPile = new 
 }
 
 /**
- * May this commitment back this proposal? The same answer for the inbox, the
+ * May this commitment back this proposal? The same answer for the
  * app, the website and the co-signer's final check, which all call this. Its
  * lock must be on the register with exactly these terms and
  * genuine, and the lock's owner, re-derived from its key, must be a member
@@ -547,145 +512,6 @@ export function commitmentEligible(record, { crowdlock, register, proposal, hrp 
     return no(`its owner has not signed version ${needs} of the declaration, which this proposal was published under`);
   }
   return { ok: true };
-}
-
-/** A new, empty pile for a proposal. */
-export function emptyPile(hash) {
-  return { format: PILE_FORMAT, proposal: hash, commitments: [] };
-}
-
-/**
- * Add the commitments found in relay events to a proposal's pile.
- *
- *   pile       the pile file as it stands (or emptyPile(hash))
- *   events     Nostr events from the Crowdlock's relays, any order
- *   crowdlock  the parsed Crowdlock file
- *   proposal   a checked proposal (checkProposals)
- *   register   the Crowdlock's register, for its locks
- *   nowIso     when this run is, as "YYYY-MM-DDTHH:MM:SSZ": the time recorded
- *              as `submitted`. The repository's own clock decides the order,
- *              not the time a poster wrote on the event, which anyone can set.
- *
- * Returns { pile, outcome }; the pile is the same object if nothing was added.
- */
-/**
- * Take the commitments posted for one proposal into its pile.
- *
- *   signed: async (records) => [{ ok: true } | { ok: false, reason }], one
- *           answer per record in the same order: did the lock's owner sign
- *           it? It is only asked about records that passed every check
- *           above it, so strangers' junk costs the caller as little as
- *           possible. Required: a caller that leaves it out is refused.
- */
-export async function applyCommitments(pile, events, { crowdlock, proposal, register, nowIso, signed, readTx = null }) {
-  if (typeof signed !== "function") throw new Error("applyCommitments needs a check that each commitment is signed by its lock's owner");
-  const fingerprint = crowdlock.declaration.sha256;
-  const opens = Date.parse(proposal.opens) / 1000, closes = Date.parse(proposal.closes) / 1000;
-  const settles = Date.parse(proposal.settles_by) / 1000;
-  // `readTx(hex)` gives { txid, coin, hex } (method/relay/signed.mjs). With it,
-  // copies are told apart by id rather than by text, one coin counts once, and
-  // what is kept is the payment's standard encoding: the same payment written
-  // another way is the same payment.
-  // Copies whose signatures are junk share an id with the real one, so the id
-  // only rules out a record once one with that id has been taken.
-  const keyOf = (tx) => (readTx ? readTx(tx)?.txid ?? tx : tx);
-  const taken = new Set(pile.commitments.map((c) => keyOf(c.record.tx)));
-  // What has been judged already this pass: the whole record, not its
-  // payment alone. A record is refused for what it says beside the payment
-  // as often as for the payment, and anyone can post a member's payment with
-  // those parts changed: remembered by the payment alone, a refused copy dated
-  // a second earlier would hide the member's real record on every pass.
-  const known = new Set();
-  const coins = new Set(readTx ? pile.commitments.map((c) => readTx(c.record.tx)?.coin).filter(Boolean) : []);
-  const perLock = new Map();
-  for (const c of pile.commitments) perLock.set(c.record.lock?.address, (perLock.get(c.record.lock?.address) ?? 0) + 1);
-  const locks = new Map((register?.locks ?? []).map((l) => [l.address, l]));
-  const outcome = [];
-  const added = [];
-  const sorted = [...events].sort((a, b) => a.created_at - b.created_at || String(a.id).localeCompare(String(b.id)));
-
-  // First, everything that can be judged without the chain. (`at` keeps the
-  // outcome in the order the records were posted, whichever step judged them.)
-  const waiting = [];
-  let at = 0;
-  for (const e of sorted) {
-    const item = commitmentFromEvent(e, fingerprint, proposal.hash);
-    if (!item || item.type !== "commitment") continue;
-    if (typeof item.record?.tx !== "string") continue;
-    if (taken.has(keyOf(item.record.tx))) continue; // already in the pile
-    // Only the parts a commitment has are judged and kept.
-    const r = cleanRecord(item.record);
-    const lockAddress = typeof item.record.lock?.address === "string" ? item.record.lock.address : undefined;
-    const key = r ? JSON.stringify(r) : `?${JSON.stringify(item.record).slice(0, 9000)}`;
-    if (known.has(key)) continue; // posted to two relays
-    const here = at++;
-    const refuse = (reason) => { outcome.push({ at: here, added: false, lock: lockAddress, reason }); known.add(key); };
-    if (!r) { refuse("it is not a commitment record: its lock's terms are missing or malformed"); continue; }
-    if (r.tx.length > MAX_TX_HEX || !/^[0-9a-f]+$/.test(r.tx) || r.tx.length % 2) { refuse("its transaction is not hex of a sensible size"); continue; }
-    const read = readTx ? readTx(r.tx) : null;
-    if (readTx && !read) { refuse("its transaction cannot be read, or does not spend exactly one coin"); continue; }
-    if (read?.inputScript) { refuse("its input carries a script, which a spend of a lock never does — the network would not take it"); continue; }
-    // The time on a post is its poster's, not the record's: this refusal is
-    // of the post, and the same record posted again inside the window is
-    // looked at afresh. (Remembering it by the record let a stranger's copy
-    // of a member's commitment, dated before the proposal opened, hide the
-    // member's own post on every pass.)
-    if (!(item.at >= opens && item.at < closes)) { outcome.push({ at: here, added: false, lock: lockAddress, reason: "it was posted outside the proposal's gathering window" }); continue; }
-    if (!stillTakingCommitments(proposal, Date.parse(nowIso) / 1000)) { refuse("the repository first saw it more than an hour after the proposal closed, whatever time it gives itself"); continue; }
-    const onRegister = locks.get(lockAddress);
-    if (!onRegister || onRegister.owner_pubkey !== r.lock.owner_pubkey || onRegister.cosigner_pubkey !== r.lock.cosigner_pubkey || onRegister.locktime !== r.lock.locktime) {
-      refuse("its lock is not on this Crowdlock's register"); continue;
-    }
-    // Its lock must stay shut until settling ends, or its owner could take
-    // the money home first. A lock dated by block height is for a private
-    // test chain only: anywhere else it is refused, because it may already
-    // be open.
-    if (onRegister.locktime < 500000000 && crowdlock.network !== "regtest") {
-      refuse("its lock is dated by block height, which only a private test chain uses, so its money isn't committed"); continue;
-    }
-    if (onRegister.locktime >= 500000000 && !(onRegister.locktime > settles + settleMargin(crowdlock.network))) {
-      refuse("its lock opens before this proposal's settling ends, or within a week of it, so its money isn't committed"); continue;
-    }
-    // Committing needs the version the proposal was published under. A lock
-    // still counts in the total whatever its owner has signed; only backing
-    // this purchase needs their agreement to the text it was proposed under.
-    const eligible = commitmentEligible(r, { crowdlock, register, proposal });
-    if (!eligible.ok) { refuse(eligible.reason); continue; }
-    if ((perLock.get(lockAddress) ?? 0) >= PER_LOCK_LIMIT) { refuse(`that lock already has ${PER_LOCK_LIMIT} commitments in the pile`); continue; }
-    // The remainder lock, which the owner's signature does not cover: it must
-    // be the lock the payment's own remainder output pays, or every reader
-    // would refuse the record and the real one could never take its place.
-    if (read && Array.isArray(read.outputs)) {
-      if (read.outputs.length === 3) {
-        const problem = remainderProblem(r.remainder, read.outputs[1], onRegister, crowdlock);
-        if (problem) { refuse(problem); continue; }
-      } else delete r.remainder; // nothing is returned, so there is nothing for it to describe
-    }
-    known.add(key);
-    waiting.push({ r: read ? { ...r, tx: read.hex } : r, id: read?.txid ?? r.tx, coin: read?.coin ?? null, lockAddress, member: onRegister.member, here });
-  }
-
-  // Then the owner's signature, for those still standing. Only a signed
-  // commitment takes one of a lock's places, so nobody but the owner can use
-  // them up.
-  const verdicts = waiting.length ? await signed(waiting.map((w) => w.r)) : [];
-  waiting.forEach(({ r, id, coin, lockAddress, member, here }, i) => {
-    const v = verdicts[i];
-    if (!v || v.ok !== true) { outcome.push({ at: here, added: false, lock: lockAddress, reason: v?.reason ?? "it could not be checked" }); return; }
-    if (taken.has(id)) return; // the same payment, written another way
-    taken.add(id);
-    // One coin, one commitment: the earlier stands (spec/commitment-format.md).
-    if (coin && coins.has(coin)) { outcome.push({ at: here, added: false, lock: lockAddress, reason: "an earlier commitment in the pile already spends that coin" }); return; }
-    if (coin) coins.add(coin);
-    if ((perLock.get(lockAddress) ?? 0) >= PER_LOCK_LIMIT) { outcome.push({ at: here, added: false, lock: lockAddress, reason: `that lock already has ${PER_LOCK_LIMIT} commitments in the pile` }); return; }
-    perLock.set(lockAddress, (perLock.get(lockAddress) ?? 0) + 1);
-    added.push({ submitted: nowIso, record: r });
-    outcome.push({ at: here, added: true, lock: lockAddress, member });
-  });
-  outcome.sort((a, b) => a.at - b.at);
-  for (const o of outcome) delete o.at;
-  if (!added.length) return { pile, outcome };
-  return { pile: { ...pile, commitments: [...pile.commitments, ...added] }, outcome };
 }
 
 // ---------------------------------------------------------------------------
@@ -714,99 +540,4 @@ export function noticeIsGenuine(notice, { crowdlock, hash, hrp, addressOf }) {
   if (!keys.length || notice?.address !== addressOf(keys[keys.length - 1], hrp)) return { ok: false, reason: "it is not signed by this Crowdlock's current co-signer key" };
   const r = verifyMembership({ address: notice.address, signature: notice.signature, message: noticeStatement(hash), hrp });
   return r.valid ? { ok: true, reason: "" } : { ok: false, reason: `its signature does not verify — ${r.reason}` };
-}
-
-/**
- * Record what the co-signer has done, in the pile: completed transactions
- * (published, so anyone can broadcast them) and a failure notice.
- *
- *   items     commitmentFromEvent results of type "completed" and "notice"
- *   txidOf    (hex) => the transaction's id, or null if it won't parse —
- *             injected, so this file needs no transaction library
- *
- *   completedBy  async ([{ tx, record }]) => [{ ok: true } | { ok: false, reason }]:
- *             is each of these the commitment `record`, signed by its
- *             lock's owner and by the co-signer? Required; the caller
- *             asks the chain (method/relay/signed.mjs).
- *
- * A completed transaction is recorded only if its id is the id of a
- * commitment already in the pile (the id leaves out the signatures, so a
- * completion and its commitment share it) and both signatures are on it:
- * nothing else can be smuggled in, and a fake cannot take the real one's place.
- * A notice is recorded once, if genuine; after it, no completion is recorded.
- */
-export async function applySettlement(pile, items, { crowdlock, hash, hrp, addressOf, txidOf, nowIso, completedBy, canonical = (h) => h, closes = null }) {
-  if (typeof completedBy !== "function") throw new Error("applySettlement needs a check that each completed payment is signed by the owner and the co-signer");
-  // A completion is kept, and so sent, in its standard encoding (`canonical`):
-  // a copy written another way has the same id, and the network refuses it,
-  // so a copy posted first must not take the real one's place.
-  items = items.map((it) => (it.type === "completed" ? { ...it, tx: canonical(it.tx) ?? it.tx } : it));
-  const outcome = [];
-  let next = pile;
-  const ids = new Map();
-  for (const c of pile.commitments) { const id = txidOf(c.record.tx); if (id) ids.set(id, c); }
-  const done = new Set((pile.completed ?? []).map((c) => c.txid));
-  const sorted = [...items].sort((a, b) => a.at - b.at);
-
-  // A payment's id does not cover its signatures, so a copy of a commitment
-  // with a made-up co-signer signature has the id of the real completion.
-  // Each candidate is therefore checked: completedBy is asked, once, about
-  // every "completed" record that matches a commitment not yet completed.
-  //   completedBy: async ([{ tx, record }]) => [{ ok: true } | { ok: false, reason }]
-  const candidates = [];
-  const asked = new Set();
-  for (const it of sorted) {
-    if (it.type !== "completed" || asked.has(it.tx)) continue;
-    const id = txidOf(it.tx);
-    if (!id || done.has(id) || !ids.has(id)) continue;
-    asked.add(it.tx);
-    candidates.push({ tx: it.tx, record: ids.get(id).record });
-  }
-  const answers = candidates.length ? await completedBy(candidates) : [];
-  const verdict = new Map(candidates.map((c, i) => [c.tx, answers[i]]));
-
-  const judged = new Set();
-  for (const it of sorted) {
-    if (it.type === "notice") {
-      if (next.notice) continue;
-      // A proposal can only fail once gathering is over: a notice while it is
-      // still gathering is not taken.
-      if (!(closes && Date.parse(nowIso) >= Date.parse(closes))) { outcome.push({ added: false, kind: "notice", reason: "the proposal has not closed yet, so it cannot have failed" }); continue; }
-      const g = noticeIsGenuine(it.notice, { crowdlock, hash, hrp, addressOf });
-      if (!g.ok) { outcome.push({ added: false, kind: "notice", reason: g.reason }); continue; }
-      next = { ...next, notice: { ...it.notice, statement: noticeStatement(hash), published: nowIso } };
-      outcome.push({ added: true, kind: "notice" });
-    } else if (it.type === "completed") {
-      const id = txidOf(it.tx);
-      if (!id || done.has(id)) continue;
-      if (!ids.has(id)) { outcome.push({ added: false, kind: "completed", reason: "it completes no commitment in the pile" }); continue; }
-      if (judged.has(it.tx)) continue; // the same record, from a second relay
-      judged.add(it.tx);
-      const v = verdict.get(it.tx);
-      // Not recorded, and its commitment stays open for the real completion.
-      if (!v || v.ok !== true) { outcome.push({ added: false, kind: "completed", txid: id, reason: v?.reason ?? "it could not be checked" }); continue; }
-      done.add(id);
-      // A completion signed by both is recorded even after a notice: it is
-      // evidence the co-signer went back on its word, and must not be hidden.
-      const breach = !!next.notice;
-      next = { ...next, completed: [...(next.completed ?? []), { txid: id, tx: it.tx, published: nowIso, ...(breach ? { after_notice: true } : {}) }] };
-      outcome.push({ added: true, kind: "completed", txid: id, ...(breach ? { reason: "completed AFTER the co-signer declared this proposal dead" } : {}) });
-    }
-  }
-  return { pile: next, outcome };
-}
-
-/**
- * Which completed transactions to send this pass: those not yet sent, in the
- * order their commitments were submitted, at most `limit` — so a large
- * settlement goes out a few at a time over many passes rather than all at
- * once (spec: "Pacing is not optional").
- */
-export function dueToSend(pile, limit, txidOf) {
-  const order = new Map(pile.commitments.map((c, i) => [txidOf(c.record.tx), i]));
-  // One the co-signer completed after declaring the proposal dead is kept on
-  // the record as evidence, never sent from here.
-  return (pile.completed ?? []).filter((c) => !c.sent && !c.after_notice)
-    .sort((a, b) => (order.get(a.txid) ?? 1e9) - (order.get(b.txid) ?? 1e9))
-    .slice(0, limit);
 }

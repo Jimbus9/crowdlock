@@ -57,7 +57,7 @@ export async function readPile({ crowdlock, register, destinations, proposal: p,
 
   // Relay-only commitments count until an hour after closing; after that only
   // the repository's record does, since a late one could carry any date. And
-  // only those the inbox itself would take (relayOnlyCommitments).
+  // only those relayOnlyCommitments passes.
   const relaysCount = stillTakingCommitments(p, now / 1000);
   const fromRelays = relayOnlyCommitments(await relayItems(), { crowdlock, register, inPile, proposal: p });
   // With no repository, the relays are the whole record: earliest first, by
@@ -111,8 +111,7 @@ export async function readPile({ crowdlock, register, destinations, proposal: p,
       }
       pile.refused.push(v.reason); continue;
     }
-    // The inbox's own test of who may back this proposal, for the
-    // repository's record too.
+    // Who may back this proposal, asked of the repository's record too.
     const eligible = commitmentEligible(it.record, { crowdlock, register, proposal: p });
     if (!eligible.ok) { pile.refused.push(eligible.reason); continue; }
     if (v.coin && counted.has(v.coin)) { pile.refused.push("an earlier commitment already spends the same coin, and only one can be paid"); continue; }

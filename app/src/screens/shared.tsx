@@ -108,7 +108,7 @@ export const SIGNED_WAIT_MS = 20 * 60 * 1000;
 
 /**
  * Versions signed in this app session and sent, but not yet on the register
- * (the relay inbox takes a few minutes). Without this, the page asks again
+ * (relays can take a few minutes). Without this, the page asks again
  * straight after signing. Forgotten when the app closes; by then the register
  * has it, or the card comes back, which is the honest answer.
  */

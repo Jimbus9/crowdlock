@@ -62,7 +62,7 @@ export function SignScreen({ words, url, go }: { words: string; url: string; go:
     try { signature = await signStatementWith(await signingAccount(account), c.statement); }
     catch (e: any) { setResult({ ok: false, text: String(e.message ?? e) }); setBusy(false); return; }
     // A Crowdlock that names relays takes its members from there: posted
-    // publicly, collected by its own repository within a few minutes.
+    // publicly, and every phone builds the register from there.
     if (Array.isArray(c.crowdlock.relays)) {
       const p = await postToRelays(c.crowdlock, { type: "join", address: account.address, signature });
       setResult(p.ok

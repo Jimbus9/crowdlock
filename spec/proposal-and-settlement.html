@@ -276,10 +276,11 @@ Settlement does not depend on any one party staying available.</li>
 <li>Broadcasting is <strong>paced across days</strong>, and preferentially into quiet periods.</li>
 </ol>
 <p>How the reference implementation paces: a co-signer completing a handful (25
-or fewer) sends them at once. More than that are published to the relays only;
-the repository&#39;s inbox records them in the pile and broadcasts at most 25 a
-pass, every few minutes, oldest commitment first, until each is on the
-network. (Choosing quiet periods is not yet done.)</p>
+or fewer) sends them at once. More than that are published to the relays only,
+fully signed, and <strong>nothing broadcasts them yet</strong>: until December 2026 a job in
+the Crowdlock&#39;s repository did, 25 at a time. A settlement that size needs a
+replacement first. Until each payment is on the network the seller has not been
+paid.</p>
 <h3 id="pacing-is-not-optional">Pacing is not optional</h3>
 <p>One transaction per supporter means a hundred thousand supporters is a hundred
 thousand transactions — roughly thirteen blocks&#39; worth of the entire Bitcoin
@@ -408,6 +409,11 @@ page where a supporter chooses a lock length, not buried here.</p>
 </code></pre>
 <p>Each <code>record</code> is a commitment in the commitment format. <code>submitted</code> is when the
 repository first received it, which is the order oversubscription settles in.</p>
+<p><strong>This part is for a Crowdlock kept in a repository.</strong> One with signed rules has
+no pile file: every reader builds the pile from the relays
+(<code>method/js/pile.mjs</code>). The reference job that kept the file, the relay inbox,
+was removed on 21 December 2026 and is in the history of the reference
+repository; the rules below are what any such job must do.</p>
 <p>The repository&#39;s relay inbox keeps this file. It records what arrived and when;
 it refuses a commitment whose lock is not on the register, one whose lock is
 dated by block height (on any real network), one whose lock

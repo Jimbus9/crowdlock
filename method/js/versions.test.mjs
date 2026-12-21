@@ -25,8 +25,9 @@ import {
 } from "./crowdlock.mjs";
 import { addSignature, addRegistration } from "./append.mjs";
 import { lockAddress, hrpFor } from "./lockrecord.mjs";
-import { applyRecords, recordEventTemplate } from "./inbox.mjs";
-import { proposalLine, proposalHash, fieldsOf, checkProposals, applyCommitments, commitmentEventTemplate, PROPOSALS_FORMAT, emptyPile } from "./proposals.mjs";
+import { recordEventTemplate, recordFromEvent } from "./records.mjs";
+import { rebuildRegister, recordsFromRegister } from "./rebuild.mjs";
+import { proposalLine, proposalHash, fieldsOf, checkProposals, commitmentEligible, PROPOSALS_FORMAT } from "./proposals.mjs";
 import { proposalLine as referenceLine } from "../lock/commitment.mjs";
 
 const ECPair = ECPairFactory(ecc);
@@ -131,16 +132,17 @@ check("The register still agrees with the Crowdlock", checkRegisterFiles(v2, { r
 check("A register naming a version the Crowdlock doesn't publish is caught",
   !checkRegisterFiles(v1, { registrations: reg }).ok);
 
-// --- Through the relay inbox ------------------------------------------------
+// --- Through the relays -----------------------------------------------------
 
-const ev = (record, t) => ({ ...recordEventTemplate(record, v1.declaration.sha256, t), id: String(t) });
-const inbox = await applyRecords(before, [
-  ev({ type: "join", address: a.address, signature: a.sign(membershipStatement(v2)) }, 100),
-  ev({ type: "join", address: c.address, signature: c.sign(membershipStatement(v2)) }, 101),
-], { crowdlock: v2, now: 1800000000, today, confirmedSats: async () => 0 });
-const got = inbox.outcome.map((o) => `${o.added}:${o.n}:${o.version}:${o.resigned}`).join(" ");
-check("The inbox takes a re-signature and a new join, on the same relay record type",
-  got === "true:1:2:true true:3:2:false", got);
+const read = (record, t) => ({ record: recordFromEvent(recordEventTemplate(record, v1.declaration.sha256, t), v1.declaration.sha256), at: t });
+const rebuilt = rebuildRegister([
+  ...recordsFromRegister(before),
+  read({ type: "join", address: a.address, signature: a.sign(membershipStatement(v2)) }, 4000000000),
+  read({ type: "join", address: c.address, signature: c.sign(membershipStatement(v2)) }, 4000000001),
+], v2).register;
+const row = (m) => rebuilt.members.find((x) => x.address === m.address);
+check("A register built from the relays takes a re-signature and a new join, on the same record type",
+  (row(a)?.version ?? 1) === 1 && row(a)?.also_signed?.some((x) => x.version === 2) && row(c)?.version === 2, JSON.stringify([row(a)?.also_signed?.length, row(c)?.version]));
 
 // --- Proposals ----------------------------------------------------------------
 
@@ -170,25 +172,17 @@ check("…and is refused by one that doesn't",
   !checkProposals({ format: PROPOSALS_FORMAT, instance: v1.declaration.sha256, proposals: [pv2] }, v1).ok);
 
 // Commitments: the guard is on who signed what, not on the lock.
-// Real locks and a real signature for b: the inbox checks both (OpenAI review 7).
+// Real locks and a real signature for b: both are checked.
 const lockOf = (m, n) => ({ address: lockAddress({ ownerPubkey: m.pubkey, cosignerPubkey: v1.cosigner_keys[0], locktime: 1900000000 + n }, hrpFor(v1.network)), owner_pubkey: m.pubkey, cosigner_pubkey: v1.cosigner_keys[0], locktime: 1900000000 + n, member: m.address });
 const regWithLocks = { ...before, members: [...before.members, { n: 2, address: b.address, signature: b.sign(membershipStatement(v2)), signed: today, version: 2 }],
   locks: [lockOf(a, 1), lockOf(b, 2)] };
-const commit = (lock, p, t) => ({ ...commitmentEventTemplate({ type: "commitment", proposal: p.hash,
-  record: { proposal: p.hash, tx: (t % 256).toString(16).padStart(2, "0") + "00", lock: { address: lock.address, owner_pubkey: lock.owner_pubkey, cosigner_pubkey: lock.cosigner_pubkey, locktime: lock.locktime } } },
-  v1.declaration.sha256, t), id: `c${t}` });
-const t = Date.parse("2027-02-05T00:00:00Z") / 1000;
-const signed = async (records) => records.map(() => ({ ok: true })); // the owner's signature is the relay inbox's to check
-const out = await applyCommitments(emptyPile(pv2.hash), [commit(regWithLocks.locks[0], pv2, t), commit(regWithLocks.locks[1], pv2, t + 1)],
-  { crowdlock: v2, proposal: pv2, register: regWithLocks, nowIso: "2027-02-05T00:00:00Z", signed });
+const may = (lock, p) => commitmentEligible({ proposal: p.hash, tx: "00", lock }, { crowdlock: v2, register: regWithLocks, proposal: p });
+const [lockA, lockB] = regWithLocks.locks;
 check("Committing to a version-2 proposal: refused for a member who signed only version 1, taken for one who signed version 2",
-  out.outcome.length === 2 && !out.outcome[0].added && /not signed version 2/.test(out.outcome[0].reason) && out.outcome[1].added,
-  out.outcome.map((o) => o.reason ?? "added").join("; "));
+  !may(lockA, pv2).ok && /not signed version 2/.test(may(lockA, pv2).reason) && may(lockB, pv2).ok, may(lockB, pv2).reason ?? "");
 const pv1 = prop({});
-const out1 = await applyCommitments(emptyPile(pv1.hash), [commit(regWithLocks.locks[0], pv1, t), commit(regWithLocks.locks[1], pv1, t + 1)],
-  { crowdlock: v2, proposal: pv1, register: regWithLocks, nowIso: "2027-02-05T00:00:00Z", signed });
 check("Committing to a version-1 proposal: taken for the version-1 member, refused for one who joined with version 2",
-  out1.outcome[0].added && !out1.outcome[1].added, out1.outcome.map((o) => o.reason ?? "added").join("; "));
+  may(lockA, pv1).ok && !may(lockB, pv1).ok, may(lockA, pv1).reason ?? "");
 
 console.log(failures === 0 ? "\nA new version of a declaration behaves as the spec says." : `\n${failures} check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

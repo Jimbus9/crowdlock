@@ -14,10 +14,8 @@ name: App
 on:
   push:
     branches: [main]
-    # The inbox code too: the app carries a copy of it for founders' new
-    # Crowdlocks, and the build fails if that copy has fallen out of date.
-    # (method/relay/health.json is left out — the inbox writes it daily.)
-    paths: ["app/**", ".github/workflows/app.yml", "method/js/*.mjs", "method/js/vendor/**", "method/relay/*.mjs", "method/relay/package*.json"]
+    # The shared checking code too: the app runs it.
+    paths: ["app/**", ".github/workflows/app.yml", "method/js/*.mjs", "method/js/vendor/**"]
   workflow_dispatch:
 
 # Two jobs, as in the real-bitcoin build, so that code from npm and Gradle

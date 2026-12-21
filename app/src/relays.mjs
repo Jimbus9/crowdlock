@@ -1,12 +1,12 @@
-// Posting a signed registration or lock to a Crowdlock's Nostr relays, for its
-// own repository to collect (method/js/inbox.mjs). Network code only: the record is
+// Posting a signed registration or lock to a Crowdlock's Nostr relays, and
+// reading them back (method/js/records.mjs). Network code only: the record is
 // already signed by the key module, or is pure facts about the chain. Signing
 // the wrapping Nostr event and the relay protocol are nostr-tools', with a
 // throwaway Nostr key each time — the Nostr signature is transport only.
 
 import { finalizeEvent, generateSecretKey } from "nostr-tools/pure";
 import { Relay } from "nostr-tools/relay";
-import { recordEventTemplate, recordFromEvent, announcementTemplate, announcementFromEvent, ANNOUNCE_KIND, ANNOUNCE_TAG, RECORD_KIND } from "../../method/js/inbox.mjs";
+import { recordEventTemplate, recordFromEvent, announcementFromEvent, ANNOUNCE_KIND, ANNOUNCE_TAG, RECORD_KIND } from "../../method/js/records.mjs";
 import { FILE_KIND, fileEventTemplate, bundleFromEvent } from "../../method/js/rulebook.mjs";
 import { commitmentEventTemplate, commitmentFromEvent, cleanRecord, PROPOSAL_TAG } from "../../method/js/proposals.mjs";
 
@@ -49,18 +49,6 @@ export async function postToRelays(crowdlock, record) {
   }));
   const accepted = results.filter((r) => r.ok).length;
   return { ok: accepted > 0, accepted, total: results.length, failures: results.filter((r) => !r.ok) };
-}
-
-/** Announce a Crowdlock on relays, so the Find screen can show it. Returns how many took it. */
-export async function announce(relays, { url, name, about, network }) {
-  const event = finalizeEvent(announcementTemplate({ url, name, about, network }, Math.floor(Date.now() / 1000)), generateSecretKey());
-  const results = await Promise.all(plus(relays).map(async (u) => {
-    let relay;
-    try { relay = await withTimeout(Relay.connect(u), TIMEOUT); await withTimeout(relay.publish(event), TIMEOUT); return true; }
-    catch { return false; }
-    finally { try { relay?.close(); } catch {} }
-  }));
-  return results.filter(Boolean).length;
 }
 
 /**

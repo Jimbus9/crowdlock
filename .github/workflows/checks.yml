@@ -1,21 +1,14 @@
 # Every test suite in the repository, on every push. Two sessions work on this
 # repository; this is how a change in one that breaks something the other
-# depends on — the app's copy of the inbox code, the shared checking code, a
+# depends on — the shared checking code, a
 # Crowdlock file — shows up as a red cross on the commit that caused it,
 # instead of on the next app build or on a fan's phone.
-#
-# The relay inbox's own frequent commits (registers, relay health,
-# announcements) change only data, so they don't trigger it.
 
 name: Checks
 
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "crowdlocks/test/registrations.json"
-      - "method/relay/health.json"
-      - "method/relay/announced.json"
   workflow_dispatch:
 
 permissions:
@@ -44,15 +37,11 @@ jobs:
         run: node method/declaration/fingerprint.test.mjs
 
       - name: Every Crowdlock file checks out, every declaration version against its fingerprint
-        run: node method/relay/check.mjs
+        run: node method/check-crowdlocks.mjs
 
       - name: The co-signer key script
         working-directory: method/cosigner
         run: npm ci --no-audit --no-fund && node cosigner.test.mjs
-
-      - name: The relay inbox
-        working-directory: method/relay
-        run: npm ci --no-audit --no-fund && node inbox.test.mjs && node accept.test.mjs
 
       - name: The site's document pages match the Markdown they're built from
         run: (cd method/site && npm ci --no-audit --no-fund) && node method/site/build.mjs --check

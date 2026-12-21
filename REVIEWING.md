@@ -19,7 +19,7 @@ Crowdlock is a method for a fund that nobody pools money into: each fan locks th
 3. **The lock record checker.** Rebuilds a lock's address from its terms without bitcoinjs, and must match the proven code byte for byte.
 4. **The app's wallet module and key handling.** Builds, signs and refuses spends using bitcoinjs-lib and @bitcoinerlab/descriptors; makes new recovery words; keeps them in the phone's keystore.
 5. **The Ledger adapter.** The join between Ledger's Device Management Kit and the Bitcoin library, in the app and in the browser.
-6. **The signed rules and the relays.** A Crowdlock's file, with its proposals and destinations inside, is signed by its newest co-signer key and posted to public Nostr relays. Each phone checks it, then builds the register itself from the signed records it finds there. No server and no repository takes part. The older relay inbox (`method/relay/`), which did this in a GitHub job, is switched off here and matters only to a Crowdlock run from a repository.
+6. **The signed rules and the relays.** A Crowdlock's file, with its proposals and destinations inside, is signed by its newest co-signer key and posted to public Nostr relays. Each phone checks it, then builds the register itself from the signed records it finds there. No server and no repository takes part. (Until December 2026 a job on GitHub, the relay inbox, did this. It has been removed.)
 7. **The co-signer.** What the key can and cannot do, how it is made, and what its holder is trusted for.
 
 **Not in scope:** the wording of the declaration, the legal and tax position, the governance design, and the website's visual design. Comments on those are welcome but are not what we need most.
@@ -44,8 +44,7 @@ Crowdlock is a method for a fund that nobody pools money into: each fan locks th
 | Changing signed rules (a proposal, a destination, a key, a setting) | the `rulesWith…` functions in `app/src/crowdlocks.mjs` |
 | The register, built from records on the relays | `method/js/rebuild.mjs` |
 | A proposal's pile, and the order it is settled in | `method/js/pile.mjs` |
-| The older relay inbox: judgement and job (switched off here) | `method/js/inbox.mjs`, `method/relay/inbox.mjs`, `method/relay/nostr.mjs` |
-| What the inbox checks about a commitment's signatures, and how it sends a completed payment | `method/relay/signed.mjs` |
+| How a record is posted and read back | `method/js/records.mjs` |
 | Whether a record on a register really is a lock | `lockIsGenuine` in `method/js/lockrecord.mjs` |
 | Making and restoring a co-signer key on a computer | `method/cosigner/generate.mjs`, `method/cosigner/restore.mjs` |
 | App wallet (keys, spends, relock, commitments, co-signing) | `app/src/wallet/`: `keys.mjs`, `sending.mjs`, `locks.mjs`, `commitments.mjs`, reached through `core.mjs` |
@@ -68,7 +67,6 @@ The real fund's own website, https://thekopfund.org/, runs a copy of the checkin
 | --- | --- | --- | --- |
 | Lock script | `method/lock` | `node selftest.mjs`, `node commitment.test.mjs`, `node taproot.test.mjs` | Node 22 |
 | Method checks | the repository root, after `npm ci` in `method/lock` | `for t in method/js/*.test.mjs; do node "$t" \|\| break; done` | Node 22 |
-| Relay inbox | `method/relay` | `npm test` | Node 22 |
 | Co-signer key | `method/cosigner` | `node cosigner.test.mjs` | Node 22 |
 | Anchor proofs | `method/anchor` | `node anchor.test.mjs` | Node 22 |
 | App wallet | `app/` then `app/test-chain` | `npm ci --ignore-scripts` in `app/`, then `npm ci --ignore-scripts` and `npm test` in `app/test-chain` | Node 22 |
@@ -89,7 +87,7 @@ Be careful not to overstate any of this.
 - **Built and tested, but never run on a live network:** the taproot variant. It is not used.
 - **Tried by hand on testnet4 (November 2026), not by an automated test:** a proposal funded and settled end to end through the app; a proposal that fell short, declared dead by the co-signer; a Ledger Nano X locking, committing and taking a lock home, in the app and on The Kop Fund's website; a new version of a declaration published and signed again by a member.
 - **Real bitcoin: one lock.** The founder locked 0.00250863 BTC on 10 November 2026, until 11 November 2027, from the app with a Ledger. Nothing else has been done with real money: no lock has been taken home, and nothing has been committed or settled. Nobody else should lock real bitcoin until this review is done.
-- **Not reviewed by anyone outside this project.** That is why we are asking. The project has read its own code line by line, with an AI assistant, on 16 November 2026: the app's wallet module, its explorer code and its Ledger adapter, and the method's code under `method/lock`, `method/js`, `method/relay` and `method/cosigner`. A second AI tool reviewed both repositories separately on 17 November. That is the author checking its own work, not a review. What the two found is listed next, because it shows the kind of mistake this code has had in it.
+- **Not reviewed by anyone outside this project.** That is why we are asking. The project has read its own code line by line, with an AI assistant, on 16 November 2026: the app's wallet module, its explorer code and its Ledger adapter, and the method's code under `method/lock`, `method/js`, the relay inbox (since removed) and `method/cosigner`. A second AI tool reviewed both repositories separately on 17 November. That is the author checking its own work, not a review. What the two found is listed next, because it shows the kind of mistake this code has had in it.
 
 ## What our own reviews found, and what changed (17 November 2026)
 
@@ -274,29 +272,32 @@ the code; all that were real are fixed.
 
 ## What changed in December 2026
 
-Read this before the lists above and below: they were written when a job on GitHub collected every record. Where they say "the inbox" or "the repository", they are about a Crowdlock still run that way.
+Read this before the lists above: they were written when a job on GitHub, the relay inbox, collected every record. That job and its code were removed on 21 December 2026; the last version is in the history at commit `b49be6e`. The findings about it are kept because they show the kind of mistake this code has had in it.
 
 - **The rules are signed** by the newest co-signer key and numbered. The highest genuine number wins, and a phone never goes back to a lower one. When the key changes, the old one signs a handover to the new one.
 - **Proposals and destinations travel inside the signed rules.** Publishing a proposal is signing a new revision.
 - **Each phone builds the register itself** from the signed records on the relays, its own saved copy, and a website's copy if there is one.
 - **Starting and looking after a Crowdlock needs no account and no website.** The code that wrote to GitHub from the app is gone.
 
+What this costs, that we know of:
+
+- **The co-signer now publishes the rules as well as completing purchases.** Today that is one key, held by the founder. The attestors, a separate key, still have to approve every address.
+- **The co-signer decides which commitments came first.** A post on a relay carries whatever time its poster gives it, so a commitment posted after closing but dated before it would count.
+- **Nothing sends a large settlement.** The app sends at most 25 completed payments at once. Beyond that it publishes them, fully signed, and nothing passes them on to the bitcoin network. The app says so. It must be solved before a purchase that size.
+- **A record can only be found while some relay or phone still has it.** Phones post old records again, but a Crowdlock nobody opens for months could lose some.
+
 ## Limits we already know about
 
-- **Settlement is not all or nothing.** Each commitment is its own transaction, and its fee is fixed when it is signed. The inbox sends none while any pays below the network's lowest rate, but if fees rise after sending has started, the payments already gone stay gone. A design where every commitment goes into one transaction, valid only once it adds up to the target, would fix this at the root; it needs each member to commit a coin of the exact amount, and one transaction holds a few hundred members. Not decided.
-- **Unsigned lock records can still be delayed.** A Ledger's lock, and one made on the website, go unsigned; a flood of records naming that member's key can delay them on the relay route.
-- **A lock first registered more than a month after it was made, or after its co-signer key was replaced, is refused by the inbox** even though its money is locked; its owner can still take it home on its date, or lock it again.
-- **What a pass of the inbox adds is checked for its kind, not its truth.** relay/accept.mjs lets through only added records, swapped relays, and payments the explorer knows were sent; a bad library could still add commitments or registrations that are well formed but wrong, or write misleading relay health (which can only lead to a spare being swapped in). Every reader checks each record in full, so such records don't count. A bad library also runs the sending, so it can always decline to send.
-- **A member's signature can be re-posted as a second member.** A signature made with a compressed key, with its first byte changed, verifies for the address of the same key written uncompressed, and the inbox adds it. It can own no lock, so no counted figure moves; the signatory count, which is never a headline, grows.
-- **Twenty junk commitments naming a member's lock hide that member's commitment from phones** until the inbox has taken it into the pile, a few minutes later. The inbox is not fooled.
-- **A lock holding more than five coins can have only five commitments taken** for one proposal, and somebody re-posting them can choose which five.
+- **Settlement is not all or nothing.** Each commitment is its own transaction, and its fee is fixed when it is signed. If fees rise after sending has started, the payments already gone stay gone. A design where every commitment goes into one transaction, valid only once it adds up to the target, would fix this at the root; it needs each member to commit a coin of the exact amount, and one transaction holds a few hundred members. Not decided.
+- **A member's signature can be re-posted as a second member.** A signature made with a compressed key, with its first byte changed, verifies for the address of the same key written uncompressed, and every register adds it. It can own no lock, so no counted figure moves; the signatory count, which is never a headline, grows.
+- **Twenty junk commitments naming a member's lock hide that member's commitment from every phone,** the co-signer's too. No money can be taken this way, but a purchase can be held up.
 
 - **An address with more than 1,000 payments in its history cannot be read in full.** The app reads 40 pages. Beyond that a lock's coins cannot be listed when the explorer also refuses its coin list.
 - **Tiny coins left at an address stay there.** The app leaves out coins that cost more to spend than they hold. Sending part of a balance at a very low fee rate can still be refused when hundreds of small coins are present; sending all of it, or a higher fee rate, works.
 - **A lock dated from 19 January 2038 cannot be taken home by the app.** Its key module cannot build one. The register refuses a lock longer than the Crowdlock offers, so none can be made today; a five-year lock would reach that date from late 2032.
-- **The website's Commit page still offers a coin already committed** to the same proposal. The inbox refuses the second commitment.
+- **The website's Commit page still offers a coin already committed** to the same proposal. Only the first is counted.
 
-- **The early-release record covers the locks a reader has seen.** The app and the register page remember every lock they have seen on a register. Somebody opening a Crowdlock for the first time sees only what the register lists that day. A daily check now reads the whole git history and goes red if a lock was ever removed, but no reader reads that verdict.
+- **The early-release record covers the locks a reader has seen.** The app and the register page remember every lock they have seen on a register. Somebody opening a Crowdlock for the first time sees only what the register lists that day.
 - **A Crowdlock that hasn't signed where it lives can still be copied.** For the two built into the app, a copy opens the real one; for any other, only once every co-signer key has signed its home. Until then, opened by a link, a copy shows the real one's total, and the app says it hasn't signed where it lives.
 - **Somebody who can write to the repository can publish a new "latest" release.** Published releases can no longer be changed, and no job that runs outside libraries holds write permission, but the founder's account (or a stolen session of it) could publish another app as latest. A phone that already has the genuine app refuses it as an update; a new install checks nothing. The release notes give the signing certificate's fingerprint to compare.
 
@@ -309,10 +310,7 @@ Read this before the lists above and below: they were written when a job on GitH
 - **A lock's date is worked out from the clock of the phone or computer that makes it.**
 - **No test checks a specification against the code it describes.**
 - **The real-bitcoin app is built from whatever the libraries produce.** Signing is kept apart from them, but a compromised npm or Gradle library could still change the app before it is signed.
-- **The relay inbox remembers how far back it has read only for one run** (about 48 minutes, 24 passes). A flood larger than one run can read still delays records until it ends.
-- **A payment the inbox sent is not checked again.** One dropped from the network's waiting list is not sent a second time.
-- **A commitment posted within an hour after its proposal closes can still be dated into the window.** Nostr carries no time but the poster's; the inbox allows an hour for itself being briefly down.
-- **Records beyond a relay's batch size in one second can't be read from that relay.** The read says so rather than claiming it finished; posting by pull request still works.
+- **Records beyond a relay's batch size in one second can't be read from that relay.** The read says so rather than claiming it finished.
 - **Reorganisations are not followed** when the record reads the network's clock.
 - **A destination's age can be up to about an hour short,** because a block's time can be set behind the real time.
 

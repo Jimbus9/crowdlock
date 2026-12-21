@@ -444,8 +444,6 @@ export function CommitFlow({ words, url, hash, go }: { words: string; url: strin
 
 const SEND_FROM_APP = 25;
 
-const SEND_PER_PASS_NOTE = "up to 25 every few minutes";
-
 function DeclareDead({ c, p, onDone }: { c: Extract<Loaded, { ok: true }>; p: any; onDone: () => void }) {
   const [open, setOpen] = useState(false);
   const co = useCosignerWords(c.crowdlock.cosigner_keys ?? []);
@@ -535,8 +533,9 @@ function CoSign({ c, p, pile, onDone }: { c: Extract<Loaded, { ok: true }>; p: a
       return stop(`Nothing was completed: what would be completed has changed since you confirmed (now ${recheck.still.length} commitment${recheck.still.length === 1 ? "" : "s"}). The screen shows the new plan; look at it and confirm again.`);
     }
     // A handful are sent from here at once. More than that are published
-    // only, for the Crowdlock's repository to send a few at a time
-    // (pacing: thousands at once would push up fees for everyone).
+    // only (pacing: thousands at once would push up fees for everyone).
+    // Nothing sends those yet; the screen says so. To solve before a purchase
+    // that size.
     const sendHere = recheck.still.length <= SEND_FROM_APP;
     let sent = 0; const failed: string[] = [];
     for (const record of recheck.still) {
@@ -565,9 +564,7 @@ function CoSign({ c, p, pile, onDone }: { c: Extract<Loaded, { ok: true }>; p: a
     setMsg(failed.length
       ? { ok: sent > 0, text: `${sendHere ? "Sent" : "Completed"} ${sent} of ${recheck.still.length}. ${failed[0]}` }
       : sendHere ? { ok: true, text: `Completed and sent all ${sent}. They'll confirm over the next blocks.` }
-      : { ok: true, text: c.signed
-        ? `Completed all ${sent} and published them, but not sent: this app sends at most ${SEND_FROM_APP} at once, and nothing else sends the rest by itself yet. Each is fully signed, so it can be sent from any bitcoin node or block explorer. Until then the seller has not been paid.`
-        : `Completed all ${sent} and published them. The Crowdlock's repository sends them ${SEND_PER_PASS_NOTE}, so they reach the network paced rather than all at once.` });
+      : { ok: true, text: `Completed all ${sent} and published them, but not sent: this app sends at most ${SEND_FROM_APP} at once, and nothing else sends the rest by itself yet. Each is fully signed, so it can be sent from any bitcoin node or block explorer. Until then the seller has not been paid.` });
     setBusy(false); onDone();
   };
   return (

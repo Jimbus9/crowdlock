@@ -144,7 +144,7 @@ export function isSignedMember(address, { crowdlock, register, hrp }) {
 /**
  * Is this record, as it sits on a register, really a lock of this Crowdlock?
  *
- * The relay inbox checks a lock before it adds one. A reader must check
+ * A lock is checked before it is added. A reader must check
  * again, because a register is a file: one that has been altered, or one
  * published by a Crowdlock's own founder, can list anything. Without this a
  * register could name any well-funded address a "lock" and its total would
@@ -171,7 +171,7 @@ export function lockIsGenuine(lock, { crowdlock, register, hrp = hrpFor(crowdloc
   if (!Number.isInteger(lock.locktime) || lock.locktime <= 0) return no("its date is not a date");
   if (lock.owner_pubkey.slice(2) === lock.cosigner_pubkey.slice(2)) return no("its owner and co-signer are the same key");
   // Dates, not heights, on every real network (spec/lock-format.md), as the
-  // inbox already requires before it adds a lock. A reader must ask too: a
+  // register already requires before a lock is added. A reader must ask too: a
   // register is a file, and a "lock" dated by a block height long passed is
   // money its owner can take home alone.
   if (lock.locktime < LOCKTIME_THRESHOLD && hrp !== "bcrt") return no("its date is a block height, which only a private test chain uses");

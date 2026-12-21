@@ -1,25 +1,17 @@
 // Does every Crowdlock file in this repository check out?
 //
-//   node method/relay/check.mjs        (node relay/check.mjs in a Crowdlock's own repository)
+//   node method/check-crowdlocks.mjs
 //
-// Run on every push that touches a Crowdlock file or a declaration, so a
-// mistake turns the repository's checks red the moment it is made, and GitHub
-// emails whoever pushed it. The commonest mistake it catches: a new version of
-// the declaration whose fingerprint doesn't match its text. Left uncaught, the
-// relay inbox skips that Crowdlock on every pass, and no signature or lock
-// reaches its register until someone notices.
-//
-// Checks exactly what the relay inbox checks before it collects anything
-// (checkCrowdlock, with the founding text and every later version's text),
-// and nothing else. Needs only Node: no network, nothing installed.
+// The commonest mistake it catches: a new version of the declaration whose
+// fingerprint doesn't match its text. The app refuses such a Crowdlock. Needs
+// only Node: no network, nothing installed.
 
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkCrowdlock } from "../js/crowdlock.mjs";
+import { checkCrowdlock } from "./js/crowdlock.mjs";
 
-// The repository root is the first folder above this one that holds crowdlocks/,
-// as for the inbox.
+// The repository root is the first folder above this one that holds crowdlocks/.
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = (() => {
   let d = HERE;
@@ -54,13 +46,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     let c;
     try { c = JSON.parse(read(join("crowdlocks", file))); }
     catch (e) { console.log(`::error file=crowdlocks/${file}::crowdlocks/${file} is not valid JSON: ${e.message}`); bad++; continue; }
-    // Only Crowdlocks this repository runs: an inbox collects for a file that names relays.
-    if (!Array.isArray(c.relays)) continue;
     seen++;
     const problems = problemsWith(c);
     if (problems.length) {
       bad++;
-      console.log(`::error file=crowdlocks/${file}::crowdlocks/${file} does not check out, so the relay inbox will collect nothing for it until it is fixed: ${problems.join("; ")}`);
+      console.log(`::error file=crowdlocks/${file}::crowdlocks/${file} does not check out: ${problems.join("; ")}`);
     } else {
       console.log(`crowdlocks/${file}: checks out`);
     }

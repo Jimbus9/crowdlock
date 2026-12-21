@@ -288,16 +288,15 @@ export function checkCrowdlock(c, { declarationText, versionTexts } = {}) {
   }
 
   // Optional. Public Nostr relays where members post signed registrations and
-  // locks, for the Crowdlock's own repository to collect (method/js/inbox.mjs). No
+  // locks, for every phone to collect (records.mjs, rebuild.mjs). No
   // account, no server and no key of anybody's sits in that path.
   if (c.relays !== undefined) {
     need(Array.isArray(c.relays) && c.relays.length > 0 && c.relays.length <= 10
       && c.relays.every((r) => typeof r === "string" && /^wss:\/\/[^\s]+$/.test(r) && r.length <= 200),
       "relays, if given, must be a list of up to 10 wss:// addresses");
   }
-  // Optional, published in advance: relays that replace a live one which has
-  // been silent for 7 days (method/relay/inbox.mjs). Chosen now, in public, so nobody
-  // picks a relay on the day.
+  // Optional, published in advance: relays that are read too, and that can
+  // replace a live one. Chosen now, in public, so nobody picks a relay on the day.
   if (c.spare_relays !== undefined) {
     need(Array.isArray(c.relays), "spare_relays needs relays");
     need(Array.isArray(c.spare_relays) && c.spare_relays.length <= 10

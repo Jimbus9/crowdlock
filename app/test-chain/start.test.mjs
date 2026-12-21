@@ -83,14 +83,15 @@ check("A real-bitcoin Crowdlock can be made with no test copy: one Crowdlock, on
 check("…and a test copy that is asked for still needs its key", !buildCrowdlock({ ...base, declarationText: filled, testCosignerPubkey: "" }).ok);
 
 rule("THE METHOD'S OWN CODE TAKES ITS FIRST MEMBER AND LOCK");
-const { applyRecords, recordEventTemplate } = await import("../../method/js/inbox.mjs");
-const { finalizeEvent, generateSecretKey } = await import("nostr-tools/pure");
+const { recordEventTemplate, recordFromEvent } = await import("../../method/js/records.mjs");
+const { rebuildRegister } = await import("../../method/js/rebuild.mjs");
+const { finalizeEvent, generateSecretKey, verifyEvent } = await import("nostr-tools/pure");
 const t = testLoaded.crowdlock;
 const signature = signStatement(member, testLoaded.statement);
 const event = finalizeEvent(recordEventTemplate({ type: "join", address: member.address, signature }, t.declaration.sha256, 1800000000), generateSecretKey());
-const applied = await applyRecords(testLoaded.register, [event], {
-  crowdlock: t, statement: testLoaded.statement, now: 1800000000, today: "2026-11-01", confirmedSats: async () => 0,
-});
+check("A posted record is a valid Nostr event, which relays require", verifyEvent(event));
+check("…and one labelled for another Crowdlock is not read as this one's", recordFromEvent(event, "f".repeat(64)) === null);
+const applied = rebuildRegister([{ record: recordFromEvent(event, t.declaration.sha256), at: event.created_at }], t);
 check("The founder's own signature joins their new Crowdlock as member 1", applied.register.members[0]?.n === 1 && applied.register.members[0].address === member.address);
 {
   // The phone signs a lock record with the owner's key, and the method's code takes it as signed.

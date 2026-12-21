@@ -301,10 +301,11 @@ When `requires` is met, and not before:
 4. Broadcasting is **paced across days**, and preferentially into quiet periods.
 
 How the reference implementation paces: a co-signer completing a handful (25
-or fewer) sends them at once. More than that are published to the relays only;
-the repository's inbox records them in the pile and broadcasts at most 25 a
-pass, every few minutes, oldest commitment first, until each is on the
-network. (Choosing quiet periods is not yet done.)
+or fewer) sends them at once. More than that are published to the relays only,
+fully signed, and **nothing broadcasts them yet**: until December 2026 a job in
+the Crowdlock's repository did, 25 at a time. A settlement that size needs a
+replacement first. Until each payment is on the network the seller has not been
+paid.
 
 ### Pacing is not optional
 
@@ -463,6 +464,12 @@ In the project repository, submitted the same way as registrations, at
 
 Each `record` is a commitment in the commitment format. `submitted` is when the
 repository first received it, which is the order oversubscription settles in.
+
+**This part is for a Crowdlock kept in a repository.** One with signed rules has
+no pile file: every reader builds the pile from the relays
+(`method/js/pile.mjs`). The reference job that kept the file, the relay inbox,
+was removed on 21 December 2026 and is in the history of the reference
+repository; the rules below are what any such job must do.
 
 The repository's relay inbox keeps this file. It records what arrived and when;
 it refuses a commitment whose lock is not on the register, one whose lock is
