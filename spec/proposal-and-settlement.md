@@ -8,6 +8,8 @@
 
 **17 November 2026, security loop:** a stranger's altered or misdated copy of a member's commitment can no longer keep the member's own out of the pile; the inbox checks the remainder lock and keeps only the parts a commitment has; and a reader looks at a commitment that is only on the relays only if its lock is a real lock on the register. See "Where the pile lives".
 
+**21 December 2026:** the pile lives on the relays and nowhere else; "Where the pile lives" is rewritten, and the parts about a pile kept in a repository are gone. A reader now checks that a lock's owner signed a commitment **before** limiting how many it looks at. And the co-signer's software sends every payment it completes, however many there are.
+
 How money committed to this fund is actually spent.
 
 **There is no vote.** A proposal is funded or it is not. Nobody counts anything,
@@ -296,16 +298,19 @@ When `requires` is met, and not before:
    supporter.
 2. The co-signer adds its signature to each commitment. This is software; the
    number of signatures is irrelevant to the time it takes.
-3. Completed transactions are **published**, so that anybody can broadcast them.
-   Settlement does not depend on any one party staying available.
-4. Broadcasting is **paced across days**, and preferentially into quiet periods.
+3. Each completed transaction is **sent to the network and published** on the
+   relays. Anybody holding one can broadcast it again, so settlement does not
+   depend on any one party staying available.
+4. Broadcasting is **paced**, and a large settlement is best sent in quiet
+   periods.
 
-How the reference implementation paces: a co-signer completing a handful (25
-or fewer) sends them at once. More than that are published to the relays only,
-fully signed, and **nothing broadcasts them yet**: until December 2026 a job in
-the Crowdlock's repository did, 25 at a time. A settlement that size needs a
-replacement first. Until each payment is on the network the seller has not been
-paid.
+How the reference implementation paces: the co-signer's phone completes and
+sends them one after another, 25 at a time with a short wait between
+(`completeAndSend` in `app/src/wallet/commitments.mjs`). It stops at the first
+that cannot be sent, or when the settling time ends. What has been sent is on
+the chain, so starting again goes on from there and never sends one twice. For
+a hundred thousand payments that wait is far too short, and one phone is the
+wrong tool: a settlement that size needs its pacing worked out first.
 
 ### Pacing is not optional
 
@@ -322,14 +327,11 @@ treats pacing as part of settlement rather than an optimisation.
 More may be committed than is needed. Commitments are settled **in submission
 order** until `requires` is met, and then no further.
 
-Submission order is used because it is already recorded, timestamped and public
-in the repository, so anybody can verify that the rule was followed. Unsettled
-commitments are harmless: those coins never moved.
+Unsettled commitments are harmless: those coins never moved.
 
-**A Crowdlock with no repository** (signed rules, `signed-file.md`; decided 18
-December 2026) has no record of when each commitment arrived: the time on a
-relay post is whatever its poster says. There, **the co-signer is the judge of
-the order**: its software lists the commitments posted while the proposal was
+Nothing proves when each commitment arrived: the time on a relay post is
+whatever its poster says. So **the co-signer is the judge of the order**
+(decided 18 December 2026): its software lists the commitments posted while the proposal was
 gathering, earliest first by the time each carries (ties by payment id),
 completes them in that order and stops at the target. The completions are
 signed and public, so anybody can see who got in. What nobody can prove is that
@@ -449,90 +451,49 @@ page where a supporter chooses a lock length, not buried here.
 
 ## Where the pile lives
 
-In the project repository, submitted the same way as registrations, at
-`commitments/<proposal hash>.json` beside the proposals file:
+On the Crowdlock's relays, and nowhere else. Members post commitments there, the
+co-signer posts what it completes, and a failure notice if there is one. Every
+reader builds the pile for itself (`method/js/pile.mjs`), so no server or
+website keeps it and nobody can quietly drop one.
 
-```json
-{
-  "format": "crowdlock-commitments/1",
-  "proposal": "<the proposal's hash>",
-  "commitments": [
-    { "submitted": "2026-12-02T09:15:00Z", "record": { "proposal": "…", "lock": { … }, "tx": "…" } }
-  ]
-}
-```
+**Anybody can post there**, so what a reader does with what it finds matters. In
+this order:
 
-Each `record` is a commitment in the commitment format. `submitted` is when the
-repository first received it, which is the order oversubscription settles in.
+1. **Read back to when the proposal opened,** page by page, not only a relay's
+   newest posts: enough junk would push a real commitment off the first page. If
+   no relay could be read to the end, say the figures may be incomplete, and
+   complete nothing.
+2. **Leave out anything posted outside the gathering window,** before comparing
+   copies. The time on a post is its poster's. A stranger can post a member's
+   commitment again dated before the proposal opened, and it must not count as
+   the member's earliest.
+3. **Keep only a commitment whose lock is on the register** with exactly the
+   terms the record gives, whose owner may back this proposal.
+4. **Check the lock's owner signed it.** This needs the amount of the coin it
+   spends: one question to the chain for each lock, however many records name
+   it. Judge each post as it stands. The owner's signature covers the payment,
+   not the remainder lock written beside it, so a copy naming another remainder
+   lock is refused and the member's own is not. The same payment written another
+   way is the same payment: its id is the same.
+5. **Only now limit how many are looked at for one lock** (the reference code: 100).
+6. **Check each in full** (commitment format), and count one commitment for each
+   coin, the earliest.
 
-**This part is for a Crowdlock kept in a repository.** One with signed rules has
-no pile file: every reader builds the pile from the relays
-(`method/js/pile.mjs`). The reference job that kept the file, the relay inbox,
-was removed on 21 December 2026 and is in the history of the reference
-repository; the rules below are what any such job must do.
+A reader that could not ask the chain about a commitment says so, and completes
+nothing until it can: it may be a payment already on its way.
 
-The repository's relay inbox keeps this file. It records what arrived and when;
-it refuses a commitment whose lock is not on the register, one whose lock is
-dated by block height (on any real network), one whose lock
-opens before the proposal's settling ends, one that returns a remainder to
-anything but the remainder lock its record names (which must be the same
-owner's, co-signed by this Crowdlock, and open no earlier), one posted outside the gathering
-window, one it first sees more than an hour after the proposal closed (whatever
-time the record gives itself, which its poster chooses), a malformed one, a copy, a second for the same coin, more than five per
-lock, one whose co-signer's place is not empty, one whose input carries a script of
-its own (the owner's signature does not cover it, and the network never takes
-such a payment), one spending a coin that has
-not confirmed, and one the lock's owner has not signed. A copy is the same
-payment, however it is written: the same transaction id. It records a
-completed payment only if the owner and the co-signer have both signed it, and
-keeps and sends it in its standard encoding. (Anybody can post to the relays:
-without those checks a stranger could use up a member's five places with
-copies of their own commitment, or post a copy of a completion, written so the
-network will not take it, ahead of the real one.) It judges nothing else
-about a commitment: **every reader checks every commitment in full** before
-counting or completing it (`method/js/proposals.mjs`).
+Until 21 December 2026 the limit came before the signature. Twenty junk records
+naming a member's lock, dated earlier, used up its places, and the member's own
+commitment was never looked at on any phone.
 
-**A refusal is of the record that was posted, and of nothing else.** The
-owner's signature covers the payment, not the lock terms and remainder lock
-written beside it, and not the time on the post. So the same payment can be
-posted again by anybody with those changed. Each such post is judged as its
-own record: one refused for what stands beside the payment, or for the time
-its poster gave it, does not stop the member's own record being taken. (Until
-17 November 2026 a refusal was remembered by the payment alone, so a
-stranger's altered copy, dated a second earlier, was refused and the member's
-own was then passed over on every pass; and a copy naming another remainder
-lock was taken in the real one's place, where every reader refused it.) What
-is kept is only the parts a commitment has (commitment format, "The record").
+A **failure notice** counts only if the newest co-signer key signed it, and only
+once the proposal has closed: while it is gathering it cannot have failed. A
+reader shows a notice against a pile that reaches its target as contradicted,
+not as a failure. A payment made after a notice still counts as paid, because it
+is evidence the co-signer went back on its word.
 
-**A reader looks at a commitment that is only on the relays** (posted, not yet
-in the repository's pile) only if it could be taken into the pile: its lock is
-a real lock on the register with the terms the record gives, and no more than
-twenty are looked at for one lock. The rest are strangers' and are not worth a
-question to a block explorer, which is how a flood of them used to stop a
-phone reading the pile at all.
-
-Two more keys appear as the co-signer acts:
-
-- `completed`: `[{ "txid", "tx", "published", "sent" }]` — each completed
-  transaction, **published here so that anybody can broadcast it**. One is
-  recorded only if its txid is the txid of a commitment in the pile (a txid
-  leaves out the signatures, so a completion and its commitment share it) and
-  it carries the owner's signature and the co-signer's. `sent` is when the
-  repository broadcast it, or first found it already on the network. The
-  repository sends none until those it would send (not `after_notice`) reach
-  the target together, and none while any still waiting pays below the
-  network's lowest fee rate that day.
-- `notice`: the co-signer's failure notice (below), once, if genuine, and only
-  once the proposal has closed: while it is gathering it cannot have failed. A
-  completion signed by both after a notice is still recorded, marked
-  `after_notice`, because it is evidence the co-signer went back on its word.
-  A reader shows a notice against a pile that reaches its target as
-  contradicted, not as a failure.
-
-Not on a server we run. A collection held by us could have an individual
-commitment quietly dropped from it with no way for anyone to prove it happened.
-In the repository every submission is timestamped, the history is public, the
-whole thing can be mirrored, and censorship leaves a trace.
+Relays drop posts after about 90 days, so a proposal should gather and settle
+well inside that. The recommended windows come to 42 days.
 
 ## Verifying a commitment
 

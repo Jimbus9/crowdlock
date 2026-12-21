@@ -14,7 +14,7 @@ import {
 } from "../wallet/core.mjs";
 // @ts-ignore — plain module shared with the chain tests
 import {
-  loadCrowdlock, membershipOf, submitJoin, shortBtc, locksOnRegister, newestCosigner, keyChanges, newVersionToSign,
+  loadCrowdlock, membershipOf, shortBtc, locksOnRegister, newestCosigner, keyChanges, newVersionToSign,
 } from "../crowdlocks.mjs";
 // @ts-ignore — plain module
 import { postToRelays } from "../relays.mjs";
@@ -61,21 +61,13 @@ export function SignScreen({ words, url, go }: { words: string; url: string; go:
     let signature: string;
     try { signature = await signStatementWith(await signingAccount(account), c.statement); }
     catch (e: any) { setResult({ ok: false, text: String(e.message ?? e) }); setBusy(false); return; }
-    // A Crowdlock that names relays takes its members from there: posted
-    // publicly, and every phone builds the register from there.
-    if (Array.isArray(c.crowdlock.relays)) {
-      const p = await postToRelays(c.crowdlock, { type: "join", address: account.address, signature });
-      setResult(p.ok
-        ? (signedHere[url] = Date.now(), { ok: true, text: "Signed and sent. You'll be on the register within a few minutes." })
-        : { ok: false, text: "It couldn't be sent just now. Your signature is fine. Check your connection, or turn off any VPN, and try again." });
-      setBusy(false);
-      return;
-    }
-    const r = await submitJoin(c.crowdlock, { address: account.address, signature });
-    if (r.ok) signedHere[url] = Date.now();
-    setResult(r.ok ? { ok: true, text: "You're a member. Your date counts from your first lock." } : { ok: false, text: r.error + (r.alternative ? ` You can still ${r.alternative}.` : "") });
+    // Posted publicly, and every phone builds the register from there.
+    const p = await postToRelays(c.crowdlock, { type: "join", address: account.address, signature });
+    if (p.ok) signedHere[url] = Date.now();
+    setResult(p.ok
+      ? { ok: true, text: "Signed and sent. You'll be on the register within a few minutes." }
+      : { ok: false, text: "It couldn't be sent just now. Your signature is fine. Check your connection, or turn off any VPN, and try again." });
     setBusy(false);
-    if (r.ok) setTimeout(load, 4000);
   };
 
   // A member asked to sign a newer version of the declaration.
@@ -86,10 +78,6 @@ export function SignScreen({ words, url, go }: { words: string; url: string; go:
     let signature: string;
     try { signature = await signStatementWith(await signingAccount(account), toSign.current.statement); }
     catch (e: any) { setResult({ ok: false, text: String(e.message ?? e) }); setBusy(false); return; }
-    if (!Array.isArray(c.crowdlock.relays)) {
-      setResult({ ok: false, text: "This Crowdlock doesn't collect signatures from relays, so the app can't send this one. Ask its founder how to sign the new version." });
-      setBusy(false); return;
-    }
     const p = await postToRelays(c.crowdlock, { type: "join", address: account.address, signature });
     if (p.ok) markSignedJustNow(c, account.address);
     setResult(p.ok
@@ -226,7 +214,6 @@ export function LockFlow({ words, url, go }: { words: string; url: string; go: G
   const cosigner: string | undefined = newestCosigner(c.crowdlock);
   const minimum = BigInt(c.crowdlock.minimum_counted_lock_sats);
   const lengths: number[] = c.crowdlock.lock_lengths_years;
-  const viaRelays = Array.isArray(c.crowdlock.relays);
 
   // Reasons a lock can't be made here just now, each said plainly.
   const stop =
@@ -288,7 +275,7 @@ export function LockFlow({ words, url, go }: { words: string; url: string; go: G
       // The terms are saved before the money moves, and checked saved.
       await saveLock({ crowdlock: c.url, address: lock.address, locktime, cosignerPubkey: cosigner!, cosignerXpub: lock.cosignerXpub ?? undefined, name: c.crowdlock.name });
       await chain.broadcast(tx.hex);
-      if (viaRelays) await postToRelays(c.crowdlock, record).catch(() => {});
+      await postToRelays(c.crowdlock, record).catch(() => {});
       whileOpen.overview = null;   // Home reads afresh
       saveLockNotesSeen().catch(() => {});
       setDone({ sent: tx.sent, fee: tx.fee, locktime });
@@ -481,7 +468,6 @@ export function HomeFlow({ words, url, address, again, go }: { words: string; ur
   const cosigner: string | undefined = cl ? newestCosigner(cl) : undefined;
   const noLedgerXpub = account.kind === "ledger" && !!cosigner && !xpubForKey(cl, cosigner);
   const lengths: number[] = cl?.lock_lengths_years ?? [];
-  const viaRelays = Array.isArray(cl?.relays);
   // The co-signer's xpub is only needed by a Ledger. It comes from the
   // Crowdlock's file, or from what the phone kept when that can't be loaded.
   const oldLock = { ...row, cosignerXpub: (cl ? xpubForKey(cl, row.cosignerPubkey) : null) ?? row.cosignerXpub ?? null };
@@ -564,7 +550,7 @@ export function HomeFlow({ words, url, address, again, go }: { words: string; ur
       // The new terms are saved before the money moves.
       await saveLock({ crowdlock: c.url, address: newLock.address, locktime, cosignerPubkey: cosigner!, cosignerXpub: newLock.cosignerXpub ?? undefined, name });
       await chain.broadcast(tx.hex);
-      if (viaRelays) await postToRelays(cl, record).catch(() => {});
+      await postToRelays(cl, record).catch(() => {});
       whileOpen.overview = null;
       setDone(`Locked ${btc(tx.sent)} again for ${name} until ${when(locktime)}. The network fee was ${btc(tx.fee)}. Once it confirms it goes on the register by itself.`);
       setPage("done");

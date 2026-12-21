@@ -19,7 +19,7 @@ Crowdlock is a method for a fund that nobody pools money into: each fan locks th
 3. **The lock record checker.** Rebuilds a lock's address from its terms without bitcoinjs, and must match the proven code byte for byte.
 4. **The app's wallet module and key handling.** Builds, signs and refuses spends using bitcoinjs-lib and @bitcoinerlab/descriptors; makes new recovery words; keeps them in the phone's keystore.
 5. **The Ledger adapter.** The join between Ledger's Device Management Kit and the Bitcoin library, in the app and in the browser.
-6. **The signed rules and the relays.** A Crowdlock's file, with its proposals and destinations inside, is signed by its newest co-signer key and posted to public Nostr relays. Each phone checks it, then builds the register itself from the signed records it finds there. No server and no repository takes part. (Until December 2026 a job on GitHub, the relay inbox, did this. It has been removed.)
+6. **The signed rules and the relays.** A Crowdlock's file, with its proposals and destinations inside, is signed by its newest co-signer key and posted to public Nostr relays. Each phone checks it, then builds the register itself from the signed records it finds there. That is the only way a Crowdlock runs: no server, website or repository takes part. (Until December 2026 a job on GitHub, the relay inbox, did this. It has been removed.)
 7. **The co-signer.** What the key can and cannot do, how it is made, and what its holder is trusted for.
 
 **Not in scope:** the wording of the declaration, the legal and tax position, the governance design, and the website's visual design. Comments on those are welcome but are not what we need most.
@@ -37,13 +37,14 @@ Crowdlock is a method for a fund that nobody pools money into: each fan locks th
 | Join checker, and later versions of a declaration | `method/js/append.mjs`, `method/js/crowdlock.mjs` |
 | Membership signature check | `method/js/verify.mjs` |
 | The lock a web page offers a member | `method/js/lockplan.mjs` |
-| Proposals, destinations, the pile, the co-signer's notice, which relay-only commitments a reader looks at (browser-safe) | `method/js/proposals.mjs` |
+| Proposals, destinations, the co-signer's notice, which posted commitments are worth asking the chain about (browser-safe) | `method/js/proposals.mjs` |
 | The co-signer's public record of early releases, and the locks a reader remembers | `method/js/release.mjs` |
 | The build workflows, held to "no job that runs libraries can write or see a secret" | `method/js/workflows.test.mjs` |
 | The signed rules: signing, handing over, choosing the newest | `method/js/rulebook.mjs`, `signFileWith` in `app/src/wallet/commitments.mjs` |
 | Changing signed rules (a proposal, a destination, a key, a setting) | the `rulesWith…` functions in `app/src/crowdlocks.mjs` |
 | The register, built from records on the relays | `method/js/rebuild.mjs` |
-| A proposal's pile, and the order it is settled in | `method/js/pile.mjs` |
+| A proposal's pile: sorting members' commitments from junk, and the order they settle in | `method/js/pile.mjs`, `signedByOwners` in `app/src/wallet/commitments.mjs`, `app/src/readback.mjs` |
+| Completing a funded proposal and sending every payment | `completeAndSend` in `app/src/wallet/commitments.mjs` |
 | How a record is posted and read back | `method/js/records.mjs` |
 | Whether a record on a register really is a lock | `lockIsGenuine` in `method/js/lockrecord.mjs` |
 | Making and restoring a co-signer key on a computer | `method/cosigner/generate.mjs`, `method/cosigner/restore.mjs` |
@@ -276,21 +277,27 @@ Read this before the lists above: they were written when a job on GitHub, the re
 
 - **The rules are signed** by the newest co-signer key and numbered. The highest genuine number wins, and a phone never goes back to a lower one. When the key changes, the old one signs a handover to the new one.
 - **Proposals and destinations travel inside the signed rules.** Publishing a proposal is signing a new revision.
-- **Each phone builds the register itself** from the signed records on the relays, its own saved copy, and a website's copy if there is one.
-- **Starting and looking after a Crowdlock needs no account and no website.** The code that wrote to GitHub from the app is gone.
+- **Signed rules are the only way to run a Crowdlock.** The app never reads rules from a website, and no longer opens a link to a file on one. A copy of a Crowdlock put up on a website therefore opens nothing.
+- **Each phone builds the register itself** from the signed records on the relays and its own saved copy. A website may hold a spare copy of the records; each is checked like any other.
+- **Starting and looking after a Crowdlock needs no account.** The code that wrote to GitHub from the app is gone.
+
+Three mistakes in this code, found by its author on 21 December 2026, reproduced, and fixed with tests that fail on the old code:
+
+- **Twenty junk commitments naming a member's lock hid that member's own from every phone,** the co-signer's included. A limit of twenty a lock was applied before asking who had signed. The owner's signature is now checked first (`signedByOwners`), a relay is read back to the proposal's opening and not only its newest posts, and a copy dated before the opening no longer takes the real one out. The same mistake let 500 junk lock records push a member's own lock off the register; signed locks now have their own limit. No money could have been taken by either.
+- **A settlement of more than 25 payments was completed and published but never sent,** so the seller would not have been paid. The co-signer's phone now sends every one, in batches, and picks up where it left off (`completeAndSend`).
+- **One commitment that didn't count could stop the co-signer completing anybody's.** When a commitment is refused, the app asks whether it was paid. An explorer that had never heard of the payment was read as an explorer that hadn't answered, so the co-signer's phone waited for good. Any member could have caused it. "No such payment" is now an answer, checked against what the coin did.
 
 What this costs, that we know of:
 
 - **The co-signer now publishes the rules as well as completing purchases.** Today that is one key, held by the founder. The attestors, a separate key, still have to approve every address.
 - **The co-signer decides which commitments came first.** A post on a relay carries whatever time its poster gives it, so a commitment posted after closing but dated before it would count.
-- **Nothing sends a large settlement.** The app sends at most 25 completed payments at once. Beyond that it publishes them, fully signed, and nothing passes them on to the bitcoin network. The app says so. It must be solved before a purchase that size.
 - **A record can only be found while some relay or phone still has it.** Phones post old records again, but a Crowdlock nobody opens for months could lose some.
 
 ## Limits we already know about
 
 - **Settlement is not all or nothing.** Each commitment is its own transaction, and its fee is fixed when it is signed. If fees rise after sending has started, the payments already gone stay gone. A design where every commitment goes into one transaction, valid only once it adds up to the target, would fix this at the root; it needs each member to commit a coin of the exact amount, and one transaction holds a few hundred members. Not decided.
 - **A member's signature can be re-posted as a second member.** A signature made with a compressed key, with its first byte changed, verifies for the address of the same key written uncompressed, and every register adds it. It can own no lock, so no counted figure moves; the signatory count, which is never a headline, grows.
-- **Twenty junk commitments naming a member's lock hide that member's commitment from every phone,** the co-signer's too. No money can be taken this way, but a purchase can be held up.
+- **A very large settlement is not paced properly.** The app waits 15 seconds between batches of 25. That is fine for hundreds of payments, and wrong for many thousands.
 
 - **An address with more than 1,000 payments in its history cannot be read in full.** The app reads 40 pages. Beyond that a lock's coins cannot be listed when the explorer also refuses its coin list.
 - **Tiny coins left at an address stay there.** The app leaves out coins that cost more to spend than they hold. Sending part of a balance at a very low fee rate can still be refused when hundreds of small coins are present; sending all of it, or a higher fee rate, works.
@@ -298,7 +305,7 @@ What this costs, that we know of:
 - **The website's Commit page still offers a coin already committed** to the same proposal. Only the first is counted.
 
 - **The early-release record covers the locks a reader has seen.** The app and the register page remember every lock they have seen on a register. Somebody opening a Crowdlock for the first time sees only what the register lists that day.
-- **A Crowdlock that hasn't signed where it lives can still be copied.** For the two built into the app, a copy opens the real one; for any other, only once every co-signer key has signed its home. Until then, opened by a link, a copy shows the real one's total, and the app says it hasn't signed where it lives.
+- **Somebody can start a Crowdlock with another's declaration and their own co-signer key.** Both appear in Find. The one with more bitcoin locked under its own key is believed and the other is marked as a copy; with nothing locked in either, both carry a warning. The two built into the app can't be replaced this way, whatever link is opened.
 - **Somebody who can write to the repository can publish a new "latest" release.** Published releases can no longer be changed, and no job that runs outside libraries holds write permission, but the founder's account (or a stolen session of it) could publish another app as latest. A phone that already has the genuine app refuses it as an update; a new install checks nothing. The release notes give the signing certificate's fingerprint to compare.
 
 - **One block explorer is believed at a time.** The register adds a lock when the explorer its Crowdlock's file names (`chain_api`) reports confirmed coins at the lock's address, so a lying explorer could make a lock count without the money being there. The app is in a better place than it was: it reads the chain for every Crowdlock from its own explorer for the network, never the one the Crowdlock names, and before signing anything it checks each coin's amount against the transaction the coin came from. Its backup explorer is only asked when the first is silent or broken. Nothing anywhere compares two explorers, or asks a node.
@@ -306,7 +313,7 @@ What this costs, that we know of:
 - **The co-signer can let a member out early.** Owner and co-signer together can spend a lock at any time, to anywhere. Bitcoin does not stop it; the chain records it, and `method/js/release.mjs` reads that record.
 - **Today the co-signer is one key held by the founder.** Two of three is the direction once there is a second person.
 - **Every lock's public keys are published.** The register lists each lock's owner key and co-signer key so that anyone can rebuild its address. A lock therefore has none of the protection a hidden key gives: if quantum computers one day work a private key out from a public one, these locks are exposed sooner than most. Locks renew within five years, which is the route to a safer address type once Bitcoin has one. Nobody has planned that move.
-- **A destination's stamp proves it existed, not that anyone saw it.** The waiting period counts from the block of the destination's stamp, which nobody can backdate. But someone holding a stolen attestor key and write access to the repository could stamp an entry without publishing it, wait out the period, then publish the entry and a proposal together. They can no longer do it in an afternoon; they must hold the stolen keys unnoticed for the whole period. Two or more attestors would raise the bar further.
+- **A destination's stamp proves it existed, not that anyone saw it.** The waiting period counts from the block of the destination's stamp, which nobody can backdate. But someone holding a stolen attestor key and the co-signer key could stamp an entry without publishing it, wait out the period, then publish the entry and a proposal together. They can no longer do it in an afternoon; they must hold the stolen keys unnoticed for the whole period. Two or more attestors would raise the bar further.
 - **A lock's date is worked out from the clock of the phone or computer that makes it.**
 - **No test checks a specification against the code it describes.**
 - **The real-bitcoin app is built from whatever the libraries produce.** Signing is kept apart from them, but a compromised npm or Gradle library could still change the app before it is signed.
@@ -319,6 +326,7 @@ What this costs, that we know of:
 - Is the hand-built commitment witness right in every case, in both places it is written? Can a commitment pass every check and still be one the network will never accept, or will not accept in time?
 - Does the lock script behave as described on a real network? In particular, does the date (median time past) branch behave as we say?
 - Is the commitment scheme sound: pre-signed spends with nLockTime 0, a fee fixed at signing, and the residual risk where a dishonest co-signer completes a commitment from an unfunded proposal while the coin is unspent?
+- Can a stranger's posts still keep a member's commitment or lock from being counted, or stop the co-signer completing a funded proposal?
 - Can anyone but its co-signer get a phone to accept a changed rule book: an old revision, a forged handover, a link carrying another key, two files with one number?
 - Does the code in `app/src/wallet/` refuse what it should: dust outputs, fees larger than the coin, spends before the date, a coin whose amount the explorer misstated?
 - Is the keystore code right? Can anything sign without passing through `signingAccount`? Do the recovery words ever outlive the signing they were read for?

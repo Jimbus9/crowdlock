@@ -27,7 +27,7 @@ import { membershipStatement, versionsOf } from "./crowdlock.mjs";
 import { verifyMembership } from "./verify.mjs";
 import { lockIsGenuine, hrpFor, lockLine } from "./lockrecord.mjs";
 
-/** The most records one rebuild will judge, and the most locks one member may hold on it. */
+/** The most records one rebuild will judge (put those already trusted first), and the most locks one member may hold on it, signed and unsigned each. */
 export const MOST_RECORDS = 20000;
 export const MOST_LOCKS_PER_MEMBER = 500;
 
@@ -76,6 +76,12 @@ export function recordsFromRegister(register) {
  * Locks: every record whose terms make its address, under one of the
  * Crowdlock's co-signer keys, owned by a member. Whether it holds anything is
  * for the chain to say.
+ *
+ * Anybody can post a record of a lock in a member's name: the terms use only
+ * public keys. So the limit on how many one member may hold is applied to
+ * those the owner signed and those nobody signed separately. However many
+ * unsigned ones a stranger posts, however early they are dated, a lock its
+ * owner signed keeps its place.
  *
  * Returns { register, refused: [{ record, reason }] }.
  */
@@ -160,8 +166,9 @@ export function rebuildRegister(items, crowdlock) {
   }
   const perMember = new Map();
   for (const l of locks.values()) {
-    const n = (perMember.get(l.member) ?? 0) + 1;
-    perMember.set(l.member, n);
+    const whose = `${l.member} ${l.owner_signature ? "signed" : "unsigned"}`;
+    const n = (perMember.get(whose) ?? 0) + 1;
+    perMember.set(whose, n);
     if (n > MOST_LOCKS_PER_MEMBER) { refused.push({ record: l, reason: `its owner already has ${MOST_LOCKS_PER_MEMBER} locks on the register` }); continue; }
     register.locks.push(l);
   }

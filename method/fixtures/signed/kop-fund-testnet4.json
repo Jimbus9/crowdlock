@@ -1,0 +1,295 @@
+{
+ "file": {
+  "format": 1,
+  "name": "The Kop Fund — TEST (testnet4)",
+  "about": "A test copy of The Kop Fund on Bitcoin's test network, for trying the app with test money. Nothing here is real.",
+  "disclaimer": "TEST ONLY. Test bitcoin has no value. Joining here does not make you a member of The Kop Fund.",
+  "declaration": {
+   "title": "Test Declaration",
+   "version": 1,
+   "file": "crowdlocks/test/declaration-test-v1.txt",
+   "sha256": "29f943a5bf2c110200cb33d0299b00960b19f10f1942d14699aec154b39316df"
+  },
+  "declaration_versions": [
+   {
+    "version": 2,
+    "file": "crowdlocks/test/declaration-test-v2.txt",
+    "sha256": "bfa4104289da158a512fb86d7315df86e90998e1b5ca202e2ac6edcc4aa1ba9c",
+    "published": "2026-11-15",
+    "reason": "Now testing declaration updates"
+   },
+   {
+    "version": 3,
+    "file": "crowdlocks/test/declaration-test-v3.txt",
+    "sha256": "dd44d8ced7e74a51dfeb1c3d56b008d34c70103b8d8a3a90facd8344938f699c",
+    "published": "2026-11-15",
+    "reason": "More testing"
+   },
+   {
+    "version": 4,
+    "file": "crowdlocks/test/declaration-test-v4.txt",
+    "sha256": "a261f94401f832bbd833827b83592c74e1822065a5fc35e0908bed7d61bde886",
+    "published": "2026-11-16",
+    "reason": "To test website signing"
+   },
+   {
+    "version": 5,
+    "file": "crowdlocks/test/declaration-test-v5.txt",
+    "sha256": "aa9f293b833ac164df67a6425cf91f2c932e3bd12bfa55a2595b9fd61251c494",
+    "published": "2026-11-16",
+    "reason": "Same as ever"
+   }
+  ],
+  "network": "testnet4",
+  "unit": "BTC",
+  "lock_lengths_years": [
+   0.00011407711613050422,
+   0.0027378507871321013,
+   1
+  ],
+  "minimum_counted_lock_sats": 10000,
+  "cosigner_keys": [
+   "020818f8a38dd1bb06a79af42d1cb98f466cddcbed39905379daa9a5bbf1103605",
+   "022d292cdd06b930b79f74167f14727645aa06c439323e6e4c00070524b9a80341"
+  ],
+  "cosigner_xpubs": [
+   "tpubDDifeKFZX3oWfYRDrbBdnEh7aa2vepEYJWzfEe3h12kHJBJcc8cLPVUiAfnXxULf5upX52TGWrLRwbVJX77Fjd92bDMXz9p2xiRKvJ4nmsN",
+   "tpubDCg4WrfjgvTQ348EAEvWxAvPTjXRWjNMP7k7EMgSst2c3iGF92QJhPam1xdqvSAgc8FxwwTxPCEySeEGAmLv5ZwiqT6VbkpfJ7FPhTxPhB3"
+  ],
+  "gathering_window_max_days": 28,
+  "settlement_window_max_days": 14,
+  "destination_wait_days": 0,
+  "attestor_keys": [
+   "03f6772b0b5bd170a3e87674e9996cb974fedcc9711659c374b0141598a4ebe7cd"
+  ],
+  "attestor_threshold": 1,
+  "max_commitment_fee": 0.01,
+  "register": {
+   "registrations": "crowdlocks/test/registrations.json",
+   "destinations": "crowdlocks/test/destinations.json",
+   "proposals": "crowdlocks/test/proposals.json"
+  },
+  "chain_api": "https://mempool.space/testnet4/api",
+  "relays": [
+   "wss://relay.damus.io",
+   "wss://nos.lol",
+   "wss://relay.primal.net",
+   "wss://nostr.mom",
+   "wss://offchain.pub"
+  ],
+  "spare_relays": [
+   "wss://relay.snort.social",
+   "wss://nostr-pub.wellorder.net",
+   "wss://relay.nostr.bg"
+  ],
+  "proposals": {
+   "format": "crowdlock-proposals/1",
+   "instance": "29f943a5bf2c110200cb33d0299b00960b19f10f1942d14699aec154b39316df",
+   "proposals": [
+    {
+     "title": "Test",
+     "text": "Test money for test propasal",
+     "destination": "tb1q63zju9hpvfqhu8mw4wr8fqq800zt9jycx97lsz",
+     "requires": 1000,
+     "currency": "GBP",
+     "opens": "2026-11-11T16:58:26Z",
+     "closes": "2026-11-12T16:58:26Z",
+     "settles_by": "2026-11-13T16:58:26Z",
+     "hash": "a8dd3c1f0821afd113853408127d661c38629281977bd766617706f7157d4a9c",
+     "target": {
+      "sats": 10000,
+      "rate": "1 BTC = 100000.00 GBP",
+      "at": "2026-11-11T16:58:26Z"
+     }
+    },
+    {
+     "title": "Failure test",
+     "text": "To test what happens when a funding goal isn't reached",
+     "destination": "tb1q63zju9hpvfqhu8mw4wr8fqq800zt9jycx97lsz",
+     "requires": 1000,
+     "currency": "GBP",
+     "opens": "2026-11-12T20:10:48Z",
+     "closes": "2026-11-13T20:10:48Z",
+     "settles_by": "2026-11-14T20:10:48Z",
+     "hash": "d819ca561592d5133c75e6d4c4d0f83567b7e4ccf317af81d281c4d726d5c292",
+     "target": {
+      "sats": 100000000,
+      "rate": "1 BTC = 10.00 GBP",
+      "at": "2026-11-12T20:10:48Z"
+     }
+    },
+    {
+     "title": "Commit test 3",
+     "text": "Testing the new commit pages. Nothing is being bought.",
+     "destination": "tb1q63zju9hpvfqhu8mw4wr8fqq800zt9jycx97lsz",
+     "requires": 1000,
+     "currency": "GBP",
+     "opens": "2026-11-14T08:57:14Z",
+     "closes": "2026-11-15T08:57:14Z",
+     "settles_by": "2026-11-16T08:57:14Z",
+     "hash": "a1a38aaaa5d4b0d629809cf53a2beb66d20673c01890320636e6b3e8b7898ecf",
+     "target": {
+      "sats": 80000,
+      "rate": "1 BTC = 12500.00 GBP",
+      "at": "2026-11-14T08:57:14Z"
+     }
+    },
+    {
+     "title": "Test",
+     "text": "Test to see if people who signed old versions of the declaration can sign the latest without signing the update",
+     "destination": "tb1q63zju9hpvfqhu8mw4wr8fqq800zt9jycx97lsz",
+     "requires": 1000,
+     "currency": "GBP",
+     "opens": "2026-11-15T23:21:01Z",
+     "closes": "2026-11-29T23:21:01Z",
+     "settles_by": "2026-12-06T23:21:01Z",
+     "declaration_version": 3,
+     "hash": "10abbe26c46a13d0ced41ec8655ab343a60e85dbfb6becaffbc2fc3cc850d1e6",
+     "target": {
+      "sats": 100000,
+      "rate": "1 BTC = 10000.00 GBP",
+      "at": "2026-11-15T23:21:01Z"
+     }
+    },
+    {
+     "title": "Testing website",
+     "text": "Testing to see if you can sign new declarations without resigning them via the website",
+     "destination": "tb1q63zju9hpvfqhu8mw4wr8fqq800zt9jycx97lsz",
+     "requires": 1000,
+     "currency": "GBP",
+     "opens": "2026-11-16T19:14:58Z",
+     "closes": "2026-11-30T19:14:58Z",
+     "settles_by": "2026-12-07T19:14:58Z",
+     "declaration_version": 3,
+     "hash": "398bfa1531b552c663092f1b028b4e290e26f3cecfc29c090f58ab71ec4f8f2f",
+     "target": {
+      "sats": 100000000,
+      "rate": "1 BTC = 10.00 GBP",
+      "at": "2026-11-16T19:14:58Z"
+     }
+    },
+    {
+     "title": "Actual version 4 declaration test",
+     "text": "To test the website",
+     "destination": "tb1q63zju9hpvfqhu8mw4wr8fqq800zt9jycx97lsz",
+     "requires": 1000,
+     "currency": "GBP",
+     "opens": "2026-11-16T21:06:39Z",
+     "closes": "2026-11-30T21:06:39Z",
+     "settles_by": "2026-12-07T21:06:39Z",
+     "declaration_version": 4,
+     "hash": "a5df4958f19036e672ea1732894da9681af114883884c90809569473f361c0f8",
+     "target": {
+      "sats": 100000000,
+      "rate": "1 BTC = 10.00 GBP",
+      "at": "2026-11-16T21:06:39Z"
+     }
+    },
+    {
+     "title": "Testing update",
+     "text": "Testing the update",
+     "destination": "tb1q63zju9hpvfqhu8mw4wr8fqq800zt9jycx97lsz",
+     "requires": 1000,
+     "currency": "GBP",
+     "opens": "2026-11-17T14:27:56Z",
+     "closes": "2026-12-01T14:27:56Z",
+     "settles_by": "2026-12-08T14:27:56Z",
+     "declaration_version": 5,
+     "hash": "e3f8c262ff7f2e9580b5b2cf1abb25f6221b7d83e42808e90e0b076d9ff8b10e",
+     "target": {
+      "sats": 150000,
+      "rate": "1 BTC = 6666.67 GBP",
+      "at": "2026-11-17T14:27:56Z"
+     }
+    },
+    {
+     "title": "Test",
+     "text": "Test",
+     "destination": "tb1q63zju9hpvfqhu8mw4wr8fqq800zt9jycx97lsz",
+     "requires": 1000,
+     "currency": "GBP",
+     "opens": "2026-12-19T03:04:23Z",
+     "closes": "2027-01-02T03:04:23Z",
+     "settles_by": "2027-01-09T03:04:23Z",
+     "declaration_version": 5,
+     "hash": "0605e36909e611000ff6056acf76e928b6fab423e0b59c3de2190a2b1f03da90",
+     "target": {
+      "sats": 100000,
+      "rate": "1 BTC = 10000.00 GBP",
+      "at": "2026-12-19T03:04:23Z"
+     }
+    }
+   ]
+  },
+  "destinations": {
+   "format": 1,
+   "instance": "29f943a5bf2c110200cb33d0299b00960b19f10f1942d14699aec154b39316df",
+   "updated": "2026-12-18",
+   "minimum_age_days": 0,
+   "threshold": 1,
+   "attestors": [
+    "tb1q63zju9hpvfqhu8mw4wr8fqq800zt9jycx97lsz"
+   ],
+   "entries": [
+    {
+     "instance": "29f943a5bf2c110200cb33d0299b00960b19f10f1942d14699aec154b39316df",
+     "index": 1,
+     "op": "add",
+     "address": "tb1q63zju9hpvfqhu8mw4wr8fqq800zt9jycx97lsz",
+     "text": "To me for test",
+     "added": "2026-11-11T02:07:19Z",
+     "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+     "attestations": [
+      {
+       "address": "tb1q63zju9hpvfqhu8mw4wr8fqq800zt9jycx97lsz",
+       "signature": "HzF3VKjt8f6cRtMJ20WPwaVIa0QxNJQghM31KTWjsS3wbYLqms0uU2PbpRyzlvd8ypLnTIXkaR3du4lP23YyHvc="
+      }
+     ],
+     "firstSeen": "2026-11-11T02:07:19Z"
+    },
+    {
+     "instance": "29f943a5bf2c110200cb33d0299b00960b19f10f1942d14699aec154b39316df",
+     "index": 2,
+     "op": "add",
+     "address": "tb1q63zju9hpvfqhu8mw4wr8fqq800zt9jycx97lsz",
+     "text": "Testing - To me",
+     "added": "2026-11-17T11:24:12Z",
+     "prev": "8229ddb0c49d250381b97ee404a8dca36378dae20f38faebf8e639477b069301",
+     "attestations": [
+      {
+       "address": "tb1q63zju9hpvfqhu8mw4wr8fqq800zt9jycx97lsz",
+       "signature": "HxNRD8tZW9irv/ijHx8OhsmpZbFYvShOZl13VBPVmZq8a/ddSFzFbCoaYs9EmRtFUHlBzOnffcSTcetiJvrdH6A="
+      }
+     ],
+     "stamp": "a99674c7417db8b91aa150e892aee2dc8b4a3556ea5f93859fd93d86e77092d3"
+    },
+    {
+     "instance": "29f943a5bf2c110200cb33d0299b00960b19f10f1942d14699aec154b39316df",
+     "index": 3,
+     "op": "add",
+     "address": "tb1q63zju9hpvfqhu8mw4wr8fqq800zt9jycx97lsz",
+     "text": "New test",
+     "added": "2026-12-18T22:02:32Z",
+     "prev": "9b1a62ca3763b8c0a06184c388f0fded5f6f29dda1c3d575cca655408b90e97d",
+     "attestations": [
+      {
+       "address": "tb1q63zju9hpvfqhu8mw4wr8fqq800zt9jycx97lsz",
+       "signature": "IEYtLYHtTnQKaLcfv7oFBJIbpYmxUuxYvl3Lmke+gY6pd01f1RXb24hT7LKQpW3Po+ousJTiQ0Nb/wk9CCywfPo="
+      }
+     ],
+     "stamp": "021ec6530475d29cbba930755a7f8680dc8e4c59a2788f4d207bdba52aab50a5"
+    }
+   ]
+  },
+  "revision": 4
+ },
+ "signature": "JwyWxgik0VhhOUJ8nmt4wN2ofSxZjOa/qIuVKb9ufQiaDTIkVy9ZNjm5pIVcOJdtZICa9Z/4ZH80ypDC3L1Vyv4=",
+ "handovers": [],
+ "declarations": {
+  "29f943a5bf2c110200cb33d0299b00960b19f10f1942d14699aec154b39316df": "THE TEST DECLARATION\n\nThis is a test. It exists only so that software can be tried with test money\non Bitcoin's test network (testnet4), and it means nothing.\n\nSigning it does not make anybody a member of The Kop Fund or of anything else.\nIt is not the Supporters' Declaration, and a signature over this text can\nnever be counted as one: the two have different fingerprints.\n\nTest bitcoin has no value. Nothing on this register is real money, and\nnothing on it will ever be counted towards any real total.\n\nAnyone may sign it, as often as they like, to see how joining works.\n",
+  "bfa4104289da158a512fb86d7315df86e90998e1b5ca202e2ac6edcc4aa1ba9c": "THE TEST DECLARATION\n\nThis is a test. It exists only so that software can be tried with test money\non Bitcoin's test network (testnet4), and it means nothing.\n\nSigning it does not make anybody a member of The Kop Fund or of anything else.\nIt is not the Supporters' Declaration, and a signature over this text can\nnever be counted as one: the two have different fingerprints.\n\nTest bitcoin has no value. Nothing on this register is real money, and\nnothing on it will ever be counted towards any real total.\n\nAnyone may sign it, as often as they like, to see how joining works\n\nNow testing declaration updates.\n",
+  "dd44d8ced7e74a51dfeb1c3d56b008d34c70103b8d8a3a90facd8344938f699c": "THE TEST DECLARATION\n\nThis is a test. It exists only so that software can be tried with test money\non Bitcoin's test network (testnet4), and it means nothing.\n\nSigning it does not make anybody a member of The Kop Fund or of anything else.\nIt is not the Supporters' Declaration, and a signature over this text can\nnever be counted as one: the two have different fingerprints.\n\nTest bitcoin has no value. Nothing on this register is real money, and\nnothing on it will ever be counted towards any real total.\n\nAnyone may sign it, as often as they like, to see how joining works\n\nNow testing declaration updates.\nDoing more testing\n",
+  "a261f94401f832bbd833827b83592c74e1822065a5fc35e0908bed7d61bde886": "THE TEST DECLARATION\n\nThis is a test. It exists only so that software can be tried with test money\non Bitcoin's test network (testnet4), and it means nothing.\n\nSigning it does not make anybody a member of The Kop Fund or of anything else.\nIt is not the Supporters' Declaration, and a signature over this text can\nnever be counted as one: the two have different fingerprints.\n\nTest bitcoin has no value. Nothing on this register is real money, and\nnothing on it will ever be counted towards any real total.\n\nAnyone may sign it, as often as they like, to see how joining works\n\nNow testing declaration updates.\nDoing more testing\nMore test\n",
+  "aa9f293b833ac164df67a6425cf91f2c932e3bd12bfa55a2595b9fd61251c494": "THE TEST DECLARATION\n\nThis is a test. It exists only so that software can be tried with test money\non Bitcoin's test network (testnet4), and it means nothing.\n\nSigning it does not make anybody a member of The Kop Fund or of anything else.\nIt is not the Supporters' Declaration, and a signature over this text can\nnever be counted as one: the two have different fingerprints.\n\nTest bitcoin has no value. Nothing on this register is real money, and\nnothing on it will ever be counted towards any real total.\n\nAnyone may sign it, as often as they like, to see how joining works\n\nNow testing declaration updates.\nDoing more testing\nMore test\nMore test of course\n"
+ }
+}

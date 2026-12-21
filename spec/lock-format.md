@@ -157,7 +157,7 @@ defence against a forged proposal. Stealing committed money would require the
 published list to be corrupted as well, not merely a convincing-looking
 proposal to be put up.
 
-The list is `destinations.json` in the project repository, and it has its own
+The list is part of the Crowdlock's signed rules, and it has its own
 specification: **published destinations format**. In short, it is append-only
 and hash-chained, each entry is separately signed by keys that are **never** the
 co-signing key, and an address must have been publicly visible for the
@@ -252,7 +252,7 @@ check, or the record is refused; a signed record is asked about ahead of
 unsigned ones naming the same key, so a flood of records naming somebody's key
 can't hold their own lock up (decided 18 November 2026). The phone signs every
 lock it posts when the key is on the phone; a Ledger's lock, and one posted
-from the website, go unsigned and are still taken.
+from a website, go unsigned and are still taken.
 
 Before a lock is published, the register checks that:
 
@@ -272,22 +272,14 @@ Before a lock is published, the register checks that:
 A lock **below the minimum is still published**. The minimum is a counting rule,
 not a validity rule; such a lock is shown and not counted.
 
-**A lock record carries no signature**, so anybody can post any number of
-them naming a member's published key, and each costs the register a question
-to a block explorer. Whoever keeps a register in a repository
-should therefore ask about a limited
-number in each pass: at most 200 in all and 5 for any one owner's key, a
-different selection each pass. A flood naming one member's key can delay that
-member's next lock reaching the register by this route; it does not hold up
-anybody else's, and a pull request is not affected.
+**A lock record need carry no signature**, so anybody can post any number of
+them naming a member's published key, each for an address nobody has paid. A
+reader keeps at most 500 a member, and counts those the owner signed and those
+nobody signed separately, so junk never pushes out a lock its owner signed.
 
-**Submit** either way, and both count the same:
-
-- Post the three terms — `owner_pubkey`, `cosigner_pubkey`, `locktime` — to the
-  Crowdlock's `lock_endpoint`, if it publishes one. It runs the checks above and
-  adds the record. It can refuse a lock but cannot invent one, because the terms,
-  not the endpoint, decide who can ever move the coins.
-- Open a pull request adding the record to the registrations file.
+**Submit** by posting the record to the Crowdlock's relays. Every phone finds it
+there and adds the lock to its own copy of the register. Nobody can invent a lock
+that way, because the terms, not the poster, decide who can ever move the coins.
 
 Changing any single element — either key, the locktime, the order of the keys —
 produces a different address. A lock therefore commits to its own terms, and

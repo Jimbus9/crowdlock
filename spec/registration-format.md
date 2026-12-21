@@ -56,13 +56,12 @@ means a signature can never be moved onto a different version of the document.
 Signed Message convention (the "sign message" function in ordinary wallets).
 The result is 65 bytes, base64 encoded.
 
-**3. Submit** the two fields. Either route is equally valid:
+**3. Submit** the two fields: post them to the Crowdlock's relays, or hand them
+to anybody who will post them for you. Every phone builds its own copy of the
+register from what it finds there.
 
-- Open a pull request adding your entry to `registrations.json`.
-- Hand the two lines to anybody who will publish them for you.
-
-The second route exists because a signature cannot be forged and needs nobody's
-permission to pass on. No operator of anything can keep a member out.
+That works because a signature cannot be forged and needs nobody's permission to
+pass on. No operator of anything can keep a member out.
 
 ## One key does both jobs
 

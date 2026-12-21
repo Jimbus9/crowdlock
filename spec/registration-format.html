@@ -70,13 +70,11 @@ means a signature can never be moved onto a different version of the document.</
 <p><strong>2. Sign it</strong> with the private key controlling <code>address</code>, using the Bitcoin
 Signed Message convention (the &quot;sign message&quot; function in ordinary wallets).
 The result is 65 bytes, base64 encoded.</p>
-<p><strong>3. Submit</strong> the two fields. Either route is equally valid:</p>
-<ul>
-<li>Open a pull request adding your entry to <code>registrations.json</code>.</li>
-<li>Hand the two lines to anybody who will publish them for you.</li>
-</ul>
-<p>The second route exists because a signature cannot be forged and needs nobody&#39;s
-permission to pass on. No operator of anything can keep a member out.</p>
+<p><strong>3. Submit</strong> the two fields: post them to the Crowdlock&#39;s relays, or hand them
+to anybody who will post them for you. Every phone builds its own copy of the
+register from what it finds there.</p>
+<p>That works because a signature cannot be forged and needs nobody&#39;s permission to
+pass on. No operator of anything can keep a member out.</p>
 <h2 id="one-key-does-both-jobs">One key does both jobs</h2>
 <p><strong>The key that signs the declaration is the same key that owns your locks.</strong></p>
 <p>A lock&#39;s script names its owner&#39;s public key. Hash that key and you have the

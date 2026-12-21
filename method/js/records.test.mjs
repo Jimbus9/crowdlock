@@ -1,8 +1,8 @@
-// Records and announcements read back out of Nostr posts.
+// Records read back out of Nostr posts.
 //
 // Run: node method/js/records.test.mjs
 
-import { RECORD_KIND, recordEventTemplate, recordFromEvent, ANNOUNCE_KIND, ANNOUNCE_TAG, announcementFromEvent } from "./records.mjs";
+import { RECORD_KIND, recordEventTemplate, recordFromEvent } from "./records.mjs";
 
 let failures = 0;
 const check = (what, ok, detail = "") => { if (!ok) failures++; console.log(`${ok ? "PASS" : "FAIL"}  ${what.padEnd(70)} ${detail}`); };
@@ -20,12 +20,6 @@ check("A record for another Crowdlock is not read", recordFromEvent(recordEventT
 check("…nor one whose label and contents disagree", back(join, { content: JSON.stringify({ crowdlock: "b".repeat(64), ...join }) }) === null);
 check("Another kind, junk, or an oversized post is not read", back(join, { kind: RECORD_KIND + 1 }) === null && back(join, { content: "{" }) === null && back({ ...join, signature: "x".repeat(2000) }) === null);
 check("A lock with a date that isn't a whole number is not read", back({ ...lock, locktime: "soon" }) === null);
-
-const ann = (o) => ({ kind: ANNOUNCE_KIND, created_at: 5, tags: [["t", ANNOUNCE_TAG]], content: JSON.stringify(o) });
-const good = { url: "https://x.example/crowdlocks/pub.json", name: "The Pub Fund", about: "A pub.", network: "testnet4" };
-check("An announcement reads back", announcementFromEvent(ann(good))?.name === "The Pub Fund");
-check("One pointing anywhere but an https .json file is ignored", ["http://x.example/a.json", "https://x.example/a.html", "javascript:1", "https://x.example/a.json?x=1"].every((url) => announcementFromEvent(ann({ ...good, url })) === null));
-check("One with no name, or junk, is ignored", announcementFromEvent(ann({ ...good, name: "" })) === null && announcementFromEvent({ ...ann(good), content: "nope" }) === null);
 
 console.log(failures === 0 ? "\nRecords read back as posted, and nothing else does." : `\n${failures} check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

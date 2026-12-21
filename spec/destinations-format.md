@@ -31,9 +31,9 @@ worked on it so far. Their ideas should replace these if they are better. The on
 part worth defending is the separation below: **the keys that attest a
 destination must never be the key that spends to it.**
 
-## The list is `destinations.json`
+## Where the list lives
 
-It lives in the project repository and it is **append-only**. Nothing is ever
+Inside the Crowdlock's signed rules (`signed-file.md`), and it is **append-only**. Nothing is ever
 edited or deleted; a mistake is corrected by appending a revocation.
 
 Every entry is signed, and every entry commits to the one before it, so the list
@@ -245,7 +245,7 @@ signature belongs to somebody else.
 
 ## Verifying the list yourself
 
-Anybody, with no permission and nothing but the repository:
+Anybody, with no permission and nothing but the signed rules:
 
 1. Rebuild each entry's canonical line from the fields, including this
    instance's declaration hash. **Every entry's `instance` must be this
@@ -254,8 +254,8 @@ Anybody, with no permission and nothing but the repository:
 2. Hash it, and confirm the next entry's `prev` matches.
 3. Verify each attestation against the attestor addresses of the keys the
    Crowdlock's file names, using the same verifier the register uses.
-4. Compare `added` against the commit history and against a mirror, to catch a
-   backdated entry.
+4. Check each entry's stamp on the chain ("The waiting period"): that block, not
+   the date written in `added`, is how old it is.
 
 A list whose chain breaks, or whose attestations do not verify, is not to be
 relied on and no commitment should be completed against it.

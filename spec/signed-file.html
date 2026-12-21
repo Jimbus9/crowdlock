@@ -36,15 +36,16 @@
 <h1 id="the-signed-crowdlock-file">The signed Crowdlock file</h1>
 <p><strong>Version 1, December 2026.</strong> Reference code: <code>method/js/rulebook.mjs</code>, tested in <code>method/js/rulebook.test.mjs</code>.</p>
 <p>A Crowdlock&#39;s file is its rulebook: the declaration and its versions, the co-signer keys, the attestors, the lock lengths, the fee limit, the relays. This page says how anybody can tell the real one from a copy without trusting a website, a host or a relay.</p>
+<p><strong>It is the only way to run a Crowdlock</strong> (21 December 2026). A Crowdlock is its signed file. Software opens nothing else: a file on a website, unsigned, is not a Crowdlock, whoever&#39;s website it is.</p>
 <h2 id="why">Why</h2>
-<p>Until this version, the real file was whichever file sat at the Crowdlock&#39;s web address. Whoever controlled that address controlled the rules, and if the host switched it off, nobody could open the Crowdlock. A signed file can be passed around anywhere, and anybody can check it.</p>
+<p>Until December 2026, the real file was whichever file sat at the Crowdlock&#39;s web address. Whoever controlled that address controlled the rules, and if the host switched it off, nobody could open the Crowdlock. A signed file can be passed around anywhere, and anybody can check it.</p>
 <h2 id="what-changes-in-the-file">What changes in the file</h2>
 <p>One new field: <code>&quot;revision&quot;</code>, a whole number, 1 or more. Each published change gets a higher number than the last.</p>
 <p>Nothing else in the file changes.</p>
 <h2 id="proposals-and-destinations-travel-inside-it">Proposals and destinations travel inside it</h2>
 <p><strong>Added 18 December 2026.</strong> The signed file may carry two more fields:</p>
 <ul>
-<li><code>&quot;proposals&quot;</code>: the Crowdlock&#39;s proposals, in the format of <code>proposal-and-settlement.md</code> (&quot;Publishing a proposal&quot;). <strong>Publishing a proposal is signing a new revision</strong> with it added. A website&#39;s proposals file is ignored once a Crowdlock has signed rules.</li>
+<li><code>&quot;proposals&quot;</code>: the Crowdlock&#39;s proposals, in the format of <code>proposal-and-settlement.md</code> (&quot;Publishing a proposal&quot;). <strong>Publishing a proposal is signing a new revision</strong> with it added.</li>
 <li><code>&quot;destinations&quot;</code>: its destinations list, in the format of <code>destinations-format.md</code>. Every entry is still checked against the attestor keys and its stamp on the chain, exactly as before; the co-signer&#39;s signature adds to those checks and replaces none of them.</li>
 </ul>
 <p>Why the co-signer key: it has to sign every payment a proposal makes, so a proposal it won&#39;t back can never pay out. Letting the same key publish it gives nobody a power they didn&#39;t already have.</p>
@@ -61,7 +62,7 @@
 <p><code>revision</code> is the first revision the new key signs. Every bundle carries every handover since the Crowdlock began, so the chain of authority never depends on anybody remembering an old post.</p>
 <p>A key that hands over to two different keys has made a fork. Software refuses it and chooses neither.</p>
 <h2 id="changing-any-other-setting">Changing any other setting</h2>
-<p>Changing a setting (the fee limit, the smallest lock that counts, the lengths on offer, the windows, the name, the relays) is signing the next revision with it changed, starting from the <strong>last signed revision</strong>. It needs no website. Software must never build a new revision from a website&#39;s copy of the file once a signed one exists: that copy may still hold an older co-signer key, and lacks the proposals and destinations signed in since.</p>
+<p>Changing a setting (the fee limit, the smallest lock that counts, the lengths on offer, the windows, the name, the relays) is signing the next revision with it changed, starting from the <strong>last signed revision</strong>. Software must never build a revision from any other copy of the file: it may still hold an older co-signer key, and lacks the proposals and destinations signed in since.</p>
 <p>Changes that would break something already published should be refused: a lower fee limit once there are proposals (commitments signed under the old limit would stop counting), a different waiting period once there are destinations, a window shorter than a published proposal&#39;s. At least one relay should stay from one revision to the next, and a new revision should be posted to the old relays as well as the new ones.</p>
 <h2 id="the-bundle">The bundle</h2>
 <p>A signed file travels as one JSON object:</p>
@@ -86,7 +87,7 @@
 <p>Of every genuine bundle found, the one with the highest revision is used. Software never goes back to a lower revision than one it has already accepted.</p>
 <p>If two different bundles carry the same revision, the key holder signed both. Software refuses both, shows the reader, and does not choose.</p>
 <h2 id="where-it-is-published">Where it is published</h2>
-<p>A signed file can be published anywhere: Nostr relays, websites, Blossom servers, sent by hand. On Nostr it is an event of <strong>kind 3715</strong> with the tags <code>[&quot;x&quot;, &lt;declaration fingerprint&gt;]</code>, <code>[&quot;t&quot;, &quot;crowdlock&quot;]</code> and <code>[&quot;revision&quot;, &quot;&lt;n&gt;&quot;]</code>, and the bundle as its content. The Nostr key that signs the event is transport only: it can be a throwaway, and nothing relies on it.</p>
+<p>On the Crowdlock&#39;s Nostr relays, where every phone looks. (It is genuine wherever it is found, so it can also be passed on by hand.) On Nostr it is an event of <strong>kind 3715</strong> with the tags <code>[&quot;x&quot;, &lt;declaration fingerprint&gt;]</code>, <code>[&quot;t&quot;, &quot;crowdlock&quot;]</code> and <code>[&quot;revision&quot;, &quot;&lt;n&gt;&quot;]</code>, and the bundle as its content. The Nostr key that signs the event is transport only: it can be a throwaway, and nothing relies on it.</p>
 <h2 id="what-it-does-not-do">What it does not do</h2>
 <ul>
 <li>It does not change any lock already made. A lock&#39;s rules are written into its own script on the chain.</li>

@@ -211,8 +211,15 @@ export function esploraChain(baseUrl, rawFetch = globalThis.fetch, timeoutMs = T
     txsAfter: (address, txid) => get(`/address/${address}/txs/chain/${txid}`),
     /** One block, as the explorer describes it (its previous block, its median time). Never changes once asked. */
     block: (hash) => get(`/block/${hash}`, "json", true),
-    /** One transaction, as the explorer describes it: its outputs, and its block if it is in one. */
-    tx: (txid) => get(`/tx/${txid}`),
+    /**
+     * One transaction, as the explorer describes it: its outputs, and its
+     * block if it is in one. Null if the explorer says there is no such
+     * transaction, which is an answer; one that can't be asked still throws.
+     */
+    async tx(txid) {
+      try { return await get(`/tx/${txid}`); }
+      catch (e) { if (/answered 404/.test(String(e?.message ?? e))) return null; throw e; }
+    },
     /** Has anything ever been sent to this address, confirmed or not? */
     async everFunded(address) {
       const a = await get(`/address/${address}`);

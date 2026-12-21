@@ -15,7 +15,6 @@ import { versionOf } from "./crowdlock.mjs";
 import { lockIsGenuine, hrpFor, hasSignedVerified } from "./lockrecord.mjs";
 
 export const PROPOSALS_FORMAT = "crowdlock-proposals/1";
-export const PILE_FORMAT = "crowdlock-commitments/1";
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const DAY = 86400 * 1000;
@@ -169,26 +168,6 @@ export function phaseOf(p, now = Date.now()) {
   if (now < Date.parse(p.closes)) return "gathering";
   if (now <= Date.parse(p.settles_by)) return "settling";
   return "over";
-}
-
-/** Where a proposal's pile is published: beside the proposals file. */
-export function pilePath(proposalsPath, hash) {
-  if (!HEX64.test(hash)) throw new Error("not a proposal's hash");
-  const dir = proposalsPath.includes("/") ? proposalsPath.slice(0, proposalsPath.lastIndexOf("/") + 1) : "";
-  return `${dir}commitments/${hash}.json`;
-}
-
-/** The shape of a pile file, before each commitment in it is verified. */
-export function checkPileShape(file, hash) {
-  if (file?.format !== PILE_FORMAT) return { ok: false, reason: `the pile is not ${PILE_FORMAT}` };
-  if (file.proposal !== hash) return { ok: false, reason: "the pile is for a different proposal" };
-  if (!Array.isArray(file.commitments)) return { ok: false, reason: "commitments must be a list" };
-  for (const [i, c] of file.commitments.entries()) {
-    if (!isoZ(c?.submitted) || typeof c?.record?.tx !== "string" || c.record.proposal !== hash) {
-      return { ok: false, reason: `commitment ${i + 1} is not in the pile's format` };
-    }
-  }
-  return { ok: true };
 }
 
 // ---------------------------------------------------------------------------
@@ -404,19 +383,6 @@ export function commitmentFromEvent(event, fingerprint, proposal) {
 // ---------------------------------------------------------------------------
 
 /**
- * How long after a proposal closes a commitment posted before the close may
- * still be taken, measured by when a reader first sees it, not by the time its
- * poster wrote on it, which anyone can set. (For a Crowdlock kept in a
- * repository; see pile.mjs, noRepository.)
- */
-export const LATE_GRACE = 3600;
-
-/** May a commitment still be taken into this proposal's pile at `nowSeconds`, whatever it says of itself? */
-export function stillTakingCommitments(proposal, nowSeconds) {
-  return nowSeconds < Date.parse(proposal.closes) / 1000 + LATE_GRACE;
-}
-
-/**
  * A posted commitment record, reduced to the parts a commitment has and
  * nothing else, or null if it has not got them. Anybody can post a record,
  * and the owner's signature covers only the payment: everything beside it
@@ -436,56 +402,54 @@ export function cleanRecord(r) {
   return out;
 }
 
-// ---------------------------------------------------------------------------
-// Commitments that are only on the relays.
-//
-// Anybody can post to the relays. A stranger could post hundreds naming
-// made-up locks, and if a reader asked the block explorer about each, the
-// explorer would turn it away before it reached a real one. So a reader looks
-// only at these: from a real lock on this
-// register, by a member who may back the proposal, a few per lock.
-// ---------------------------------------------------------------------------
-
-export const RELAY_ONLY_PER_LOCK = 20;
+/**
+ * What was found on the relays, each record once, at the earliest time any
+ * copy of it carries, oldest first.
+ *
+ * A commitment posted outside the proposal's gathering window is left out
+ * HERE, before copies are compared. The time on a post is its poster's, so a
+ * stranger can post a member's own commitment again dated before the proposal
+ * opened. Compared first, that copy would be the earliest, and the member's
+ * would then be thrown away with it for being too early.
+ */
+export function oncePerRecord(found, proposal) {
+  const opens = Date.parse(proposal.opens) / 1000, closes = Date.parse(proposal.closes) / 1000;
+  const seen = new Map();
+  for (const it of found ?? []) {
+    let key;
+    if (it?.type === "commitment") {
+      if (!(Number.isFinite(it.at) && it.at >= opens && it.at < closes)) continue;
+      const r = cleanRecord(it.record);
+      if (!r) continue;
+      key = `c ${JSON.stringify(r)}`;
+    } else if (it?.type === "notice") key = `n ${JSON.stringify(it.notice)}`;
+    else if (it?.type === "completed") key = `p ${it.tx}`;
+    else continue;
+    if (!seen.has(key) || seen.get(key).at > it.at) seen.set(key, it);
+  }
+  return [...seen.values()].sort((a, b) => a.at - b.at);
+}
 
 /**
- * Of what was found on the relays for a proposal, what a reader goes on to
- * check. Completions and notices pass through. A commitment passes only if
- * it is not already in the repository's pile (`inPile`, by its payment's
- * text), its lock is a genuine lock on the register with the same terms, and
- * that lock has not already had RELAY_ONLY_PER_LOCK looked at. Each is
- * reduced to the parts a commitment has (cleanRecord) and marked `relayOnly`.
+ * Of what was found for a proposal, what is worth looking at: a commitment
+ * only if its lock is a genuine lock on the register with exactly the same
+ * terms, its owner may back the proposal, and it was posted while the proposal
+ * was gathering. Each is reduced to the parts a commitment has. Asks the chain
+ * nothing. Anybody can post one that gets this far (a lock's terms are
+ * public), so who signed it is asked next (readPile, `screen`).
  */
-export function relayOnlyCommitments(found, { crowdlock, register, inPile = new Set(), hrp = hrpFor(crowdlock?.network), proposal = null }) {
-  const locks = new Map();
-  for (const lock of register?.locks ?? []) {
-    if (lockIsGenuine(lock, { crowdlock, register, hrp }).ok) locks.set(String(lock.address).toLowerCase(), lock);
-  }
-  const perLock = new Map();
-  const seen = new Set();
+export function plausibleCommitments(found, { crowdlock, register, proposal, hrp = hrpFor(crowdlock?.network) }) {
+  const locks = new Map((register?.locks ?? []).map((l) => [String(l.address).toLowerCase(), l]));
+  const may = new Map(); // a lock's answer is the same for every record naming it
   const out = [];
-  for (const it of found ?? []) {
-    if (it?.type !== "commitment") { out.push(it); continue; }
+  for (const it of oncePerRecord(found, proposal)) {
+    if (it.type !== "commitment") continue;
     const r = cleanRecord(it.record);
-    if (!r || inPile.has(r.tx)) continue;
     const address = r.lock.address.toLowerCase();
     const on = locks.get(address);
     if (!on || on.owner_pubkey !== r.lock.owner_pubkey || on.cosigner_pubkey !== r.lock.cosigner_pubkey || on.locktime !== r.lock.locktime) continue;
-    // Posted while the proposal was gathering, and by a member who may back
-    // it.
-    if (proposal) {
-      // To the second: the hour's grace after closing is for seeing a post
-      // made before closing, never for a post made after it.
-      if (!(Number.isFinite(it.at) && it.at >= Date.parse(proposal.opens) / 1000 && it.at < Date.parse(proposal.closes) / 1000)) continue;
-      if (!commitmentEligible(r, { crowdlock, register, proposal, hrp }).ok) continue;
-    }
-    const key = JSON.stringify(r);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const n = perLock.get(address) ?? 0;
-    if (n >= RELAY_ONLY_PER_LOCK) continue;
-    perLock.set(address, n + 1);
-    out.push({ ...it, record: r, relayOnly: true });
+    if (!may.has(address)) may.set(address, commitmentEligible(r, { crowdlock, register, proposal, hrp }).ok);
+    if (may.get(address)) out.push({ ...it, record: r });
   }
   return out;
 }

@@ -4,10 +4,10 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import {
   targetSats,
-  proposalLine, proposalHash, documentHash, fieldsOf, checkProposals, phaseOf, pilePath, checkPileShape,
-  PROPOSALS_FORMAT, PILE_FORMAT, destinationLine, destinationHash, attestationStatement, attestationsAreValid,
+  proposalLine, proposalHash, documentHash, fieldsOf, checkProposals, phaseOf,
+  PROPOSALS_FORMAT, destinationLine, destinationHash, attestationStatement, attestationsAreValid,
   chainIsIntact, destinationIsPermitted, attestorsOf, nextDestination, stampLine, stampHash, stampScript, stampedAt, stampsFor, ZERO_PREV, commitmentEventTemplate, commitmentFromEvent,
-  stillTakingCommitments, noticeStatement, noticeIsGenuine, commitmentEligible,
+  noticeStatement, noticeIsGenuine, commitmentEligible,
 } from "./proposals.mjs";
 import { memberAddressForOwnerKey } from "./verify.mjs";
 import bitcoinMessage from "../lock/node_modules/bitcoinjs-message/index.js";
@@ -68,13 +68,6 @@ check("A target without its rate and moment is refused",
 check("Phases: soon, gathering, settling, over",
   phaseOf(p, Date.parse("2026-11-10T00:00:00Z")) === "soon" && phaseOf(p, Date.parse("2026-11-12T00:00:00Z")) === "gathering"
     && phaseOf(p, Date.parse("2026-11-26T00:00:00Z")) === "settling" && phaseOf(p, Date.parse("2026-12-03T00:00:00Z")) === "over");
-check("A pile lives beside the proposals file", pilePath("crowdlocks/test/proposals.json", hash) === `crowdlocks/test/commitments/${hash}.json`
-  && pilePath("proposals.json", hash) === `commitments/${hash}.json`);
-check("A pile's shape is checked before anything in it is trusted",
-  checkPileShape({ format: PILE_FORMAT, proposal: hash, commitments: [] }, hash).ok
-    && !checkPileShape({ format: PILE_FORMAT, proposal: "1".repeat(64), commitments: [] }, hash).ok
-    && !checkPileShape({ format: PILE_FORMAT, proposal: hash, commitments: [{ submitted: "x", record: {} }] }, hash).ok);
-
 check("A Crowdlock file may name its proposals file",
   checkCrowdlock({ ...crowdlock, register: { ...crowdlock.register, proposals: "crowdlocks/test/proposals.json" } }).ok);
 check("…but not as anything other than a .json file",
@@ -181,8 +174,6 @@ check("A completed transaction event reads back", commitmentFromEvent(done, inst
   check("…not one whose signature on the declaration doesn't check", !may(record, { register: forged }).ok && /has not signed version/.test(may(record, { register: forged }).reason));
   check("…nor one who signed only an earlier version than the proposal needs", !may(record, { proposal: { ...prop, declaration_version: 2 } }).ok);
   check("A lock whose terms don't make its address may not back it", !may({ ...record, lock: { ...lock, address: "tb1qnotregistered" } }).ok);
-  const closes = Date.parse(prop.closes) / 1000;
-  check("A commitment first seen more than an hour after closing is too late", stillTakingCommitments(prop, closes + 600) && !stillTakingCommitments(prop, closes + 6 * 3600));
 }
 
 // The co-signer's notice that a proposal is dead.

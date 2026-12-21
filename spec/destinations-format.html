@@ -56,8 +56,8 @@ of whom will know more about securing a list like this than anybody who has
 worked on it so far. Their ideas should replace these if they are better. The one
 part worth defending is the separation below: <strong>the keys that attest a
 destination must never be the key that spends to it.</strong></p>
-<h2 id="the-list-is-destinationsjson">The list is <code>destinations.json</code></h2>
-<p>It lives in the project repository and it is <strong>append-only</strong>. Nothing is ever
+<h2 id="where-the-list-lives">Where the list lives</h2>
+<p>Inside the Crowdlock&#39;s signed rules (<code>signed-file.md</code>), and it is <strong>append-only</strong>. Nothing is ever
 edited or deleted; a mistake is corrected by appending a revocation.</p>
 <p>Every entry is signed, and every entry commits to the one before it, so the list
 cannot be rewritten without the signing keys and without the break being visible.</p>
@@ -224,7 +224,7 @@ testnet attestation is checked against testnet rules. Checking it against
 mainnet derives a different address and reports, misleadingly, that the
 signature belongs to somebody else.</p>
 <h2 id="verifying-the-list-yourself">Verifying the list yourself</h2>
-<p>Anybody, with no permission and nothing but the repository:</p>
+<p>Anybody, with no permission and nothing but the signed rules:</p>
 <ol>
 <li>Rebuild each entry&#39;s canonical line from the fields, including this
 instance&#39;s declaration hash. <strong>Every entry&#39;s <code>instance</code> must be this
@@ -233,8 +233,8 @@ not an entry of this list, even if the same attestor signed it.</li>
 <li>Hash it, and confirm the next entry&#39;s <code>prev</code> matches.</li>
 <li>Verify each attestation against the attestor addresses of the keys the
 Crowdlock&#39;s file names, using the same verifier the register uses.</li>
-<li>Compare <code>added</code> against the commit history and against a mirror, to catch a
-backdated entry.</li>
+<li>Check each entry&#39;s stamp on the chain (&quot;The waiting period&quot;): that block, not
+the date written in <code>added</code>, is how old it is.</li>
 </ol>
 <p>A list whose chain breaks, or whose attestations do not verify, is not to be
 relied on and no commitment should be completed against it.</p>

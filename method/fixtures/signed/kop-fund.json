@@ -1,0 +1,67 @@
+{
+ "file": {
+  "format": 1,
+  "name": "The Kop Fund",
+  "about": "Supporters buying a stake in Liverpool Football Club.",
+  "site": "https://thekopfund.org/join/",
+  "disclaimer": "An independent initiative by supporters of Liverpool Football Club. Not affiliated with, endorsed by or connected to Liverpool Football Club, its owners, or any official supporters' organisation.",
+  "declaration": {
+   "title": "Supporters' Declaration",
+   "version": 1,
+   "file": "spec/declaration-v1.txt",
+   "sha256": "3a0a0bca96ec2161d98ff9da05ae885d6b8d68e55ed412bc85dcc7fb16209b96"
+  },
+  "network": "mainnet",
+  "unit": "BTC",
+  "lock_lengths_years": [
+   1,
+   3,
+   5
+  ],
+  "minimum_counted_lock_sats": 200000,
+  "cosigner_keys": [
+   "03811ead45a2cf0870ba7c2d31b3ca20d2875e02b5dc91b8f3d4e55f9c86baf68b",
+   "03f67aa138fa7e80b590f4fa941534a641aea1d73c6cd2cad26afcf84e4a015149"
+  ],
+  "cosigner_xpubs": [
+   "xpub6CntvpexEbhzNCZPTqfRUNkNZDG5FjuWNopshKmXEkm6RHxvL43u2B6ZADmvEs4UUJWnG3YehtuKXNLsvEnuxYETGd6q5XqwqNEo8pFv7yn",
+   "xpub6CCRwvuC7phuMhbwPgxHLX4rBDNPhgT2RYzPHd4dz47hpVM6WjQSmPBBqkADwK8WLzFcxjASMduPYzdPmcpxMLUgP4T6sbf8fpd9rwVMys3"
+  ],
+  "gathering_window_max_days": 28,
+  "settlement_window_max_days": 14,
+  "destination_wait_days": 7,
+  "attestor_keys": [],
+  "attestor_threshold": 1,
+  "max_commitment_fee": 0.01,
+  "register": {
+   "registrations": "registrations.json",
+   "destinations": "destinations.json"
+  },
+  "chain_api": "https://mempool.space/api",
+  "relays": [
+   "wss://relay.damus.io",
+   "wss://nos.lol",
+   "wss://relay.primal.net",
+   "wss://nostr.mom",
+   "wss://offchain.pub"
+  ],
+  "spare_relays": [
+   "wss://relay.snort.social",
+   "wss://nostr-pub.wellorder.net",
+   "wss://relay.nostr.bg"
+  ],
+  "revision": 2
+ },
+ "signature": "J/9j+z3sQe00gS6FMmOsz6Ag2b+1HNpq4fh0KFlJiU0+G160iYBpndPIxu+ANGMmY9gMMcat2An1+FjAAJO8ggk=",
+ "handovers": [
+  {
+   "from": "03811ead45a2cf0870ba7c2d31b3ca20d2875e02b5dc91b8f3d4e55f9c86baf68b",
+   "to": "03f67aa138fa7e80b590f4fa941534a641aea1d73c6cd2cad26afcf84e4a015149",
+   "revision": 2,
+   "signature": "KCvId7YE1iXV6rDCf5LpKcv1rOvZcnQPopddz2nIRK5CCi2KeLF0zuHk4Bah9IELYYrgKX1G7tHRYKkO5+vaRQ0="
+  }
+ ],
+ "declarations": {
+  "3a0a0bca96ec2161d98ff9da05ae885d6b8d68e55ed412bc85dcc7fb16209b96": "THE SUPPORTERS' DECLARATION\r\n\r\nLiverpool Football Club belongs to its supporters in every way except ownership. This is an attempt to fix a piece of that: to buy a real stake in the club with money put up by fans, held by nobody, and directed by the people who put it in.\r\n\r\nWe are supporters raising money to buy a stake in Liverpool Football Club, and to hold it on behalf of supporters. Anyone, anywhere, with any amount, and without telling us who they are.\r\n\r\nThere is no pot. All money stays in the wallet of the supporter who put it there, and nothing can move it without that person's own signature. Nobody — not an organiser, not a committee, not whoever wrote this — ever holds anybody else's money.\r\n\r\nTHE PRINCIPLES\r\n\r\n1. The purpose is to buy and hold a stake in Liverpool Football Club on behalf of its supporters. Not to trade, not to invest, not to build a business. One club.\r\n\r\n2. Money in, glory out. No money is ever paid out to any member, in any form, for any reason. If the fund ever owns part of Liverpool FC, what Liverpool FC earns stays with Liverpool FC.\r\n\r\n3. Nobody holds anybody else's money. Each supporter's contribution remains in a wallet only they control, and returns to them on a date they chose themselves, whatever becomes of this movement.\r\n\r\n4. Only committed money is counted. Bitcoin a supporter merely owns does not count towards anything. Neither does support they merely feel. What we claim, we can prove.\r\n\r\n5. What a member receives is a say, and never a return. The society that holds the stake will be bound by its own rules to vote the club's shares the way its members vote — not to consult them, not to consider their views, but to vote as they voted, on the public record.\r\n\r\n6. Money decides how money is spent. People decide how the club is run. Spending is weighted by what each member has committed, because it is their money. The club's direction is one member, one vote, because a wealthy supporter is not more of a supporter.\r\n\r\n7. There is no founder's share. Nobody receives weight, priority or payment for having arrived first.\r\n\r\n8. No member has to say who they are. A wallet is the only credential this movement asks for, and no database of supporters will be built.\r\n\r\n9. No app is the only way in. The rules of this movement are published documents, not software. Anyone may write their own app, or use an ordinary wallet and no app at all, and be treated exactly the same.\r\n\r\n10. No figure is published that cannot be checked by a stranger against the public record, including the figures that count against us.\r\n\r\n11. Anyone who disagrees with where this goes can take their money and go their own way — and until a stake is actually bought, that costs them nothing but their place in the queue.\r\n\r\nSign it with the key that holds your bitcoin, and you are a member. Members are numbered in the order their signatures arrive.\r\n\r\nNo money moves when you sign. Committing comes later, if and when you choose.\r\n\r\nVersion 1 · 15 October 2026\r\n\r\nSignatures are made over the exact text of this version. If it ever has to change — because a solicitor tells us it must, or because we got something wrong — a new version will be published alongside the reason for the change, and members will be asked whether they want to sign that one. This version stays on the record as what its signatories agreed to. No signature is ever moved onto words the signer did not read.\r\n"
+ }
+}

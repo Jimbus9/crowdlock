@@ -5,14 +5,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 // @ts-ignore — plain module shared with the chain tests
 import {
-  xpubForKey, buildCommitment, checkCommitment, completeCommitmentWith, commitmentTxid, signNoticeWith, commitmentsToComplete, commitmentCoin, commitmentPayment,
+  xpubForKey, buildCommitment, checkCommitment, signNoticeWith, commitmentsToComplete, commitmentCoin, commitmentPayment, signedByOwners, completeAndSend, SEND_BATCH,
 } from "../wallet/core.mjs";
-import { phaseOf, pilePath, checkPileShape, noticeStatement, proposalVersion, settleMargin } from "../../../method/js/proposals.mjs";
+import { phaseOf, noticeStatement, proposalVersion, settleMargin } from "../../../method/js/proposals.mjs";
 // @ts-ignore — plain module shared with the website
-import { readPile as readPileShared, settleOrder, planFor } from "../../../method/js/pile.mjs";
+import { readPile as readPileShared, planFor } from "../../../method/js/pile.mjs";
 // @ts-ignore — plain module shared with the chain tests
 import {
-  loadCrowdlock, membershipOf, shortBtc, locksOnRegister, baseFor, resolvePath, mayCommitTo, rulesOf, rulesChanges,
+  loadCrowdlock, membershipOf, shortBtc, locksOnRegister, mayCommitTo, rulesOf, rulesChanges,
 } from "../crowdlocks.mjs";
 import { loadSeenRules, saveSeenRules } from "../storage";
 // @ts-ignore — plain module
@@ -30,9 +30,10 @@ import { useCosignerWords, useKeepsCosigner } from "./cosigner";
 // ---------------------------------------------------------------------------
 // Reading proposals and their commitments
 //
-// A proposal is read from the Crowdlock's own proposals file and checked on
-// the phone (method/js/proposals.mjs). Commitments travel on the Crowdlock's
-// relays; every one is checked here before it is counted
+// A proposal is part of the Crowdlock's signed rules and is checked on the
+// phone (method/js/proposals.mjs). Commitments travel on the Crowdlock's
+// relays, where anybody can post, so each is checked here before it counts:
+// first that its lock's owner signed it (signedByOwners), then everything else
 // (checkCommitment, held to the reference checker). Nothing moves until the
 // co-signer completes them, which happens only when the target is met.
 // ---------------------------------------------------------------------------
@@ -47,36 +48,26 @@ const PHASE_TEXT: Record<string, string> = {
 // `sent`: completed by the co-signer and on the network, waiting for a block.
 // It counts toward the target, with what is waiting and what is paid, so a
 // payment in flight is never added up as missing.
-type Pile = { sent: number; sentCount: number; count: number; sats: number; mine: { sats: number; record: any; paid?: boolean; sent?: boolean }[]; good: { record: any; at: number; seq?: number; sats: number }[]; completed: number; refused: string[]; paid: number; paidCount: number; notice: any | null; noticeContradicted?: boolean;
-  // What couldn't be read: payments whose state is unknown, and the
-  // repository's pile itself. Either stops the co-signer.
+type Pile = { sent: number; sentCount: number; count: number; sats: number; mine: { sats: number; record: any; paid?: boolean; sent?: boolean }[]; good: { record: any; at: number; sats: number }[]; completed: number; refused: string[]; paid: number; paidCount: number; notice: any | null; noticeContradicted?: boolean;
+  // What couldn't be read: commitments or payments whose state is unknown, and
+  // whether the relays held more than could be read. Either stops the co-signer.
   uncertain: number; unreadable: string | null };
 
 /** A proposal's pile, added up by the shared module the website uses too (method/js/pile.mjs). */
 function readPile(c: Extract<Loaded, { ok: true }>, p: any, account: any): Promise<Pile> {
   return readPileShared({
-    crowdlock: c.crowdlock, register: c.register, destinations: c.destinations, proposal: p,
-    fetchPile: () => fetch(resolvePath(pilePath(c.crowdlock.register.proposals, p.hash), baseFor(c.url)), { cache: "no-store" }),
-    relayItems: () => fetchCommitments(c.crowdlock, p.hash),
+    crowdlock: c.crowdlock, register: c.register, proposal: p,
+    relayItems: () => fetchCommitments(c.crowdlock, p),
+    screen: (records: any[]) => signedByOwners({ records, chain, network: NETWORK }),
     check: (record: any) => checkCommitment({ record, crowdlock: c.crowdlock, proposal: p, destinations: c.destinations, chain, network: NETWORK }),
     payment: (record: any) => commitmentPayment({ record, chain, crowdlock: c.crowdlock, proposal: p, network: NETWORK }),
-    txidOf: commitmentTxid,
     ownerPubkey: account?.publicKey ?? null,
-    // Signed rules, no repository: the pile is what the relays hold.
-    noRepository: !!c.signed,
   }) as Promise<Pile>;
 }
 
-/** Has this wallet already committed to this proposal? Read from the Crowdlock's own published pile. */
+/** Has this wallet already committed to this proposal? */
 export async function inPile(c: Extract<Loaded, { ok: true }>, p: any, publicKey: string): Promise<boolean> {
-  try {
-    if (c.signed) return (await readPile(c, p, { publicKey })).mine.length > 0;
-    if (!c.crowdlock.register?.proposals) return false;
-    const r = await fetch(resolvePath(pilePath(c.crowdlock.register.proposals, p.hash), baseFor(c.url)), { cache: "no-store" });
-    if (!r.ok) return false;
-    const file = await r.json();
-    return checkPileShape(file, p.hash).ok && file.commitments.some((x: any) => x.record?.lock?.owner_pubkey === publicKey);
-  } catch { return false; }
+  try { return (await readPile(c, p, { publicKey })).mine.length > 0; } catch { return false; }
 }
 
 export function Proposals({ c, account, onOpen, onAll, all = false }: { c: Extract<Loaded, { ok: true }>; account: any; onOpen: (hash: string) => void; onAll?: () => void; all?: boolean }) {
@@ -92,7 +83,6 @@ export function Proposals({ c, account, onOpen, onAll, all = false }: { c: Extra
     }
     return () => { live = false; };
   }, [c]);
-  if (!c.crowdlock.register.proposals && list.length === 0) return null;
   const finished = (p: any) => !!ended[p.hash] || phaseOf(p) === "over";
   const newest = list.slice().reverse();
   const shown = all ? newest : newest.filter((p) => !finished(p));
@@ -171,7 +161,7 @@ function ProposalDetail({ c, p, account, member, onCommit, paused = false }: { c
           <Text style={s.note}>{pile.count === 0 && !pile.sentCount && !pile.paidCount ? "No commitments yet" : `${pile.count} waiting`}{pile.sentCount ? ` · ${pile.sentCount} sent by the co-signer and waiting for a block (${btc(BigInt(pile.sent))})` : ""}{pile.paidCount ? ` · ${pile.paidCount} paid (${btc(BigInt(pile.paid))})` : ""}{pile.count || pile.sentCount || pile.paidCount ? ", each checked on this phone" : ""}{pile.refused.length ? ` · ${pile.refused.length} refused` : ""}. {met ? "The target is met." : `${btc(BigInt(Math.max(0, p.target.sats - pile.sats - pile.paid)))} to go.`}</Text>
           {met && !funded ? <Text style={s.good}>Target met. Commitments past it are held in reserve: they are used only if the price moves or one ahead of them no longer counts, and otherwise their bitcoin simply stays locked.</Text> : null}
         </>}
-        {(pile.unreadable || pile.uncertain > 0) && <Text style={s.error}>{pile.unreadable ? `These figures may be incomplete: ${pile.unreadable}.` : `These figures may be incomplete: whether ${pile.uncertain} payment${pile.uncertain === 1 ? " has" : "s have"} gone couldn't be checked just now.`} Pull down to try again.</Text>}
+        {(pile.unreadable || pile.uncertain > 0) && <Text style={s.error}>{pile.unreadable ? `These figures may be incomplete: ${pile.unreadable}.` : `These figures may be incomplete: ${pile.uncertain} commitment${pile.uncertain === 1 ? "" : "s"} or payment${pile.uncertain === 1 ? "" : "s"} couldn't be checked just now.`} Pull down to try again.</Text>}
         {pile.refused.slice(0, 3).map((r, i) => <Text key={i} style={s.note}>Refused: {r}</Text>)}
         {pile.mine.length > 0 && <Text style={s.good}>{pile.mine.some((m) => m.paid) ? "Your commitment was paid: " : pile.mine.some((m) => m.sent) ? "Your commitment was completed and sent, and is waiting for a block: " : "You've committed "}{btc(BigInt(pile.mine.reduce((n, m) => n + m.sats, 0)))}.</Text>}
       </>}
@@ -442,8 +432,6 @@ export function CommitFlow({ words, url, hash, go }: { words: string; url: strin
   );
 }
 
-const SEND_FROM_APP = 25;
-
 function DeclareDead({ c, p, onDone }: { c: Extract<Loaded, { ok: true }>; p: any; onDone: () => void }) {
   const [open, setOpen] = useState(false);
   const co = useCosignerWords(c.crowdlock.cosigner_keys ?? []);
@@ -459,7 +447,7 @@ function DeclareDead({ c, p, onDone }: { c: Extract<Loaded, { ok: true }>; p: an
         const notice = signNoticeWith({ words, crowdlock: c.crowdlock, statement: noticeStatement(p.hash), network: NETWORK });
         const posted = await postCommitment(c.crowdlock, { type: "notice", proposal: p.hash, notice });
         await co.done(words);
-        setMsg(posted.ok ? { ok: true, text: `Published to ${posted.accepted} of ${posted.total} relays. ${c.signed ? "Every member's phone shows it the next time it checks." : "The Crowdlock's repository records it on its next pass."}` }
+        setMsg(posted.ok ? { ok: true, text: `Published to ${posted.accepted} of ${posted.total} relays. Every member's phone shows it the next time it checks.` }
           : { ok: false, text: "Signed, but no relay took it just now. Check your connection and try again." });
         onDone();
       } catch (e: any) { setMsg({ ok: false, text: String(e.message ?? e) }); }
@@ -476,25 +464,26 @@ function DeclareDead({ c, p, onDone }: { c: Extract<Loaded, { ok: true }>; p: an
   );
 }
 
-/** The order commitments are settled in: as the repository received them (oldest first, then its own order). */
+/** The co-signer's part: complete the commitments, oldest first, up to the target, and send every one. */
 function CoSign({ c, p, pile, onDone }: { c: Extract<Loaded, { ok: true }>; p: any; pile: Pile; onDone: () => void }) {
   const [open, setOpen] = useState(false);
   const co = useCosignerWords(c.crowdlock.cosigner_keys ?? []);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   // What is already paid, or sent and waiting for a block, counts first; then
-  // commitments in the order the repository received them, until the target
-  // is met and no further. The rest are the reserve.
+  // commitments oldest first, until the target is met and no further. The
+  // rest are the reserve.
   const { settled: settledSoFar, take, sum } = planFor(pile, p.target.sats);
   const met = pile.sats + settledSoFar >= p.target.sats;
   // Nothing is completed while anything about the pile is unknown: a payment
-  // that may already have gone, or the repository's own record unread.
+  // that may already have gone, or more on the relays than could be read.
   const blocked = pile.unreadable ? `Nothing can be completed: ${pile.unreadable}.`
-    : pile.uncertain ? `Nothing can be completed: whether ${pile.uncertain} earlier payment${pile.uncertain === 1 ? " has" : "s have"} already gone couldn't be checked. Try again in a few minutes.`
+    : pile.uncertain ? `Nothing can be completed: ${pile.uncertain} commitment${pile.uncertain === 1 ? "" : "s"} or payment${pile.uncertain === 1 ? "" : "s"} couldn't be checked just now. Pull down to try again.`
     : null;
   const [asking, setAsking] = useState(false);
+  const [progress, setProgress] = useState<{ sent: number; of: number; waiting: boolean } | null>(null);
   const askSend: [string, string] = ["Complete and send?",
-      `This completes ${take.length} commitment${take.length === 1 ? "" : "s"} (${btc(BigInt(sum - settledSoFar))}) and sends them to ${p.destination.slice(0, 14)}…. It can't be undone. Do this only if the proposal is genuine and its target is met.`];
+      `This completes ${take.length} commitment${take.length === 1 ? "" : "s"} (${btc(BigInt(sum - settledSoFar))}) and sends them to ${p.destination.slice(0, 14)}…. It can't be undone. Do this only if the proposal is genuine and its target is met.${take.length > SEND_BATCH ? " There are a lot, so they go a batch at a time: keep the app open until it says they are all sent." : ""}`];
   const stop = (text: string) => { setBusy(false); setMsg({ ok: false, text }); onDone(); };
   const sendGo = async () => {
     setAsking(false);
@@ -515,7 +504,7 @@ function CoSign({ c, p, pile, onDone }: { c: Extract<Loaded, { ok: true }>; p: a
     if (late()) return stop("Nothing was completed: its settling time has ended.");
     if (fpile.notice) return stop("Nothing was completed: the co-signer's failure notice for it has been published.");
     if (fpile.unreadable) return stop(`Nothing was completed: ${fpile.unreadable}.`);
-    if (fpile.uncertain) return stop("Nothing was completed: whether an earlier payment has already gone couldn't be checked just now. Try again in a few minutes.");
+    if (fpile.uncertain) return stop("Nothing was completed: some commitments or payments couldn't be checked just now. Pull down to try again.");
     const plan = planFor(fpile, fp.target.sats);
     // The words now, once, for every signature below.
     let words: string;
@@ -524,7 +513,7 @@ function CoSign({ c, p, pile, onDone }: { c: Extract<Loaded, { ok: true }>; p: a
     // order; the total added up again. Short of the target, nothing is done.
     let recheck: { ok: boolean; still: any[]; total: number; problems: string[] };
     try {
-      recheck = await commitmentsToComplete({ words, records: settleOrder(fpile.good).map((g: any) => g.record), crowdlock: fresh.crowdlock, register: fresh.register, proposal: fp, destinations: fresh.destinations, chain, network: NETWORK, alreadyPaid: plan.settled });
+      recheck = await commitmentsToComplete({ words, records: fpile.good.map((g: any) => g.record), crowdlock: fresh.crowdlock, register: fresh.register, proposal: fp, destinations: fresh.destinations, chain, network: NETWORK, alreadyPaid: plan.settled });
     } catch (e: any) { recheck = { ok: false, still: [], total: plan.settled, problems: [String(e.message ?? e)] }; }
     if (!recheck.ok) return stop(`Nothing was completed. Checked again just now, the commitments add up to ${btc(BigInt(recheck.total))}, short of the ${btc(BigInt(fp.target.sats))} target.${recheck.problems[0] ? ` ${recheck.problems[0]}` : ""}`);
     // The plan must be the one confirmed: the same commitments, nothing swapped in.
@@ -532,39 +521,18 @@ function CoSign({ c, p, pile, onDone }: { c: Extract<Loaded, { ok: true }>; p: a
     if (recheck.still.length !== take.length || recheck.still.some((r: any) => !confirmed.has(r.tx)) || fp.target.sats !== p.target.sats || fp.destination !== p.destination) {
       return stop(`Nothing was completed: what would be completed has changed since you confirmed (now ${recheck.still.length} commitment${recheck.still.length === 1 ? "" : "s"}). The screen shows the new plan; look at it and confirm again.`);
     }
-    // A handful are sent from here at once. More than that are published
-    // only (pacing: thousands at once would push up fees for everyone).
-    // Nothing sends those yet; the screen says so. To solve before a purchase
-    // that size.
-    const sendHere = recheck.still.length <= SEND_FROM_APP;
-    let sent = 0; const failed: string[] = [];
-    for (const record of recheck.still) {
-      // The clock again before every signature, in a long batch.
-      if (late()) { failed.push("Stopped there: its settling time ended part way."); break; }
-      try {
-        const hex = await completeCommitmentWith({ words, record, chain });
-        // Sent from here: to the network first. If it refuses one, stop:
-        // that payment will not arrive, so the purchase is now short, and
-        // every further one sent would be money paid toward it for nothing.
-        // The ones already sent cannot be recalled.
-        if (sendHere) await chain.broadcast(hex);
-        const posted = await postCommitment(c.crowdlock, { type: "completed", proposal: p.hash, tx: hex });
-        // Published only: if no relay took it, it has gone nowhere, and saying
-        // "published" would be false. (Sent from here, the network has it.)
-        if (!sendHere && !posted.ok) throw new Error("A completed payment could not be published: no relay took it. Check the connection and try again; nothing is lost.");
-        sent++;
-      } catch (e: any) {
-        // Either way, stop at the first that fails: a later payment must not
-        // go while an earlier one hasn't.
-        failed.push(`Stopped there, and did no more: ${String(e.message ?? e)}`);
-        break;
-      }
-    }
-    if (sent > 0) await co.done(words);
-    setMsg(failed.length
-      ? { ok: sent > 0, text: `${sendHere ? "Sent" : "Completed"} ${sent} of ${recheck.still.length}. ${failed[0]}` }
-      : sendHere ? { ok: true, text: `Completed and sent all ${sent}. They'll confirm over the next blocks.` }
-      : { ok: true, text: `Completed all ${sent} and published them, but not sent: this app sends at most ${SEND_FROM_APP} at once, and nothing else sends the rest by itself yet. Each is fully signed, so it can be sent from any bitcoin node or block explorer. Until then the seller has not been paid.` });
+    // Every one is completed and sent from here, a batch at a time, stopping
+    // at the first that can't be sent (completeAndSend says why). Members'
+    // phones are told of each, and see it on the chain whether told or not.
+    const r = await completeAndSend({
+      words, records: recheck.still, chain, late, onProgress: setProgress,
+      publish: (hex: string) => postCommitment(c.crowdlock, { type: "completed", proposal: p.hash, tx: hex }),
+    });
+    setProgress(null);
+    if (r.sent > 0) await co.done(words);
+    setMsg(r.stopped === null
+      ? { ok: true, text: `Completed and sent all ${r.sent}. They'll confirm over the next blocks.` }
+      : { ok: false, text: `Sent ${r.sent} of ${r.of}, then stopped: ${r.stopped}. ${late() ? "The rest can't be completed now." : "The rest are still waiting. Pull down, then complete again: it goes on from here, and nothing is sent twice."}` });
     setBusy(false); onDone();
   };
   return (
@@ -577,6 +545,7 @@ function CoSign({ c, p, pile, onDone }: { c: Extract<Loaded, { ok: true }>; p: a
         {met && take.length > 0 && <Text style={s.note}>The plan: {take.length} commitment{take.length === 1 ? "" : "s"}, oldest first, coming to {btc(BigInt(sum - settledSoFar))}{sum > p.target.sats ? `, ${btc(BigInt(sum - p.target.sats))} over the target because the last can't be split` : ""}. {pile.good.length - take.length} more held in reserve.</Text>}
         {co.view}
         {msg && <Text style={msg.ok ? s.good : s.error}>{msg.text}</Text>}
+        {busy && progress && <Text style={s.note}>{`Sent ${progress.sent} of ${progress.of}. ${progress.waiting ? "Pausing a moment before the next. " : ""}Keep the app open.`}</Text>}
         {asking ? <Confirm title={askSend[0]} text={askSend[1]} yes="Complete and send" onYes={sendGo} onCancel={() => setAsking(false)} /> : <Btn label={busy ? "Completing…" : `Complete ${take.length} and send`} disabled={busy || !met || !!blocked || !co.ready || take.length === 0} onPress={() => setAsking(true)} />}
       </View>}
     </View>

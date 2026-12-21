@@ -4,9 +4,11 @@
 
 A Crowdlock's file is its rulebook: the declaration and its versions, the co-signer keys, the attestors, the lock lengths, the fee limit, the relays. This page says how anybody can tell the real one from a copy without trusting a website, a host or a relay.
 
+**It is the only way to run a Crowdlock** (21 December 2026). A Crowdlock is its signed file. Software opens nothing else: a file on a website, unsigned, is not a Crowdlock, whoever's website it is.
+
 ## Why
 
-Until this version, the real file was whichever file sat at the Crowdlock's web address. Whoever controlled that address controlled the rules, and if the host switched it off, nobody could open the Crowdlock. A signed file can be passed around anywhere, and anybody can check it.
+Until December 2026, the real file was whichever file sat at the Crowdlock's web address. Whoever controlled that address controlled the rules, and if the host switched it off, nobody could open the Crowdlock. A signed file can be passed around anywhere, and anybody can check it.
 
 ## What changes in the file
 
@@ -18,7 +20,7 @@ Nothing else in the file changes.
 
 **Added 18 December 2026.** The signed file may carry two more fields:
 
-- `"proposals"`: the Crowdlock's proposals, in the format of `proposal-and-settlement.md` ("Publishing a proposal"). **Publishing a proposal is signing a new revision** with it added. A website's proposals file is ignored once a Crowdlock has signed rules.
+- `"proposals"`: the Crowdlock's proposals, in the format of `proposal-and-settlement.md` ("Publishing a proposal"). **Publishing a proposal is signing a new revision** with it added.
 - `"destinations"`: its destinations list, in the format of `destinations-format.md`. Every entry is still checked against the attestor keys and its stamp on the chain, exactly as before; the co-signer's signature adds to those checks and replaces none of them.
 
 Why the co-signer key: it has to sign every payment a proposal makes, so a proposal it won't back can never pay out. Letting the same key publish it gives nobody a power they didn't already have.
@@ -49,7 +51,7 @@ A key that hands over to two different keys has made a fork. Software refuses it
 
 ## Changing any other setting
 
-Changing a setting (the fee limit, the smallest lock that counts, the lengths on offer, the windows, the name, the relays) is signing the next revision with it changed, starting from the **last signed revision**. It needs no website. Software must never build a new revision from a website's copy of the file once a signed one exists: that copy may still hold an older co-signer key, and lacks the proposals and destinations signed in since.
+Changing a setting (the fee limit, the smallest lock that counts, the lengths on offer, the windows, the name, the relays) is signing the next revision with it changed, starting from the **last signed revision**. Software must never build a revision from any other copy of the file: it may still hold an older co-signer key, and lacks the proposals and destinations signed in since.
 
 Changes that would break something already published should be refused: a lower fee limit once there are proposals (commitments signed under the old limit would stop counting), a different waiting period once there are destinations, a window shorter than a published proposal's. At least one relay should stay from one revision to the next, and a new revision should be posted to the old relays as well as the new ones.
 
@@ -86,7 +88,7 @@ If two different bundles carry the same revision, the key holder signed both. So
 
 ## Where it is published
 
-A signed file can be published anywhere: Nostr relays, websites, Blossom servers, sent by hand. On Nostr it is an event of **kind 3715** with the tags `["x", <declaration fingerprint>]`, `["t", "crowdlock"]` and `["revision", "<n>"]`, and the bundle as its content. The Nostr key that signs the event is transport only: it can be a throwaway, and nothing relies on it.
+On the Crowdlock's Nostr relays, where every phone looks. (It is genuine wherever it is found, so it can also be passed on by hand.) On Nostr it is an event of **kind 3715** with the tags `["x", <declaration fingerprint>]`, `["t", "crowdlock"]` and `["revision", "<n>"]`, and the bundle as its content. The Nostr key that signs the event is transport only: it can be a throwaway, and nothing relies on it.
 
 ## What it does not do
 

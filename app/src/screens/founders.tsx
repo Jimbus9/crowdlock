@@ -26,7 +26,7 @@ import { canonicalise, declarationHash, currentVersion } from "../../../method/j
 import { signerOf } from "../../../method/js/rulebook.mjs";
 // @ts-ignore — plain module shared with the chain tests
 import {
-  loadCrowdlock, baseFor, resolvePath, lineChanges, ANCHORS, DEFAULT_RELAYS as FILE_RELAYS, rulesWithProposal, destinationsOf, rulesWithDestinations, idFor, signedLinksFor, rulesWithCosignerKey, rulesWithAttestorKey, rulesWithDeclarationVersion, rulesWithSettings,
+  loadCrowdlock, lineChanges, ANCHORS, DEFAULT_RELAYS as FILE_RELAYS, rulesWithProposal, destinationsOf, rulesWithDestinations, idFor, signedLinksFor, rulesWithCosignerKey, rulesWithAttestorKey, rulesWithDeclarationVersion, rulesWithSettings,
 } from "../crowdlocks.mjs";
 // @ts-ignore — plain module
 import { postSignedFile } from "../relays.mjs";
@@ -431,8 +431,7 @@ export function StartCrowdlock({ words, go }: { words: string; go: Go }) {
 //
 // Every job here signs the next revision of its rules with its co-signer key
 // (spec/signed-file.md) and posts it to its relays. Nothing needs an account
-// anywhere. Until December 2026 these jobs wrote to a GitHub repository; a
-// Crowdlock from then has its rules signed once, and is the same as any other.
+// anywhere.
 // ---------------------------------------------------------------------------
 
 // A Ledger needs unlocking (PIN) and its Bitcoin app opening before it can
@@ -458,7 +457,7 @@ export function LookAfterScreen({ words, url }: { words: string; url: string }) 
   if (!c) return <ActivityIndicator style={{ marginTop: 60 }} />;
   if (!c.ok) return <Text style={s.error}>This Crowdlock failed its checks, so nothing can be changed from here.</Text>;
   if (c.crowdlock.network !== NETWORK) return <Text style={s.error}>This Crowdlock is looked after from the other Crowdlock app.</Text>;
-  return c.signed ? <LookAfter c={c} account={account} onChange={load} /> : <View><LookAfterTitle c={c} /><SignRules c={c} onChange={load} /></View>;
+  return <LookAfter c={c} account={account} onChange={load} />;
 }
 
 /** More → For founders and co-signers: pick which Crowdlock to look after. */
@@ -469,7 +468,7 @@ function LookAfterList({ words, go }: { words: string; go: Go }) {
   // Only this app's kind of Crowdlock: the other kind is looked after from the other app.
   const mine = items.filter((c) => c.ok && c.crowdlock.network === NETWORK) as Extract<Loaded, { ok: true }>[];
   if (mine.length === 0) return <Text style={s.note}>There is no Crowdlock in your list to look after.</Text>;
-  return <>{mine.map((c) => <NavRow key={c.url} title={c.crowdlock.name} sub={c.signed ? "Purchases, rules and keys" : "Its rules aren't signed yet"} onPress={() => go({ name: "lookAfter", words, url: c.url })} />)}</>;
+  return <>{mine.map((c) => <NavRow key={c.url} title={c.crowdlock.name} sub="Purchases, rules and keys" onPress={() => go({ name: "lookAfter", words, url: c.url })} />)}</>;
 }
 
 const LookAfterTitle = ({ c }: { c: Extract<Loaded, { ok: true }> }) => <>
@@ -492,7 +491,7 @@ function LookAfter({ c, account, onChange }: { c: Extract<Loaded, { ok: true }>;
       <NavRow title="Write a proposal" sub="Put a purchase to the members" onPress={() => setJob("proposal")} />
       <NavRow title="Destinations" sub="The addresses a proposal is allowed to pay" onPress={() => setJob("destinations")} />
       <Text style={s.h2}>Rules</Text>
-      <NavRow title="Change its rules" sub={`Fee limit, lock lengths, relays and more · revision ${c.signed!.revision}`} onPress={() => setJob("rules")} />
+      <NavRow title="Change its rules" sub={`Fee limit, lock lengths, relays and more · revision ${c.signed.revision}`} onPress={() => setJob("rules")} />
       <NavRow title="New version of the declaration" sub={c.versions.length > 1 ? `It is on version ${c.versions[c.versions.length - 1].version}` : "If its words ever need to change"} onPress={() => setJob("version")} />
       <Text style={s.h2}>Keys</Text>
       <NavRow title="Co-signer keys" sub="They add the second signature to a purchase" onPress={() => setJob("keys")} />
@@ -610,94 +609,6 @@ function AttestorKeys({ c, account, onChange }: { c: Extract<Loaded, { ok: true 
       {msg && <Text style={msg.ok ? s.good : s.error}>{msg.text}</Text>}
       <Btn label={busy ? "Adding…" : "Add this attestor key"} disabled={busy || !k || !!problem || !sign.signed || !sign.wordsReady} onPress={add} />
     </>}
-  </>;
-}
-
-// Signing its rules (spec/signed-file.md). The Crowdlock's file on its website
-// is the draft; the co-signer signs it here, numbered, and it is posted to
-// relays and kept on this phone. From then on phones take their rules from the
-// newest signed file, wherever they find it, and the website's copy only
-// matters once it is signed.
-function SignRules({ c, onChange }: { c: Extract<Loaded, { ok: true }>; onChange: () => void }) {
-  const fp: string = c.crowdlock.declaration.sha256;
-  const [draft, setDraft] = useState<any>(null);
-  const [previous, setPrevious] = useState<any>(undefined);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  useEffect(() => {
-    (async () => {
-      setPrevious(await loadSignedFile(fp));
-      const w: any = await loadCrowdlock(c.url, fetch, { websiteOnly: true });
-      // The rules to sign: the website's file, with its proposals and its
-      // destinations list inside (James, 18 December 2026), so all three
-      // travel and are checked together.
-      if (w.ok) {
-        const { proposals: _p, destinations: _d, revision: _r, ...plain } = w.crowdlock;
-        const rules: any = { ...plain };
-        if (plain.register?.proposals) {
-          try {
-            const r = await fetch(resolvePath(plain.register.proposals, baseFor(c.url)), { cache: "no-store" });
-            if (r.ok) rules.proposals = await r.json();
-          } catch {}
-        }
-        if (w.destinations?.entries?.length) rules.destinations = w.destinations;
-        w.rules = rules;
-      }
-      setDraft(w);
-    })();
-  }, [c.url]);
-  const short = (k: string) => `${k.slice(0, 10)}…${k.slice(-8)}`;
-  const newest = draft?.ok ? signerOf(draft.crowdlock) : null;
-  const anchor: string | null = (ANCHORS as Record<string, string>)[fp] ?? (previous ? signerOf(previous.file) : newest);
-  const from: string | null = previous ? signerOf(previous.file) : anchor;
-  const handing = !!newest && !!from && from !== newest;
-  const co = useCosignerWords(newest ? [newest] : [], "The newest co-signer key's 12 words");
-  const old = useCosignerWords(handing && from ? [from] : [], "The words of the key it replaces");
-  const { revision: _r, ...signedRules } = previous?.file ?? {};
-  const changes = draft?.ok && previous ? lineChanges(JSON.stringify(signedRules, null, 1), JSON.stringify(draft.rules, null, 1)) : null;
-  const same = !!changes && changes.every((x: any) => x.kind === "same");
-
-  const sign = async () => {
-    setBusy(true); setMsg(null);
-    try {
-      const declarations: Record<string, string> = {};
-      for (const v of draft.versions) declarations[v.sha256] = v.text;
-      const rules = draft.rules;
-      const words = await co.words("Confirm it's you, to sign this Crowdlock's rules");
-      const oldWords = handing ? await old.words("Confirm it's you, to hand over to the new key") : null;
-      const bundle = signFileWith({ file: rules, previous, anchor, declarations, words, oldWords: oldWords as any });
-      await co.done(words);
-      if (oldWords) await old.done(oldWords);
-      const relays = [...new Set([...(rules.relays ?? []), ...(rules.spare_relays ?? []), ...FILE_RELAYS])];
-      const posted = await postSignedFile(bundle, relays);
-      await saveSignedFile(fp, c.url, bundle);
-      setPrevious(bundle);
-      setMsg(posted.ok
-        ? { ok: true, text: `Signed and published: revision ${bundle.file.revision}, taken by ${posted.accepted} of ${posted.total} relays. Phones now take its rules from this, even if its website is down.` }
-        : { ok: false, text: `Signed and kept on this phone (revision ${bundle.file.revision}), but no relay took it. Try again on a better connection.` });
-      onChange();
-    } catch (e: any) { setMsg({ ok: false, text: String(e.message ?? e) }); }
-    setBusy(false);
-  };
-
-  if (previous === undefined || draft === null) return <ActivityIndicator />;
-  return <>
-    <Text style={s.h2}>Sign its rules</Text>
-    <Text style={s.p}>This Crowdlock's rules have never been signed, so they are only as safe as its website: if that goes down, phones can't open it. Sign them once with its co-signer key and it needs no website. Proposals, destinations, rules and keys can then be changed from here.</Text>
-    <Text style={s.note}>Only the newest signed copy counts, and no phone ever goes back to an older one.</Text>
-    {previous ? <Text style={s.good}>Signed: revision {previous.file.revision}, by {short(signerOf(previous.file) ?? "")}.</Text> : <Text style={s.note}>Never signed yet.</Text>}
-    {!draft.ok && <Text style={s.error}>Its website's copy can't be read, so there's nothing new to sign: {draft.problems[0]}</Text>}
-    {draft.ok && changes && (same ? <Text style={s.note}>Its website's copy is the same as the signed one. Nothing to sign.</Text> : <><Text style={s.p}>What signing changes:</Text><Changes changes={changes.filter((x: any) => x.kind !== "same")} /></>)}
-    {draft.ok && !same && <>
-      <Text style={s.note}>It will be revision {(previous?.file?.revision ?? 0) + 1}, signed by {short(newest!)}.</Text>
-      {co.view}
-      {handing && <>
-        <Text style={s.p}>The co-signer key has changed since {previous ? "the last signed copy" : "the one this app trusts"}, so the old key ({short(from!)}) must hand over to the new one. Its words are needed once.</Text>
-        {old.view}
-      </>}
-      <Btn label={busy ? "Signing…" : "Sign and publish"} disabled={busy || !co.ready || (handing && !old.ready)} onPress={sign} />
-    </>}
-    {msg && <Text style={msg.ok ? s.good : s.error}>{msg.text}</Text>}
   </>;
 }
 

@@ -11,14 +11,14 @@ import { waitingBalance, lockState, xpubForKey, lockRecordFor } from "../wallet/
 import { DEFAULT_RELAYS } from "../start.mjs";
 // @ts-ignore — plain module shared with the chain tests
 import {
-  STARTING_LIST, loadCrowdlock, membershipOf, committedTotal, COUNTING_RULE_URL, poundsPerBtc, shortBtc, locksOnRegister, submitLock, newestCosigner, keyChanges,
-  historyLinkFor, coSignerRecord, openLinkFor, shareLinkFor, signedLinksFor, rankFound, matchesSearch, newVersionToSign, versionSignedBy, rulesOf, rulesChanges, rulesKept, locksSeen, markCopies, PINNED,
+  STARTING_LIST, loadCrowdlock, membershipOf, committedTotal, COUNTING_RULE_URL, poundsPerBtc, shortBtc, locksOnRegister, newestCosigner, keyChanges,
+  coSignerRecord, nameFor, signedTargetOf, fileUrlFromOpenLink, signedLinksFor, rankFound, matchesSearch, newVersionToSign, versionSignedBy, rulesOf, rulesChanges, rulesKept, locksSeen, markCopies,
   DEFAULT_RELAYS as RULES_RELAYS, ANCHORS, signedCandidates, originOf, idFor,
 } from "../crowdlocks.mjs";
 // @ts-ignore — plain module
 import { TEST_APP_URL } from "../build.mjs";
 // @ts-ignore — plain module
-import { postToRelays, fetchAnnouncements, fetchAllSignedFiles } from "../relays.mjs";
+import { postToRelays, fetchAllSignedFiles } from "../relays.mjs";
 import { loadAddedCrowdlocks, saveAddedCrowdlocks, loadSavedLocks, loadSeenKeys, saveSeenKeys, loadExpectedKeys, saveExpectedKeys, loadSeenRules, saveSeenRules, loadSeenLocks, saveSeenLocks, loadSignedFile, loadLinkedAnchor, saveLinkedAnchor } from "../storage";
 import { NETWORK, IS_TEST_MONEY, chain } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
@@ -30,9 +30,6 @@ import { Proposals } from "./proposals";
 // ---------------------------------------------------------------------------
 // Crowdlocks
 // ---------------------------------------------------------------------------
-
-const COULD_BE_COPIED = "This Crowdlock hasn't signed its rules or where it lives, so a copy of it elsewhere would look the same.";
-const hostOf = (u: string) => { try { return new URL(u).host; } catch { return u; } };
 
 export function CrowdlockList({ words, address, go }: { words: string; address: string; go: Go }) {
   const [items, setItems] = useState<Loaded[] | null>(null);
@@ -75,7 +72,7 @@ export function CrowdlockList({ words, address, go }: { words: string; address: 
       })}
       {broken.map((c) => (
         <View key={c.url} style={s.card}>
-          <Text style={s.error}>This Crowdlock failed its checks: {c.url}</Text>
+          <Text style={s.error}>This Crowdlock couldn't be opened: {c.url}</Text>
           <Text style={s.note}>{c.problems[0]}</Text>
         </View>
       ))}
@@ -105,7 +102,7 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
       const ch = keyChanges(seen, keys, expected);
       if (seen === null) await saveSeenKeys(url, keys).catch(() => {});
       else if (!ch.changed && keys.length !== seen.length) {
-        // A key this phone added has now reached the website: it's seen.
+        // A key this phone added is now in the rules it reads: it's seen.
         await saveSeenKeys(url, keys).catch(() => {});
         const x = new Set(keys.map((k) => k.slice(2)));
         await saveExpectedKeys(url, expected.filter((k) => !x.has(k.slice(2)))).catch(() => {});
@@ -160,27 +157,19 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
   const waitingToJoin = !me && !!signedHere[url] && Date.now() - signedHere[url] < SIGNED_WAIT_MS;
   const toSign = here && !signedJustNow(c, account.address) ? newVersionToSign(c, account.address) : null;
   const mine = me ? versionSignedBy(c, me) : null;
-  // Where it lives, if its keys have signed that or this app knows it.
-  const lives: string | null = c.crowdlock.home?.url ?? (PINNED as Record<string, string>)[c.crowdlock.declaration?.sha256] ?? null;
-  // Signed rules have no account behind them; an unsigned file on GitHub shows who changed it.
-  const history = c.signed ? null : historyLinkFor(c.url);
 
   return (
     <View>
       {!me && here && !waitingToJoin && <Text style={s.kick}>Step 1 of 6: Understand</Text>}
       <Text style={s.h1}>{c.crowdlock.name}</Text>
       {c.crowdlock.about && <Text style={s.p}>{c.crowdlock.about}</Text>}
-      {/* A copy, or a Crowdlock that can't prove which one it is, says so to everyone; the rest is under Details. */}
-      {(c as any).cameFrom && lives && <Text style={s.note}>You opened a copy at {hostOf((c as any).cameFrom)}; this is the real one, at {hostOf(lives)}.</Text>}
-      {!me && !c.signed && !lives && <Text style={s.note}>{COULD_BE_COPIED}</Text>}
       {!me && c.crowdlock.disclaimer && <Text style={s.note}>{c.crowdlock.disclaimer}</Text>}
 
       {keyChange && <View style={s.panel}>
         <Text style={s.error}>This Crowdlock's co-signer keys have changed since you last looked.</Text>
         {keyChange.added.map((k) => <Text key={k} style={s.note}>Added: {k.slice(0, 10)}…{k.slice(-8)}{k === newestCosigner(c.crowdlock) ? " — new locks would use this one" : ""}</Text>)}
         {keyChange.removed.map((k) => <Text key={k} style={s.note}>Removed: {k.slice(0, 10)}…{k.slice(-8)} — locks naming it no longer count</Text>)}
-        <Text style={s.note}>Founders add keys for good reasons, but a co-signer decides which purchases go ahead, so a key you don't recognise matters. Check with the founder that it was them.{history ? " Every change is public, with the name of the account that made it." : " The change is signed by its co-signer key."}</Text>
-        {history && <Btn label="See who changed it" kind="second" onPress={() => Linking.openURL(history)} />}
+        <Text style={s.note}>Founders add keys for good reasons, but a co-signer decides which purchases go ahead, so a key you don't recognise matters. Check with the founder that it was them. The change is signed by its co-signer key.</Text>
         <Text style={s.note}>New locks are paused on this phone until you've looked. Taking money home isn't affected.</Text>
         <Btn label="I've checked — carry on" onPress={async () => { await saveSeenKeys(url, c.crowdlock.cosigner_keys ?? []).catch(() => {}); setKeyChange(null); }} />
       </View>}
@@ -188,8 +177,7 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
       {ruleChange && <View style={s.panel}>
         <Text style={s.error}>Who approves where this Crowdlock's money may go has changed since you last looked.</Text>
         {ruleChange.map((n) => <Text key={n} style={s.note}>{n}</Text>)}
-        <Text style={s.note}>These are the rules that stop committed money being paid to an address somebody slipped in. Check with the founder that the change was theirs, and why.{history ? " Every change is public, with the name of the account that made it." : " The change is signed by its co-signer key."}</Text>
-        {history && <Btn label="See who changed it" kind="second" onPress={() => Linking.openURL(history)} />}
+        <Text style={s.note}>These are the rules that stop committed money being paid to an address somebody slipped in. Check with the founder that the change was theirs, and why. The change is signed by its co-signer key.</Text>
         <Text style={s.note}>Committing to a purchase, and co-signing one, are paused on this phone until you've looked. Locking and taking money home aren't affected.</Text>
         <Btn label="I've checked — carry on" onPress={async () => { await saveSeenRules(url, rulesOf(c)).catch(() => {}); setRuleChange(null); }} />
       </View>}
@@ -248,7 +236,7 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
         : <View style={s.panel}>
             <Text style={s.label}>Checked on this phone</Text>
             <Text style={s.good}>The declaration matches its fingerprint and the register agrees.</Text>
-            <Text style={s.note}>{c.signed ? `Its rules are signed by its co-signer key (revision ${c.signed.revision}), so a copy found anywhere is checked against that key and it needs no website.` : lives ? `Lives at ${hostOf(lives)}, ${c.crowdlock.home ? "signed by its co-signer keys" : "as this app knows"}.` : COULD_BE_COPIED}</Text>
+            <Text style={s.note}>{`Its rules are signed by its co-signer key (revision ${c.signed.revision}), so a copy found anywhere is checked against that key.`}</Text>
             <Text style={s.label}>The co-signer's record</Text>
             <Text style={s.note}>{!record ? "Not checked yet."
               : record.releases.length > 0 ? "It has released locks early: see the notice at the top of this page."
@@ -285,25 +273,19 @@ function MyLocks({ account, c, onLock, onHome, onAll, all = false, paused = fals
   const [waiting, setWaiting] = useState<{ confirmed: bigint; arriving: bigint } | null>(null);
   const [rows, setRows] = useState<LockRow[] | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  const viaRelays = Array.isArray(c.crowdlock.relays);
   // Locks already posted to the relays while this page is open, so opening it
   // again does not post them again and again. Repeats are ignored anyway.
   const posted = useRef(new Set<string>());
 
-  /** Put a lock on the register: through the relays if the Crowdlock names them, else its lock endpoint. */
+  /** Put a lock on the register: post its terms to the Crowdlock's relays. */
   const publish = useCallback(async (l: LockTerms): Promise<{ ok: boolean; note: string }> => {
-    const terms = { ownerPubkey: account.publicKey, ...l };
-    if (viaRelays) {
-      if (posted.current.has(l.address)) return { ok: true, note: "Sent. It will be on the register within a few minutes." };
-      const p = await postToRelays(c.crowdlock, lockRecordFor(account, c.crowdlock, { cosigner_pubkey: l.cosignerPubkey, locktime: l.locktime, address: l.address }));
-      if (p.ok) posted.current.add(l.address);
-      return p.ok
-        ? { ok: true, note: "Sent. It will be on the register within a few minutes." }
-        : { ok: false, note: "Not on the register yet: it couldn't be sent just now. It will be tried again when you open this page." };
-    }
-    const r = await submitLock(c.crowdlock, terms);
-    return r.ok ? { ok: true, note: "Sent to the register just now — it appears within a minute." } : { ok: false, note: `Not on the register yet: ${r.error}` };
-  }, [account.publicKey, c, viaRelays]);
+    const sent = { ok: true, note: "Sent. It will be on the register within a few minutes." };
+    if (posted.current.has(l.address)) return sent;
+    const p = await postToRelays(c.crowdlock, lockRecordFor(account, c.crowdlock, { cosigner_pubkey: l.cosignerPubkey, locktime: l.locktime, address: l.address }));
+    if (!p.ok) return { ok: false, note: "Not on the register yet: it couldn't be sent just now. It will be tried again when you open this page." };
+    posted.current.add(l.address);
+    return sent;
+  }, [account.publicKey, c]);
 
   const refresh = useCallback(async () => {
     try {
@@ -428,16 +410,15 @@ export function ShareScreen({ url }: { url: string }) {
   useEffect(() => { loadCrowdlock(url).then(setC); }, [url]);
   if (!c) return <ActivityIndicator style={{ marginTop: 60 }} />;
   if (!c.ok) return <Text style={s.error}>This Crowdlock failed its checks, so it can't be shared from here.</Text>;
-  // Signed rules: a link that needs no website.
-  const links = c.signed ? signedLinksFor(c.crowdlock.declaration.sha256, c.signed.signer) : null;
+  const links = signedLinksFor(c.crowdlock.declaration.sha256, c.signed.signer);
   return (
     <View>
       <Text style={s.h1}>Share {c.crowdlock.name}</Text>
       <Text style={s.p}>Anyone with the app can point their phone's camera at this code to open it.</Text>
-      <View style={s.qr}><QRCode value={links ? links.app : openLinkFor(c.url)} size={200} /></View>
-      {links && <Text style={s.note}>The link carries this Crowdlock's fingerprint and its co-signer's public key, so it opens with no website: the app finds the signed rules on the relays and checks them against that key. The key is public already. It can't sign anything.</Text>}
+      <View style={s.qr}><QRCode value={links.app} size={200} /></View>
+      <Text style={s.note}>The link carries this Crowdlock's fingerprint and its co-signer's public key. The app finds the signed rules on the relays and checks them against that key. The key is public already. It can't sign anything.</Text>
       <Btn label="Share a link" onPress={() => Share.share({
-        message: `${c.crowdlock.name} — a Crowdlock. Nobody pools money, and nobody gets anything financial back. Have a look: ${links ? links.web : shareLinkFor(c)}`,
+        message: `${c.crowdlock.name} — a Crowdlock. Nobody pools money, and nobody gets anything financial back. Have a look: ${links.web}`,
       })} />
     </View>
   );
@@ -465,7 +446,10 @@ export function AddCrowdlock({ words, go, link: given }: { words: string; go: Go
 
   const add = async (which: string = link) => {
     setBusy(true); setProblems(null); setOther(null);
-    const loaded: Loaded = await loadCrowdlock(which);
+    // Its link carries the co-signer's public key: whose signature makes its rules real.
+    const target = signedTargetOf(which);
+    if (target) { try { await saveLinkedAnchor(target.fingerprint, target.key); } catch {} }
+    const loaded: Loaded = await loadCrowdlock(fileUrlFromOpenLink(which) ?? which);
     setBusy(false);
     if (!loaded.ok) { setProblems(loaded.problems); return; }
     if (loaded.crowdlock.network !== NETWORK) {
@@ -482,8 +466,8 @@ export function AddCrowdlock({ words, go, link: given }: { words: string; go: Go
   return (
     <View>
       <Text style={s.h1}>Add a Crowdlock</Text>
-      <Text style={s.p}>Paste the link to a Crowdlock's file. It is checked on this phone before it is added.</Text>
-      <Input style={s.input} autoCapitalize="none" autoCorrect={false} placeholder="https://…/crowdlocks/name.json" value={link} onChangeText={(t) => { setLink(t); setProblems(null); }} />
+      <Text style={s.p}>Paste a Crowdlock's link. It is checked on this phone before it is added.</Text>
+      <Input style={s.input} autoCapitalize="none" autoCorrect={false} placeholder="https://crowdlock.org/open/#…" value={link} onChangeText={(t) => { setLink(t); setProblems(null); }} />
       {problems && <><Text style={s.error}>It failed its checks, so it wasn't added:</Text>{problems.map((p, i) => <Text key={i} style={s.error}>{p}</Text>)}</>}
       {other && <View style={s.panel}>
         <Text style={[s.p, s.bold]}>This one opens in the other Crowdlock app</Text>
@@ -500,13 +484,12 @@ export function AddCrowdlock({ words, go, link: given }: { words: string; go: Go
 // Finding Crowdlocks
 //
 // Read from public relays — no directory, nobody to approve a listing: the
-// signed rules every Crowdlock posts there, and the older announcements
-// pointing at a website's file. Every Crowdlock found is loaded and checked
+// signed rules every Crowdlock posts there. Every Crowdlock found is checked
 // like any other before it is shown, and the list is ranked by committed
 // bitcoin, which nobody can fake by posting.
 // ---------------------------------------------------------------------------
 
-type Found = { url: string; name: string; about: string; sats: bigint; members: number; declaration: string; cosigners: string[]; copyOf?: string; outranked?: boolean; sharesWith?: string; unread?: boolean; signedBy?: { fingerprint: string; anchor: string }; inList?: boolean };
+type Found = { url: string; name: string; about: string; sats: bigint; members: number; declaration: string; cosigners: string[]; copyOf?: string; outranked?: boolean; sharesWith?: string; unread?: boolean; signedBy: { fingerprint: string; anchor: string }; inList?: boolean };
 
 export function FindCrowdlocks({ words, go }: { words: string; go: Go }) {
   const [found, setFound] = useState<Found[] | null>(null);
@@ -519,35 +502,19 @@ export function FindCrowdlocks({ words, go }: { words: string; go: Go }) {
     let live = true;
     (async () => {
       const mine: string[] = await allLinks();
-      const [announcedAll, bundles] = await Promise.all([
-        fetchAnnouncements(DEFAULT_RELAYS).catch(() => []),
-        fetchAllSignedFiles([...new Set([...RULES_RELAYS, ...DEFAULT_RELAYS])]).catch(() => []),
-      ]);
-      const announced = (announcedAll as any[]).filter((a: any) => a.network === NETWORK).slice(0, 40);
+      const bundles = await fetchAllSignedFiles([...new Set([...RULES_RELAYS, ...DEFAULT_RELAYS])]).catch(() => []);
       const candidates = signedCandidates(bundles, NETWORK as any).slice(0, 60);
       if (!live) return;
-      const count = announced.length + candidates.length;
+      const count = candidates.length;
       setStatus(count ? `Checking ${count} Crowdlock${count === 1 ? "" : "s"} found on the relays…` : "");
       const results: Found[] = [];
       const totalOf = async (c: any) => {
         // A total that couldn't be read is said, not shown as nothing.
         try { return { ...(await committedTotal(c)), unread: false }; } catch { return { sats: 0n, members: 0, unread: true }; }
       };
-      // Older Crowdlocks, announced with their website's file link.
-      const signedOnSite: { fingerprint: string; signer: string }[] = [];
-      await Promise.all(announced.map(async (a: any) => {
-        const c: Loaded = await loadCrowdlock(a.url);
-        if (!c.ok || c.crowdlock.network !== NETWORK) return;   // fails its checks: never shown
-        if (c.signed) signedOnSite.push({ fingerprint: c.crowdlock.declaration.sha256, signer: String(c.signed.signer).toLowerCase() });
-        const t = await totalOf(c);
-        results.push({ url: c.url, name: c.crowdlock.name, about: c.crowdlock.about ?? "", sats: t.sats, members: t.members, declaration: c.crowdlock.declaration.sha256, cosigners: c.crowdlock.cosigner_keys ?? [], unread: t.unread, inList: mine.includes(c.url) });
-      }));
-      // Crowdlocks from their signed rules: those with no website, and any
-      // other not already listed from its website. Looked at only: nothing
-      // is kept on this phone until one is opened.
+      // Looked at only: nothing is kept on this phone until one is opened.
       const trustedSigned: string[] = [];
       await Promise.all(candidates.map(async (cand: any) => {
-        if (signedOnSite.some((x) => x.fingerprint === cand.fingerprint && x.signer === String(cand.signer).toLowerCase())) return;
         const c: Loaded = await loadCrowdlock(idFor(cand.fingerprint), undefined, { anchor: cand.anchor, bundles: cand.bundles, peek: true });
         if (!c.ok || c.crowdlock.network !== NETWORK) return;
         const link = signedLinksFor(cand.fingerprint, cand.anchor).app;
@@ -559,7 +526,7 @@ export function FindCrowdlocks({ words, go }: { words: string; go: Go }) {
         if (own) trustedSigned.push(link);
         const t = await totalOf(c);
         results.push({ url: link, name: c.crowdlock.name, about: c.crowdlock.about ?? "", sats: t.sats, members: t.members, declaration: c.crowdlock.declaration.sha256, cosigners: c.crowdlock.cosigner_keys ?? [], unread: t.unread,
-          signedBy: { fingerprint: cand.fingerprint, anchor: cand.anchor }, inList: !!own && mine.includes(idFor(cand.fingerprint)) });
+          signedBy: { fingerprint: cand.fingerprint, anchor: cand.anchor }, inList: !!own && mine.includes(nameFor(cand.fingerprint)) });
       }));
       // A lock counts for whichever file names its co-signer key, so a copy
       // of a Crowdlock's file would show that Crowdlock's money as its own.
@@ -572,12 +539,9 @@ export function FindCrowdlocks({ words, go }: { words: string; go: Go }) {
   }, [tick]);
 
   const open = async (f: Found) => {
-    let url = f.url;
-    if (f.signedBy) {
-      // Opening one found from its rules is like opening its link: this phone follows that key from now on.
-      await saveLinkedAnchor(f.signedBy.fingerprint, f.signedBy.anchor);
-      url = idFor(f.signedBy.fingerprint);
-    }
+    // Opening one found here is like opening its link: this phone follows that key from now on.
+    await saveLinkedAnchor(f.signedBy.fingerprint, f.signedBy.anchor);
+    const url = nameFor(f.signedBy.fingerprint);
     const added = await loadAddedCrowdlocks();
     if (!added.includes(url) && !STARTING_LIST.includes(url)) await saveAddedCrowdlocks([...added, url]);
     go({ name: "crowdlock", words, url });

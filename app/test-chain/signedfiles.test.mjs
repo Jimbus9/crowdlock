@@ -1,7 +1,7 @@
-// The app's loader with signed Crowdlock files (spec/signed-file.md): it opens
-// a Crowdlock from its signed file when the website is down, prefers the
-// signed rules over the website's copy, ignores fakes, never goes back to an
-// older revision, and refuses two different files signed with one number.
+// The app's loader and signed Crowdlock files (spec/signed-file.md): it opens a
+// Crowdlock from its signed rules and nothing else, whatever a website says,
+// ignores fakes, never goes back to an older revision, and refuses two
+// different files signed with one number.
 //
 // Run: node signedfiles.test.mjs   (needs no chain, no network)
 
@@ -64,12 +64,10 @@ const phone = (withRegister = false) => connectSignedFiles({
 });
 const reset = () => { postedFiles = []; linked = {}; stored = {}; urls = {}; onRelays = []; records = []; savedRegisters = {}; reposted = []; lastRepost = {}; };
 
-// --- No signed file: as before -----------------------------------------
+// --- Never signed ----------------------------------------------------------
 phone(); reset();
 const plain = await loadCrowdlock(URL_, site());
-check("With no signed file anywhere, it loads from the website as before", plain.ok && plain.signed === null, plain.problems?.[0] ?? "");
-const plainDown = await loadCrowdlock(URL_, site({ down: true }));
-check("…and with the website down it can't open, as before", !plainDown.ok);
+check("With no signed rules anywhere it doesn't open, though its website has a file", !plain.ok && /No signed copy/.test(plain.problems[0]), plain.problems?.[0] ?? "OPENED");
 
 // --- Signed ----------------------------------------------------------------
 const r1 = signFileWith({ file: rulesWith([keyA]), previous: null, anchor: keyA, declarations, words: wordsA });
@@ -141,7 +139,7 @@ const r1x = signFileWith({ file: rulesWith([...base.cosigner_keys, keyA]), previ
 phone(true); reset(); onRelays = [r1x];
 records = asRelay(recordsFromRegister(realRegister), nowS - 86400);
 const rebuiltDown = await loadCrowdlock(URL_, site({ down: true, registerDown: true }));
-check("WEBSITE AND ITS REGISTER DOWN: the register is rebuilt from the relays", rebuiltDown.ok && rebuiltDown.registerFrom === "rebuilt" && rebuiltDown.register.members.length === realRegister.members.length, rebuiltDown.problems?.[0] ?? "");
+check("WEBSITE AND ITS REGISTER DOWN: the register is rebuilt from the relays", rebuiltDown.ok && rebuiltDown.register.members.length === realRegister.members.length, rebuiltDown.problems?.[0] ?? "");
 check("…every lock with it", rebuiltDown.ok && rebuiltDown.register.locks.length === realRegister.locks.length);
 check("…and the phone keeps a copy", savedRegisters[fp]?.registrations?.members?.length === realRegister.members.length);
 
@@ -227,7 +225,9 @@ check("A destinations list signed into the rules travels with them", r4.file.des
 const links = signedLinksFor(fp, keyA);
 check("The app link carries the fingerprint and the co-signer key", JSON.stringify(signedTargetOf(links.app)) === JSON.stringify({ fingerprint: fp, key: keyA }));
 check("…and so does the web link", JSON.stringify(signedTargetOf(links.web)) === JSON.stringify({ fingerprint: fp, key: keyA }));
-check("Either opens the Crowdlock by its fingerprint", fileUrlFromOpenLink(links.app) === idFor(fp) && fileUrlFromOpenLink(links.web) === idFor(fp) && fingerprintOfId(idFor(fp)) === fp);
+const elsewhere = "cd".repeat(32), others = signedLinksFor(elsewhere, keyA);
+check("Either opens the Crowdlock by its fingerprint", fileUrlFromOpenLink(others.app) === idFor(elsewhere) && fileUrlFromOpenLink(others.web) === idFor(elsewhere) && fingerprintOfId(idFor(elsewhere)) === elsewhere);
+check("…and one the app ships with by the name it has always had", fileUrlFromOpenLink(links.app) === URL_ && fileUrlFromOpenLink(links.web) === URL_);
 check("A link with a broken key or fingerprint is refused", signedTargetOf(`crowdlock://open?c=${fp}&k=02abc`) === null && signedTargetOf(`crowdlock://open?c=1234&k=${keyA}`) === null);
 check("An old add link still works as before", fileUrlFromOpenLink(`crowdlock://add?url=${encodeURIComponent(URL_)}`) === URL_);
 

@@ -15,8 +15,9 @@ import { messageHash, verifyMembership, memberAddressForOwnerKey, canonicalAddre
 // register's own browser-safe code (held to the reference code by its tests).
 import { lockScript as lockScriptOf, lockAddress as lockAddressOf, lockLine } from "../../../method/js/lockrecord.mjs";
 import { destinationIsPermitted, attestorsOf, stampsFor, SETTLE_MARGIN, commitmentEligible } from "../../../method/js/proposals.mjs";
-import { isCosignerOf, homeLine, homeSignatureChecks } from "../../../method/js/crowdlock.mjs";
+import { isCosignerOf } from "../../../method/js/crowdlock.mjs";
 import { fileHash, fileLine, handoverLine, checkSigned, signerOf } from "../../../method/js/rulebook.mjs";
+import { readHistory } from "../../../method/js/release.mjs";
 
 import { NETWORKS, dustFor, fromHex, toBase64, toHex } from "./base.mjs";
 import { COSIGNER_PATH, cosignerKeyFromWords, tidyWords, wordsAreValid } from "./keys.mjs";
@@ -301,7 +302,8 @@ export async function checkCommitment({ record, crowdlock, proposal, destination
     let maturing = false;
     try {
       const funding = await chain.tx(coin.txid);
-      if (funding?.vin?.[0]?.is_coinbase) maturing = (await chain.tipHeight()) - coin.height + 1 < 100;
+      if (!funding) throw new Error("the explorer can't show where it came from");
+      if (funding.vin?.[0]?.is_coinbase) maturing = (await chain.tipHeight()) - coin.height + 1 < 100;
     } catch (e) { return fail(`whether the coin it spends can be spent yet couldn't be checked (${String(e?.message ?? e)})`); }
     if (maturing) return fail("the coin it spends is a new block's reward, which can't be spent until 100 blocks have followed it");
   }
@@ -314,6 +316,101 @@ export async function checkCommitment({ record, crowdlock, proposal, destination
   const least = completedVsize(tx);
   if (fee < least) return fail(`fee of ${fee} sats is below the ${least} the network needs to pass this payment on`);
   return { valid: true, reason: "", committedSats, fee, ownerPubkey: L.owner_pubkey, coin: `${txid}:${tx.ins[0].index}` };
+}
+
+// Working out a signature takes a phone a few hundredths of a second, so a
+// flood of junk could keep it busy for minutes. One reading spends this long on
+// new ones and says the rest are still to do; what it has worked out is
+// remembered while the app is open, so each reading gets further and the whole
+// flood is got through.
+export const SIGNATURE_TIME = 20000; // milliseconds
+const MOST_REMEMBERED = 50000;
+const workedOut = new Map(); // what was signed, by whom, and the signature -> is it theirs?
+
+/**
+ * Which of these records did their lock's owner sign? For readPile (`screen`):
+ * one answer each, in order, { ok: true, id, record } | { ok: false, reason } |
+ * { unknown: true, reason }.
+ *
+ * Anybody can post a record naming anybody's lock, so this comes before any
+ * limit on how many are looked at, and costs the chain one question a lock
+ * (a few more if a coin has been spent since), however many records name it.
+ *
+ * `record` is the commitment in its one standard form. The owner's signature
+ * covers the payment and nothing beside it, so a stranger can post a member's
+ * payment again with another remainder lock written next to it, or the same
+ * payment written another way. The first is refused here, because the payment's
+ * own output says which lock is right; the second comes out identical.
+ */
+export async function signedByOwners({ records, chain, network, time = SIGNATURE_TIME, known = workedOut }) {
+  const net = typeof network === "string" ? NETWORKS[network].network : (network.network ?? network);
+  const no = (reason) => ({ ok: false, reason });
+  const low = (x) => String(x ?? "").toLowerCase();
+  const started = Date.now();
+  let worked = 0;
+  const answers = new Array(records.length);
+  const byLock = new Map();
+  records.forEach((r, i) => {
+    try {
+      const T = r.lock;
+      const L = { owner_pubkey: low(T.owner_pubkey), cosigner_pubkey: low(T.cosigner_pubkey), locktime: T.locktime };
+      L.address = lockAddressOf({ ownerPubkey: L.owner_pubkey, cosignerPubkey: L.cosigner_pubkey, locktime: L.locktime }, net.bech32);
+      if (L.address !== low(T.address)) { answers[i] = no("its lock's address is not the one its terms make"); return; }
+      const script = lockScriptOf({ ownerPubkey: L.owner_pubkey, cosignerPubkey: L.cosigner_pubkey, locktime: L.locktime });
+      const tx = Transaction.fromHex(r.tx);
+      if (tx.ins.length !== 1 || tx.ins[0].script.length !== 0) { answers[i] = no("it does not spend exactly one coin of a lock"); return; }
+      const w = tx.ins[0].witness;
+      if (w.length !== 4 || w[0].length !== 0 || w[1].length !== 0 || toHex(w[3]) !== toHex(script)) { answers[i] = no("it is not a commitment from the lock it names"); return; }
+      const last = tx.outs[tx.outs.length - 1];
+      if (tx.outs.length < 2 || tx.outs.length > 3 || toHex(last.script) !== toHex(proposalMarker(r.proposal)) || BigInt(last.value) !== 0n) { answers[i] = no("its payment does not name this proposal inside it"); return; }
+      const record = { proposal: r.proposal, lock: L, tx: tx.toHex() };
+      if (tx.outs.length === 3) {
+        const R = { owner_pubkey: low(r.remainder?.owner_pubkey), cosigner_pubkey: low(r.remainder?.cosigner_pubkey), locktime: r.remainder?.locktime };
+        let back = null;
+        try { back = baddress.toOutputScript(lockAddressOf({ ownerPubkey: R.owner_pubkey, cosignerPubkey: R.cosigner_pubkey, locktime: R.locktime }, net.bech32), net); } catch {}
+        if (!back || toHex(back) !== toHex(tx.outs[1].script)) { answers[i] = no("its payment does not return the remainder to the lock the record names"); return; }
+        record.remainder = R;
+      }
+      const coin = `${toHex(Uint8Array.from(tx.ins[0].hash).reverse())}:${tx.ins[0].index}`;
+      if (!byLock.has(L.address)) byLock.set(L.address, []);
+      byLock.get(L.address).push({ i, tx, script, coin, record, sig: w[2] });
+    } catch { answers[i] = no("it cannot be read"); }
+  });
+  for (const [address, list] of byLock) {
+    // Every coin the lock holds, and, if one of these names a coin that isn't
+    // among them, every coin it has ever held.
+    let values;
+    try {
+      values = new Map((await chain.utxos(address)).map((u) => [`${u.txid}:${u.vout}`, u.value]));
+      if (list.some((x) => !values.has(x.coin))) {
+        const h = await readHistory(() => chain.txs(address), (last) => chain.txsAfter(address, last));
+        for (const t of h.txs) (t.vout ?? []).forEach((o, n) => { if (String(o?.scriptpubkey_address ?? "").toLowerCase() === address.toLowerCase()) values.set(`${t.txid}:${n}`, o.value); });
+      }
+    } catch (e) { for (const x of list) answers[x.i] = { unknown: true, reason: String(e?.message ?? e) }; continue; }
+    for (const x of list) {
+      if (!values.has(x.coin)) { answers[x.i] = no("it does not spend a coin that lock has held"); continue; }
+      const value = BigInt(values.get(x.coin));
+      // Everything the answer depends on: the payment with its signature, the
+      // lock's keys and date, and what the coin holds.
+      const key = `${x.record.tx} ${address} ${value}`;
+      let ok = known.get(key);
+      if (ok === undefined) {
+        if (worked > 0 && Date.now() - started > time) { answers[x.i] = { unknown: true, reason: "a great many were posted for this proposal, and there are more to look at" }; continue; }
+        worked++;
+        ok = false;
+        try {
+          const decoded = bscript.signature.decode(x.sig);
+          const sighash = x.tx.hashForWitnessV0(0, x.script, value, Transaction.SIGHASH_ALL);
+          ok = decoded.hashType === Transaction.SIGHASH_ALL && ecc.verify(sighash, fromHex(x.record.lock.owner_pubkey), decoded.signature, true);
+        } catch {}
+        if (known.size >= MOST_REMEMBERED) known.clear();
+        known.set(key, ok);
+        if (worked % 10 === 0) await new Promise((r) => setTimeout(r, 0)); // let the screen breathe
+      }
+      answers[x.i] = ok ? { ok: true, id: x.tx.getId(), record: x.record } : no("the lock's owner has not signed it");
+    }
+  }
+  return answers;
 }
 
 /**
@@ -339,28 +436,6 @@ export function signNoticeWith({ words, crowdlock, statement, network }) {
   const sig = toBase64(out);
   if (!verifyMembership({ address, signature: sig, message: statement, hrp: net.bech32 }).valid) throw new Error("the notice did not verify — refusing");
   return { address, signature: sig };
-}
-
-/**
- * One co-signer key's signature saying where this Crowdlock lives: the key
- * these words make, over homeLine. Returns { key, signature }; the file's
- * `home.signatures` needs one from every co-signer key (method/js/crowdlock.mjs,
- * checkHome). `url` is the link to the Crowdlock's file, exactly as people open it.
- */
-export function signHomeWith({ words, crowdlock, url }) {
-  const tidy = tidyWords(words);
-  if (!wordsAreValid(tidy)) throw new Error("those are not valid backup words — check the spelling and the order");
-  if (!/^https:\/\/[^\s]+$/.test(String(url))) throw new Error("the Crowdlock's link must start with https://");
-  const node = BIP32.fromSeed(mnemonicToSeedSync(tidy), networks.bitcoin).derivePath(COSIGNER_PATH);
-  const key = toHex(node.publicKey);
-  const line = homeLine(crowdlock.network, url, crowdlock.declaration.sha256);
-  const { signature, recoveryId } = ecc.signRecoverable(messageHash(line), node.privateKey);
-  const out = new Uint8Array(65);
-  out[0] = 39 + recoveryId; // a native segwit address's signature
-  out.set(signature, 1);
-  const sig = toBase64(out);
-  if (!homeSignatureChecks(crowdlock, url, key, sig)) throw new Error("the signature did not check — refusing");
-  return { key, signature: sig };
 }
 
 /** A Bitcoin Signed Message by the co-signer key these words make, over `line`. */
@@ -533,7 +608,21 @@ export async function commitmentPayment({ record, chain, crowdlock = null, propo
     if (fee > Number(tx.outs[0].value) * Math.min(crowdlock.max_commitment_fee, 0.05)) return null;
   }
   let seen;
-  try { seen = await chain.tx(tx.getId()); } catch (e) { return unknown(e); }
+  try {
+    seen = await chain.tx(tx.getId());
+    // Not there. If its coin still is, it was never sent. If the coin has
+    // gone, the lock's history says what took it: this payment, seen by one
+    // explorer and not yet by the other, or something else.
+    if (!seen && typeof chain.txs === "function") {
+      const coin = commitmentCoin(record), address = record.lock.address;
+      if ((await chain.utxos(address)).some((u) => `${u.txid}:${u.vout}` === coin)) return null;
+      const h = await readHistory(() => chain.txs(address), (last) => chain.txsAfter(address, last));
+      const took = h.txs.find((t) => (t.vin ?? []).some((v) => `${v.txid}:${v.vout}` === coin));
+      if (!took) return unknown("its coin has gone, and what took it can't be seen yet");
+      if (took.txid !== tx.getId()) return null;
+      seen = took;
+    }
+  } catch (e) { return unknown(e); }
   if (!seen) return null;
   return { sats: Number(tx.outs[0].value), confirmed: !!seen.status?.confirmed };
 }
@@ -565,4 +654,66 @@ export async function completeCommitmentWith({ words, record, chain }) {
   const w = tx.ins[0].witness;
   tx.setWitness(0, [sig, w[1], w[2], w[3]]);
   return tx.toHex();
+}
+
+// A large purchase is sent a batch at a time, with a short wait between, so
+// it neither floods the block explorer nor fills the network's waiting list at
+// once. When the explorer is busy, or doesn't answer, it is given a minute.
+export const SEND_BATCH = 25;
+const BETWEEN_BATCHES = 15000, WAIT_FOR_EXPLORER = 60000, MOST_WAITS = 5;
+const willPass = (e) => /is busy|didn't answer|couldn't reach|answered 5\d\d/.test(String(e?.message ?? e));
+
+/**
+ * Complete these commitments and send every one of them, however many there
+ * are. `records` are the ones commitmentsToComplete chose, in order.
+ *
+ * It stops at the first that can't be sent: a later payment must not go while
+ * an earlier one hasn't, or money is paid toward a purchase that stays short.
+ * Those already sent can't be recalled. Nothing is lost by stopping, or by the
+ * phone going off part way: the pile counts what has been sent, so doing it
+ * again goes on from there and never sends one twice (it is the same payment).
+ *
+ *   publish(hex)     tell the relays, so members see it. A failure is no matter:
+ *                    the network has the payment.
+ *   late()           has the settling time ended? Asked before every signature
+ *   onProgress({ sent, of, waiting })
+ *
+ * Returns { sent, of, stopped }: `stopped` is null, or why it stopped.
+ */
+export async function completeAndSend({ words, records, chain, publish = /** @type {(hex: string) => Promise<any>} */ (async () => {}), late = () => false, onProgress = /** @type {(p: { sent: number, of: number, waiting: boolean }) => void} */ (() => {}), batch = SEND_BATCH, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+  const of = records.length;
+  let sent = 0;
+  const patiently = async (job) => {
+    for (let waits = 0; ; waits++) {
+      try { return await job(); }
+      catch (e) {
+        if (!willPass(e) || waits >= MOST_WAITS || late()) throw e;
+        onProgress({ sent, of, waiting: true });
+        await sleep(WAIT_FOR_EXPLORER);
+      }
+    }
+  };
+  for (const record of records) {
+    if (sent > 0 && sent % batch === 0) { onProgress({ sent, of, waiting: true }); await sleep(BETWEEN_BATCHES); }
+    if (late()) return { sent, of, stopped: "its settling time ended part way" };
+    onProgress({ sent, of, waiting: false });
+    try {
+      const hex = await patiently(() => completeCommitmentWith({ words, record, chain }));
+      const id = commitmentTxid(record);
+      await patiently(async () => {
+        if (late()) throw new Error("its settling time ended part way");
+        try { await chain.broadcast(hex); }
+        catch (e) {
+          // It may have gone all the same: an answer lost on the way back.
+          let there = null;
+          try { there = await chain.tx(id); } catch {}
+          if (!there) throw e;
+        }
+      });
+      sent++;
+      try { await publish(hex); } catch {}
+    } catch (e) { return { sent, of, stopped: String(e?.message ?? e) }; }
+  }
+  onProgress({ sent, of, waiting: false });
+  return { sent, of, stopped: null };
 }

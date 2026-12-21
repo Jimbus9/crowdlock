@@ -6,9 +6,11 @@
 
 import { finalizeEvent, generateSecretKey } from "nostr-tools/pure";
 import { Relay } from "nostr-tools/relay";
-import { recordEventTemplate, recordFromEvent, announcementFromEvent, ANNOUNCE_KIND, ANNOUNCE_TAG, RECORD_KIND } from "../../method/js/records.mjs";
+import { recordEventTemplate, recordFromEvent, RECORD_KIND } from "../../method/js/records.mjs";
 import { FILE_KIND, fileEventTemplate, bundleFromEvent } from "../../method/js/rulebook.mjs";
-import { commitmentEventTemplate, commitmentFromEvent, cleanRecord, PROPOSAL_TAG } from "../../method/js/proposals.mjs";
+import { commitmentEventTemplate, commitmentFromEvent, oncePerRecord, PROPOSAL_TAG } from "../../method/js/proposals.mjs";
+
+import { readBack } from "./readback.mjs";
 
 const TIMEOUT = 12000;
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("no answer")), ms))]);
@@ -52,32 +54,6 @@ export async function postToRelays(crowdlock, record) {
 }
 
 /**
- * Every Crowdlock announced on these relays in the last 120 days: the newest
- * announcement for each link, newest first. Says nothing about whether any of
- * them is genuine — the caller loads and checks each one.
- */
-export async function fetchAnnouncements(relays, since = Math.floor(Date.now() / 1000) - 120 * 86400) {
-  const byUrl = new Map();
-  await Promise.all(plus(relays).map(async (u) => {
-    let relay;
-    try {
-      relay = await withTimeout(Relay.connect(u), TIMEOUT);
-      await withTimeout(new Promise((resolve) => {
-        const sub = relay.subscribe([{ kinds: [ANNOUNCE_KIND], "#t": [ANNOUNCE_TAG], since, limit: 500 }], {
-          onevent(e) {
-            const a = announcementFromEvent(e);
-            if (a && (!byUrl.has(a.url) || byUrl.get(a.url).at < a.at)) byUrl.set(a.url, a);
-          },
-          oneose() { sub.close(); resolve(); },
-        });
-      }), TIMEOUT);
-    } catch {}
-    finally { try { relay?.close(); } catch {} }
-  }));
-  return [...byUrl.values()].sort((a, b) => b.at - a.at);
-}
-
-/**
  * Post a commitment, or a completed transaction, to the Crowdlock's relays.
  * Returns { ok, accepted, total }.
  */
@@ -94,36 +70,33 @@ export async function postCommitment(crowdlock, item) {
 }
 
 /**
- * Every commitment and completed transaction posted for this proposal, from
- * every relay, each once, oldest first. Says nothing about whether any is
- * valid: the caller checks each.
+ * Every commitment, completed payment and notice posted for this proposal,
+ * from every relay, each once, oldest first: { items, complete }. Says nothing
+ * about whether any is valid: readPile (method/js/pile.mjs) checks each.
+ * `complete` is false when no relay could be read to the end.
  */
-export async function fetchCommitments(crowdlock, proposalHash, since = 0) {
+export async function fetchCommitments(crowdlock, proposal) {
   const fingerprint = crowdlock.declaration.sha256;
-  const seen = new Map();
-  await Promise.all(plus(crowdlock.relays).map(async (u) => {
+  const opens = Date.parse(proposal.opens) / 1000;
+  const found = [];
+  const read = await Promise.all(plus([...(crowdlock.relays ?? []), ...(crowdlock.spare_relays ?? [])]).map(async (u) => {
     let relay;
     try {
       relay = await withTimeout(Relay.connect(u), TIMEOUT);
-      await withTimeout(new Promise((resolve) => {
-        const sub = relay.subscribe([{ kinds: [RECORD_KIND], [`#${PROPOSAL_TAG}`]: [proposalHash], since, limit: 2000 }], {
-          onevent(e) {
-            const item = commitmentFromEvent(e, fingerprint, proposalHash);
-            if (!item) return;
-            // The whole record, not its payment alone: a copy with another
-            // lock or remainder beside the same payment, dated earlier, must
-            // not take the real one's place. A notice is told apart by its
-            // whole self too, so a junk one can't take a genuine one's place.
-            const key = item.type === "commitment" ? JSON.stringify(cleanRecord(item.record) ?? item.record) : item.type === "notice" ? `notice ${JSON.stringify(item.notice)}` : item.tx;
-            if (!seen.has(key) || seen.get(key).at > item.at) seen.set(key, item);
-          },
-          oneose() { sub.close(); resolve(); },
+      const ask = (filter) => withTimeout(new Promise((resolve) => {
+        const events = [];
+        const sub = relay.subscribe([{ kinds: [RECORD_KIND], [`#${PROPOSAL_TAG}`]: [proposal.hash], ...filter }], {
+          onevent(e) { events.push(e); },
+          oneose() { sub.close(); resolve(events); },
         });
       }), TIMEOUT);
-    } catch {}
+      const r = await readBack(ask, opens);
+      for (const e of r.events) { const item = commitmentFromEvent(e, fingerprint, proposal.hash); if (item) found.push(item); }
+      return r.complete;
+    } catch { return false; }
     finally { try { relay?.close(); } catch {} }
   }));
-  return [...seen.values()].sort((a, b) => a.at - b.at);
+  return { items: oncePerRecord(found, proposal), complete: read.some(Boolean) };
 }
 
 // How long a page waits on any one relay for signed files: every Crowdlock
@@ -225,22 +198,26 @@ export async function fetchRecords(fingerprint, relays, ms = 8000) {
     let relay;
     try {
       relay = await withTimeout(Relay.connect(u), ms);
-      await withTimeout(new Promise((resolve) => {
-        const sub = relay.subscribe([{ kinds: [RECORD_KIND], "#x": [fingerprint], since, limit: 5000 }], {
-          onevent(e) {
-            const record = recordFromEvent(e, fingerprint);
-            if (!record) return;
-            let said = null;
-            try { said = sinceSeconds(JSON.parse(e.content).since); } catch {}
-            const at = Math.min(e.created_at, said ?? Infinity);
-            const key = JSON.stringify(record);
-            const before = found.get(key);
-            if (!before || at < before.at) found.set(key, { record, at, key, lastPosted: Math.max(before?.lastPosted ?? 0, e.created_at) });
-            else before.lastPosted = Math.max(before.lastPosted, e.created_at);
-          },
-          oneose() { sub.close(); resolve(); },
+      const ask = (filter) => withTimeout(new Promise((resolve) => {
+        const events = [];
+        const sub = relay.subscribe([{ kinds: [RECORD_KIND], "#x": [fingerprint], ...filter }], {
+          onevent(e) { events.push(e); },
+          oneose() { sub.close(); resolve(events); },
         });
       }), ms);
+      // Back to the start of the window, not only the newest posts, for as
+      // long as a page can reasonably wait.
+      for (const e of (await readBack(ask, since, { budget: ms })).events) {
+        const record = recordFromEvent(e, fingerprint);
+        if (!record) continue;
+        let said = null;
+        try { said = sinceSeconds(JSON.parse(e.content).since); } catch {}
+        const at = Math.min(e.created_at, said ?? Infinity);
+        const key = JSON.stringify(record);
+        const before = found.get(key);
+        if (!before || at < before.at) found.set(key, { record, at, key, lastPosted: Math.max(before?.lastPosted ?? 0, e.created_at) });
+        else before.lastPosted = Math.max(before.lastPosted, e.created_at);
+      }
     } catch {}
     finally { try { relay?.close(); } catch {} }
   }));

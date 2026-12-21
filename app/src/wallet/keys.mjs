@@ -15,7 +15,7 @@ import { messageHash, verifyMembership, memberAddressForOwnerKey, canonicalAddre
 // register's own browser-safe code (held to the reference code by its tests).
 import { lockScript as lockScriptOf, lockAddress as lockAddressOf, lockLine } from "../../../method/js/lockrecord.mjs";
 import { destinationIsPermitted, attestorsOf, stampsFor, SETTLE_MARGIN, commitmentEligible } from "../../../method/js/proposals.mjs";
-import { isCosignerOf, homeLine, homeSignatureChecks } from "../../../method/js/crowdlock.mjs";
+import { isCosignerOf } from "../../../method/js/crowdlock.mjs";
 
 import { NETWORKS, toBase64, toHex } from "./base.mjs";
 

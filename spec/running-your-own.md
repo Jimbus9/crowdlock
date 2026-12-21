@@ -113,10 +113,13 @@ will read it.
 
 ## What your instance must publish
 
-The six general documents are written against parameters rather than fixed
-numbers. Publish your values for all of these **in one file**,
-`crowdlocks/<your-name>.json`, and your instance is fully specified. The Kop
-Fund's is `crowdlocks/kop-fund.json`: copy it and change the values.
+The general documents are written against parameters rather than fixed
+numbers. Publish your values for all of these **in one file, signed by your
+co-signer key** (`signed-file.md`), and your instance is fully specified. The
+Crowdlock app writes the file, signs it and posts it to your relays. **That
+signed file is the only thing that says what your rules are.** A website is
+yours to have, to explain and to invite people, but no software takes a rule from
+one.
 
 | Parameter | What it is | This instance |
 | --- | --- | --- |
@@ -135,24 +138,22 @@ Fund's is `crowdlocks/kop-fund.json`: copy it and change the values.
 | `attestor_keys` | Who attests destinations. **Never a co-signer's key** | **Not yet chosen** — an empty list |
 | `attestor_threshold` | How many attestations an entry needs | 1 |
 | `max_commitment_fee` | Fee cap on a commitment, as a fraction of the amount committed. At most 0.05 | 0.02 |
-| `register` | Your registrations and destinations files | `registrations.json`, `destinations.json` |
+| `register` | The names of the registrations and destinations files. Needed by the format; used only if a website keeps a spare copy of the members' records, which phones may read. Each record is checked, so a copy can be old but can't lie | `registrations.json`, `destinations.json` |
 | `chain_api` | Where the register reads balances from. Anybody can swap in their own | mempool.space |
 | `disclaimer` | Optional. Shown on your register page | Not affiliated with Liverpool FC |
-| `join_endpoint` | Optional. An https address that accepts signed registrations, so clients and apps can submit without GitHub. It can refuse but never forge; the pull request route stays open | — (The Kop Fund no longer runs one; members join through the relays) |
-| `lock_endpoint` | Optional. The same for locks: an https address that checks a lock's terms against the chain and publishes it. Can refuse but never invent a lock; the pull request route stays open | — (The Kop Fund no longer runs one; members join through the relays) |
-| `relays` | Optional. Public Nostr relays where members post signed registrations and locks, for the Crowdlock's own repository to collect every two minutes — no endpoint, account or key in the path | — |
-| `spare_relays` | Optional. Published in advance; one replaces a live relay that has been silent for 7 days, in a commit saying so | — |
-| `home` | Optional, but do add it. Where this Crowdlock lives: `{ url, key, signature }`, the https link to this file signed by one of its co-signer keys (a Bitcoin Signed Message by that key's address over `crowdlock-home\|<url>\|<declaration sha256>`). Opened anywhere else, the app goes to `url` instead, so a copy put up elsewhere can't pass itself off as this one. Sign it from the app: Look after this Crowdlock → Where it lives | `https://thekopfund.org/crowdlocks/kop-fund.json` |
+| `relays` | One to ten public Nostr relays: where the signed rules live, and where members post registrations, locks and commitments. No endpoint, account or key in the path | Five |
+| `spare_relays` | Optional. More relays, read as well, and published in advance so nobody picks a replacement on the day | Three |
+| `proposals`, `destinations` | Your proposals and your destinations list, signed in with everything else (`signed-file.md`) | None yet |
 
 Choose them deliberately. Shorter windows suit a smaller, more connected crowd; a
 higher minimum suits fewer, larger contributors; a longer destination wait suits
 a larger purchase.
 
-Nothing about any one Crowdlock is written into the code. The register page and
-the lock tools read whichever file they are pointed at, so the same software
-serves every instance. `node method/js/crowdlock.test.mjs` checks every file listed in
-`crowdlocks/index.json`: that it is complete, that its declaration really hashes
-to the fingerprint it claims, and that its register files agree with it.
+Nothing about any one Crowdlock is written into the code, so the same software
+serves every instance. `checkCrowdlock` in `method/js/crowdlock.mjs` is what
+every phone applies to a file: that it is complete, that its declaration really
+hashes to the fingerprint it claims, and that every value is one a Crowdlock may
+have.
 
 ## Making a co-signer key
 
@@ -226,18 +227,6 @@ one signs the next revision of the rules, so both keys' words are needed, once.
 The app refuses a key that is not a real public key, is your own wallet's, or
 is already there. It never removes one.
 
-**By hand**, the key lives in one place:
-
-```json
-"cosigner_keys": ["03811ead…baf68b"]
-```
-
-On GitHub, open `crowdlocks/<your-name>.json`, press the pencil, add the new
-key at the end of that list, and commit. The checks that run on every push will
-refuse a key that is not 66 characters starting `02` or `03`, or that another
-Crowdlock already uses; in this repository they also refuse one that is not a
-real point on the curve.
-
 **Before you change one, read this.** A lock names its co-signer key inside
 the script that makes its address, and that script is frozen the moment the
 address exists. So:
@@ -264,17 +253,15 @@ on its date. That is the whole case for the paper, twice, in two places.
 
 ## Several Crowdlocks side by side
 
-One site, or one app, can carry as many Crowdlocks as people add. Add your file
-to `crowdlocks/`, add its name to `crowdlocks/index.json`, and your register is
-at `register/?c=<your-name>`. Three rules keep them apart:
+One app can carry as many Crowdlocks as people add. Three rules keep them apart:
 
 - **Every Crowdlock has its own declaration.** Two sharing one would be the same
-  Crowdlock, and the checks refuse it.
+  Crowdlock, and nothing could tell their members apart.
 - **No two Crowdlocks share a co-signer key.** A lock is counted by the
   Crowdlock whose co-signer it names, so a shared key would let one coin be
-  counted twice. The checks refuse it, and a commitment checked against the
-  wrong Crowdlock's file is refused too, so money committed to one can never be
-  counted by another.
+  counted twice. The app marks one that names another's key as a copy, and a
+  commitment checked against the wrong Crowdlock's rules is refused, so money
+  committed to one can never be counted by another.
 - **One key across several Crowdlocks links your memberships publicly.** Your
   member address is derived from your key, so anyone can see that the same
   person backs both. That is a matter of privacy, not of safety, and nothing
@@ -292,7 +279,7 @@ Two instances that copied the same parameters but wrote different declarations
 remain cryptographically separate, with no coordination and no registry of
 instances.
 
-## Publishing a new version of your declaration, by hand
+## Publishing a new version of your declaration
 
 If your declaration has to change (a solicitor says it must, or you got
 something wrong), you publish a new version beside the old one. Your
@@ -302,41 +289,23 @@ The rules are in the registration format, under "Versioning".
 
 The Crowdlock app does this for you (Look after it → New version of the
 declaration): the co-signer key signs the new text into the rules.
-**Nothing needs the app.** For a Crowdlock kept in a repository, it is two changes to your
-repository, which anyone with write access can make on GitHub's own website
-or with git:
+**Nothing needs the app.** The new text's fingerprint can be worked out on any
+computer with Node, and does exactly what every phone does:
 
-1. **Write the new text** in a plain text file next to the old one, for
-   example `spec/declaration-v2.txt`. Start from the current version's file,
-   not from a web page, so nothing changes that you did not mean to change.
-   Keep the line that says contributors receive no financial return: it is
-   what every Crowdlock shares.
-2. **Work out its fingerprint** with the published script, which needs only
-   Node and does exactly what every register and app does:
+```
+node method/declaration/fingerprint.mjs declaration-v2.txt --fix
+```
 
-   ```
-   node method/declaration/fingerprint.mjs spec/declaration-v2.txt --fix --crowdlock crowdlocks/your-crowdlock.json --reason "One line saying why."
-   ```
+`--fix` saves the file in the one exact form that is hashed (no spaces at the
+ends of lines, plain line endings, one newline at the very end). It prints the
+fingerprint and the line members will sign. The entry goes at the end of
+`declaration_versions`, with `declaration`, the founding version, left exactly
+as it is, and the whole file is signed as the next revision (`signFileWith` in
+`app/src/wallet/commitments.mjs`). Start from the current version's text, so
+nothing changes that you did not mean to change, and keep the line that says
+contributors receive no financial return: it is what every Crowdlock shares.
 
-   `--fix` saves the file in the one exact form that is hashed (no spaces at
-   the ends of lines, plain line endings, one newline at the very end). It
-   prints the fingerprint, the line members will sign, and the entry to add.
-   Without Node, any SHA-256 tool gives the same answer **only if** the file
-   is already in that form; the script tells you whether it is.
-3. **Add the entry** it prints to the end of `declaration_versions` in your
-   Crowdlock file (make the list if it isn't there), with the version number,
-   the file, the fingerprint, today's date and the one-line reason. Leave
-   `declaration`, the founding version, exactly as it is.
-4. **Commit both files together**, and say why in the commit message.
-
-Then check it, straight away. Run the script again on the file as committed:
-it must print the fingerprint your entry gives. **A mismatch is not harmless.**
-The app refuses a Crowdlock whose file doesn't check out.
-`node method/check-crowdlocks.mjs` tells you whether yours does. If your
-repository anchors its files, the new text is anchored the first time the job
-sees it; anchor it yourself otherwise, so it can't be backdated.
-
-**Never edit a published version's file.** Its fingerprint is in every
+**Never edit a published version's text.** Its fingerprint is in every
 signature made over it. A change, however small, is always a new version.
 
 ## About the language

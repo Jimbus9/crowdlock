@@ -56,31 +56,3 @@ export function recordFromEvent(event, fingerprint) {
   }
   return null;
 }
-
-// ---------------------------------------------------------------------------
-// Announcements: the older way Crowdlocks were found
-//
-// Until December 2026 a Crowdlock with a website announced its file's link on
-// its relays. Find now reads signed rules from the relays instead, and still
-// reads any announcement it meets. Anybody may announce anything: it only says
-// where to look, and what it points at is checked like any other.
-// ---------------------------------------------------------------------------
-
-export const ANNOUNCE_KIND = 3714;
-export const ANNOUNCE_TAG = "crowdlock-announce";
-const FILE_LINK = /^https:\/\/[^\s?#]+\.json$/;
-
-/** An announcement read back out of an event, or null if it isn't a well-formed one. */
-export function announcementFromEvent(event) {
-  if (!event || event.kind !== ANNOUNCE_KIND || typeof event.content !== "string" || event.content.length > 2000) return null;
-  let a;
-  try { a = JSON.parse(event.content); } catch { return null; }
-  if (!a || typeof a.url !== "string" || !FILE_LINK.test(a.url) || a.url.length > 300) return null;
-  if (typeof a.name !== "string" || a.name.length === 0 || a.name.length > 120) return null;
-  return {
-    url: a.url, name: a.name,
-    about: typeof a.about === "string" ? a.about.slice(0, 300) : "",
-    network: typeof a.network === "string" ? a.network : "",
-    at: event.created_at,
-  };
-}

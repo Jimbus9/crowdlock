@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import {
   canonicalise, declarationHash, membershipStatement,
-  checkCrowdlock, checkRegisterFiles, checkSeparate, isCosignerOf, homeLine, checkHome,
+  checkCrowdlock, checkRegisterFiles, checkSeparate, isCosignerOf,
 } from "./crowdlock.mjs";
 import { signAsync, getPublicKey, utils } from "./vendor/noble-secp256k1.js";
 import { messageHash } from "./verify.mjs";
@@ -110,14 +110,8 @@ refuses("More xpubs than co-signer keys",
   checkCrowdlock({ ...kop, cosigner_keys: [], cosigner_xpubs: [X] }), "more xpubs");
 refuses("The same xpub twice",
   checkCrowdlock({ ...kop, cosigner_keys: [K("ab"), K("cd")], cosigner_xpubs: [X, X] }), "same xpub twice");
-refuses("A join endpoint that is not https",
-  checkCrowdlock({ ...kop, join_endpoint: "http://example.com/join/submit" }), "join_endpoint");
-refuses("A lock endpoint that is not https",
-  checkCrowdlock({ ...kop, lock_endpoint: "http://example.com/lock/submit" }), "lock_endpoint");
-refuses("A join endpoint that is not text",
-  checkCrowdlock({ ...kop, join_endpoint: 42 }), "join_endpoint");
-{ const { join_endpoint, ...noEndpoint } = kop;
-  check("A Crowdlock with no join endpoint is still valid", checkCrowdlock(noEndpoint, { declarationText: decl }).ok); }
+{ const { relays, spare_relays, ...noRelays } = kop;
+  refuses("One with no relays: its rules would have nowhere to live", checkCrowdlock(noRelays, { declarationText: decl }), "relays must be"); }
 refuses("A threshold larger than the number of attestors",
   checkCrowdlock({ ...kop, attestor_keys: [K("cd")], attestor_threshold: 2 }), "more than the number");
 refuses("A title that could break the signed statement",
@@ -175,30 +169,6 @@ check("A lock is recognised by its own Crowdlock", isCosignerOf({ cosigner_keys:
 check("…and not by another", !isCosignerOf({ cosigner_keys: [K("cd")] }, K("ab")));
 
 console.log();
-// Where it lives (Needs James item 4, reworked after OpenAI review 7): every
-// co-signer key signs network, link and declaration.
-{
-  const kop = jsonFix("crowdlocks/kop-fund.json");
-  const newKey = () => (utils.randomSecretKey ? utils.randomSecretKey() : utils.randomPrivateKey());
-  const hex = (priv) => Buffer.from(getPublicKey(priv, true)).toString("hex");
-  const a = newKey(), b = newKey(), stranger = newKey();
-  const c = { ...kop, cosigner_keys: [hex(a), hex(b)] };
-  const url = "https://thekopfund.org/crowdlocks/kop-fund.json";
-  const sign = async (key, line) => { const g = await signAsync(messageHash(line), key); return Buffer.concat([Buffer.from([39 + g.recovery]), Buffer.from(g.toCompactRawBytes())]).toString("base64"); };
-  const line = homeLine(c.network, url, kop.declaration.sha256);
-  const home = { url, signatures: { [hex(a)]: await sign(a, line), [hex(b)]: await sign(b, line) } };
-  check("A Crowdlock whose every co-signer key signed where it lives passes", checkHome({ ...c, home }).ok, checkHome({ ...c, home }).problems[0] ?? "");
-  check("…and its file still checks out", checkCrowdlock({ ...c, home }, { declarationText: readFix(kop.declaration.file) }).ok);
-  refuses("One that only some of its keys signed", checkHome({ ...c, home: { url, signatures: { [hex(b)]: home.signatures[hex(b)] } } }), "every co-signer key must sign");
-  refuses("A copy listing the real key beside its own, signed only by its own",
-    checkHome({ ...c, cosigner_keys: [hex(a), hex(stranger)], home: { url: "https://copy.example/k.json", signatures: { [hex(stranger)]: await sign(stranger, homeLine(c.network, "https://copy.example/k.json", kop.declaration.sha256)) } } }), "every co-signer key must sign");
-  refuses("A signature over another link", checkHome({ ...c, home: { ...home, url: "https://kopfund.example/crowdlocks/kop-fund.json" } }), "doesn't check");
-  refuses("A signature made for another network", checkHome({ ...c, network: "testnet4", home }), "doesn't check");
-  refuses("A signature by a key that isn't a co-signer's", checkHome({ ...c, home: { url, signatures: { ...home.signatures, [hex(stranger)]: await sign(stranger, line) } } }), "not one of this Crowdlock's co-signer keys");
-  refuses("A link that isn't https", checkHome({ ...c, home: { ...home, url: "http://thekopfund.org/x.json" } }), "https://");
-  refuses("Adding a key that hasn't signed", checkCrowdlock({ ...c, cosigner_keys: [...c.cosigner_keys, hex(stranger)], home }, { declarationText: readFix(kop.declaration.file) }), "every co-signer key must sign");
-}
-
 rule();
 console.log(failures === 0 ? "Every Crowdlock checks out, and the checks refuse what they should." : `${failures} check(s) failed.`);
 rule();

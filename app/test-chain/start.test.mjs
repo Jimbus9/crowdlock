@@ -1,11 +1,12 @@
-// Starting a Crowdlock: the files it builds, loaded by the app's own loader as
-// if published, and a registration and a lock taken by the method's own code.
-// Signing them and opening the result from relays is in signedfiles.test.mjs.
+// Starting a Crowdlock: what it builds, checked by the method's own code, and
+// a registration and a lock taken by it. Signing the rules and opening the
+// result from relays is in signedfiles.test.mjs.
 //
 // Run: node start.test.mjs
 
 import { buildCrowdlock, declarationSkeleton, NO_RETURNS, slugify } from "../src/start.mjs";
-import { loadCrowdlock, repoFromFileUrl, pathInRepo, rulesWithCosignerKey } from "../src/crowdlocks.mjs";
+import { rulesWithCosignerKey } from "../src/crowdlocks.mjs";
+import { checkCrowdlock, membershipStatement } from "../../method/js/crowdlock.mjs";
 import { accountFromWords, cosignerFromWords, newWords, signStatement, lockRecordFor } from "../src/wallet/core.mjs";
 
 let failures = 0;
@@ -51,25 +52,23 @@ check("Real bitcoin without a proper co-signer key is refused", !r.ok && r.probl
 }
 check("Names become safe file names", slugify("The Pub Fund — Red Lion!") === "the-pub-fund-red-lion" && slugify("") === "crowdlock");
 
-rule("WHAT IT BUILDS, LOADED BY THE APP AS IF PUBLISHED");
+rule("WHAT IT BUILDS");
 const real = buildCrowdlock({ ...base, declarationText: filled });
 check("A real-bitcoin Crowdlock is built, with a test copy beside it", real.ok && real.fingerprints.length === 2, real.ok ? real.slug : real.problems.join("; "));
 const files = real.files;
-const served = (fs) => async (url) => {
-  const u = String(url);
-  if (!u.startsWith(site)) return new Response("no", { status: 404 });
-  const p = u.slice(site.length).split("?")[0];
-  return p in fs ? new Response(fs[p], { status: 200 }) : new Response("no", { status: 404 });
+const built = (name) => {
+  const crowdlock = JSON.parse(files[name]);
+  const r = checkCrowdlock(crowdlock, { declarationText: files[crowdlock.declaration.file] });
+  return { ok: r.ok, problems: r.problems, crowdlock, statement: membershipStatement(crowdlock) };
 };
-const realLoaded = await loadCrowdlock(real.links[0].url, served(files));
-check("The real Crowdlock passes every check the app applies to anybody's", realLoaded.ok && realLoaded.crowdlock.network === "mainnet",
-  realLoaded.ok ? "" : realLoaded.problems.join("; "));
-const testLoaded = await loadCrowdlock(real.links[1].url, served(files));
+const realLoaded = built(`crowdlocks/${real.slug}.json`);
+check("The real Crowdlock passes every check applied to anybody's", realLoaded.ok && realLoaded.crowdlock.network === "mainnet", realLoaded.problems.join("; "));
+const testLoaded = built(`crowdlocks/${real.slug}-test.json`);
 check("So does its test copy, on testnet4 with the phone's co-signer key",
-  testLoaded.ok && testLoaded.crowdlock.network === "testnet4" && testLoaded.crowdlock.cosigner_keys[0] === co.publicKey);
+  testLoaded.ok && testLoaded.crowdlock.network === "testnet4" && testLoaded.crowdlock.cosigner_keys[0] === co.publicKey, testLoaded.problems.join("; "));
 check("The two have different fingerprints, so no signature can cross", realLoaded.crowdlock.declaration.sha256 !== testLoaded.crowdlock.declaration.sha256);
-check("Both name relays and spares, and no endpoint of ours",
-  [realLoaded, testLoaded].every((l) => l.crowdlock.relays.length === 5 && l.crowdlock.spare_relays.length === 3 && !l.crowdlock.join_endpoint));
+check("Both name relays and spares",
+  [realLoaded, testLoaded].every((l) => l.crowdlock.relays.length === 5 && l.crowdlock.spare_relays.length === 3));
 check("Both start with a 2% fee limit", [realLoaded, testLoaded].every((l) => l.crowdlock.max_commitment_fee === 0.02));
 check("Nothing else is built: no inbox, no front page, no workflow", Object.keys(files).every((f) => /^(crowdlocks|test)\/|^(declaration\.txt|registrations\.json|destinations\.json)$/.test(f)), Object.keys(files).join(" "));
 const testOnly = buildCrowdlock({ ...base, network: "testnet4", cosignerPubkey: undefined, declarationText: filled });
@@ -145,11 +144,6 @@ rule("CO-SIGNER XPUBS, FOR HARDWARE WALLETS");
   check("An xpub that doesn't stand for the key being added is refused", no({ ...plain, cosigner_keys: [co.publicKey] }, cosignerKeyFromWords(words).publicKey, XP).includes("not one of"));
   check("Something that isn't a point on the curve is refused as a key", no(plain, "02" + "ff".repeat(32)).includes("real public key"));
 }
-
-check("The repository behind an older, unsigned Crowdlock is read from its link", JSON.stringify(repoFromFileUrl(real.links[0].url)) === JSON.stringify({ owner: "somefan", repo: "the-pub-fund" })
-  && repoFromFileUrl("https://example.org/c.json") === null);
-check("A Crowdlock's file is found inside its repository from its link",
-  pathInRepo("https://somefan.github.io/the-pub-fund/crowdlocks/the-pub-fund.json") === "crowdlocks/the-pub-fund.json" && pathInRepo("https://example.com/x.json") === null);
 
 rule();
 console.log(failures === 0 ? "Starting a Crowdlock builds one that passes every check." : `${failures} check(s) failed.`);

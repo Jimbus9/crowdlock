@@ -1,18 +1,18 @@
-// The app's Crowdlock loader, tested against the real files in this repository.
+// The app's Crowdlock loader, tested against the real signed rules of The Kop
+// Fund and the test Crowdlock, as the relays held them on 21 December 2026
+// (method/fixtures/signed).
 //
 // Run: node crowdlocks.test.mjs   (needs no chain)
 //
-// Milestone 2 is done when a tampered Crowdlock is refused and a test
-// registration reaches a test register. This is the first half: the loader
-// the phone runs, given the real Kop Fund and test Crowdlock files, and then
-// given doctored copies of them — which it must turn away, with the reason.
+// The loader the phone runs is given those, and then doctored copies of them,
+// which it must turn away with the reason. What it does as rules change is in
+// signedfiles.test.mjs.
 
 import { readFileSync } from "node:fs";
 import { esploraChain } from "../src/wallet/esplora.mjs";
-import { newCosignerWords, cosignerKeyFromWords, signHomeWith } from "../src/wallet/core.mjs";
 import { fileURLToPath } from "node:url";
 import { join, dirname } from "node:path";
-import { loadCrowdlock, baseFor, membershipOf, committedTotal, submitJoin, STARTING_LIST, shortBtc, poundsPerBtc, COUNTING_RULE_URL, submitLock, locksOnRegister, openLinkFor, fileUrlFromOpenLink, shareLinkFor, rankFound, matchesSearch } from "../src/crowdlocks.mjs";
+import { loadCrowdlock, connectSignedFiles, PINNED, ANCHORS, idFor, signedLinksFor, membershipOf, committedTotal, STARTING_LIST, shortBtc, poundsPerBtc, COUNTING_RULE_URL, locksOnRegister, fileUrlFromOpenLink, rankFound, matchesSearch } from "../src/crowdlocks.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SITE = "https://crowdlock.org/";
@@ -26,65 +26,45 @@ const check = (what, ok, detail = "") => {
   console.log(`${ok ? "PASS" : "FAIL"}  ${what.padEnd(66)} ${detail}`);
 };
 
-/** A fetch that serves this repository as if it were the live site, with optional tampering. */
-const siteFetch = (tamper = {}) => async (url, init = {}) => {
-  const u = String(url);
-  const kopSite = u.startsWith(KOP_SITE);
-  if (!kopSite && !u.startsWith(SITE)) return new Response("not found", { status: 404 });
-  const path = u.slice((kopSite ? KOP_SITE : SITE).length).split("?")[0];
-  if (tamper[(kopSite ? "kop:" : "") + path] !== undefined) return new Response(tamper[(kopSite ? "kop:" : "") + path], { status: 200 });
-  try { return new Response(readFileSync(join(kopSite ? KOP_FIX : REPO, path)), { status: 200 }); }
+const signedCopy = (name) => JSON.parse(readFileSync(join(REPO, "method/fixtures/signed", `${name}.json`), "utf8"));
+const KOP = signedCopy("kop-fund"), TEST = signedCopy("kop-fund-testnet4");
+const KOP_URL = `${KOP_SITE}crowdlocks/kop-fund.json`, TEST_URL = `${SITE}crowdlocks/kop-fund-testnet4.json`;
+
+/** The websites, serving whatever they serve, and a note of what was asked of them. */
+let askedOfWebsites = [];
+const websites = (tamper = {}) => async (url) => {
+  const u = String(url); askedOfWebsites.push(u);
+  if (tamper[u] !== undefined) return new Response(tamper[u], { status: 200 });
+  const kop = u.startsWith(KOP_SITE);
+  if (!kop && !u.startsWith(SITE)) return new Response("not found", { status: 404 });
+  try { return new Response(readFileSync(join(kop ? KOP_FIX : REPO, u.slice((kop ? KOP_SITE : SITE).length))), { status: 200 }); }
   catch { return new Response("not found", { status: 404 }); }
 };
+/** A phone that has never been used, and relays holding these signed files. */
+const relaysHold = (...bundles) => connectSignedFiles({
+  load: async () => null, save: async () => {}, fingerprintFor: async () => null,
+  fetch: async (fp) => bundles.filter((b) => b.file.declaration.sha256 === fp),
+});
+const nowhere = async () => { throw new Error("offline"); };
 
 console.log("-".repeat(80));
 console.log("LOADING THE REAL CROWDLOCKS");
 console.log("-".repeat(80));
 
-check("A file in crowdlocks/ reads its paths from the site root",
-  baseFor(`${SITE}crowdlocks/kop-fund-testnet4.json`) === SITE, baseFor(`${SITE}crowdlocks/kop-fund-testnet4.json`));
-check("A file anywhere else reads them from its own folder",
-  baseFor("https://example.org/club/my-crowdlock.json") === "https://example.org/club/");
-
-const kop = await loadCrowdlock(`${KOP_SITE}crowdlocks/kop-fund.json`, siteFetch());
-check("The Kop Fund loads and passes every check", kop.ok, kop.ok ? kop.crowdlock.network : kop.problems.join("; "));
+relaysHold(KOP, TEST);
+const kop = await loadCrowdlock(KOP_URL, websites());
+check("The Kop Fund loads from its signed rules and passes every check", kop.ok, kop.ok ? `revision ${kop.signed.revision}` : kop.problems.join("; "));
 check("…its statement is byte-for-byte the one member 1 signed",
   kop.ok && kop.statement === JSON.parse(readFileSync(join(KOP_FIX, "registrations.json"), "utf8")).declaration.statement);
-check("…and it knows member 1", kop.ok && membershipOf(kop.register, "BC1QX22LEJ8SLM4G6F5L85TTE0PERAHA7KM30LQXW7")?.n === 1);
+check("…and it knows member 1, from the spare copy of the records on its website", kop.ok && membershipOf(kop.register, "BC1QX22LEJ8SLM4G6F5L85TTE0PERAHA7KM30LQXW7")?.n === 1);
+check("…which is all that was asked of any website", askedOfWebsites.join() === `${KOP_SITE}registrations.json`, askedOfWebsites.join(" "));
 
-const test = await loadCrowdlock(`${SITE}crowdlocks/kop-fund-testnet4.json`, siteFetch());
-check("The test Crowdlock loads and passes every check", test.ok, test.ok ? test.crowdlock.network : test.problems.join("; "));
-check("…it is on testnet4, and takes registrations through its relays, not an endpoint",
-  test.ok && test.crowdlock.network === "testnet4" && test.crowdlock.relays.length > 0 && !test.crowdlock.join_endpoint);
+const test = await loadCrowdlock(TEST_URL, websites());
+check("The test Crowdlock loads from its signed rules and passes every check", test.ok && test.crowdlock.network === "testnet4", test.ok ? `revision ${test.signed.revision}` : test.problems.join("; "));
+check("…with its proposals and destinations, which travel inside them", test.ok && test.proposals.length === 8 && test.destinations.entries.length === 3 && test.proposalProblems.length === 0, `${test.proposals?.length} and ${test.destinations?.entries.length}`);
 check("…and a different declaration from The Kop Fund", test.ok && kop.ok && test.statement !== kop.statement);
-{
-  // Where it lives (Needs James item 4, reworked after OpenAI review 7).
-  const raw = JSON.parse(readFileSync(join(KOP_FIX, "crowdlocks/kop-fund.json"), "utf8"));
-  const decl = readFileSync(join(KOP_FIX, raw.declaration.file), "utf8");
-  const realUrl = `${KOP_SITE}crowdlocks/kop-fund.json`;
-  // The Kop Fund is built in: a copy of it anywhere else opens the real one,
-  // even one bringing its own co-signer key and signing its own address.
-  const thief = newCosignerWords();
-  const thiefKey = cosignerKeyFromWords(thief).publicKey;
-  const copyUrl = `${SITE}crowdlocks/kop-copy.json`;
-  const fake = { ...raw, cosigner_keys: [...raw.cosigner_keys, thiefKey] };
-  const own = signHomeWith({ words: thief, crowdlock: fake, url: copyUrl });
-  const copyFile = JSON.stringify({ ...fake, cosigner_keys: [thiefKey], home: { url: copyUrl, signatures: { [own.key]: own.signature } } });
-  const served = siteFetch({ "crowdlocks/kop-copy.json": copyFile, [raw.declaration.file]: decl });
-  const copy = await loadCrowdlock(copyUrl, served);
-  check("A copy of The Kop Fund with its own co-signer and its own signed address opens the real one", copy.ok && copy.url === realUrl && copy.cameFrom === copyUrl && copy.crowdlock.cosigner_keys.join() === raw.cosigner_keys.join(), copy.ok ? copy.url : copy.problems[0]);
-  // Any other Crowdlock: home, signed by every co-signer key.
-  const testRaw = JSON.parse(readFileSync(join(REPO, "crowdlocks/kop-fund-testnet4.json"), "utf8"));
-  const other = { ...testRaw, declaration: { ...testRaw.declaration, sha256: "ab".repeat(32) } };
-  const w1 = newCosignerWords(), w2 = newCosignerWords();
-  const keyed = { ...raw, name: "Another fund", cosigner_keys: [cosignerKeyFromWords(w1).publicKey, cosignerKeyFromWords(w2).publicKey] };
-  const homeUrl = `${SITE}crowdlocks/another.json`;
-  const sigs = Object.fromEntries([w1, w2].map((w) => { const x = signHomeWith({ words: w, crowdlock: keyed, url: homeUrl }); return [x.key, x.signature]; }));
-  check("Each co-signer key signs where a Crowdlock lives, on the phone", Object.keys(sigs).length === 2);
-  void other;
-}
-check("Both are on the app's starting list, The Kop Fund at its own domain",
-  STARTING_LIST.length === 2 && STARTING_LIST[0] === `${KOP_SITE}crowdlocks/kop-fund.json` && STARTING_LIST[1] === `${SITE}crowdlocks/kop-fund-testnet4.json`);
+check("Both are on the app's starting list, under the names every phone has filed their locks by",
+  STARTING_LIST.length === 2 && STARTING_LIST[0] === KOP_URL && STARTING_LIST[1] === TEST_URL && Object.values(PINNED).join() === STARTING_LIST.join());
 
 console.log("-".repeat(80));
 console.log("REFUSING WHAT IT SHOULD");
@@ -95,33 +75,41 @@ const refuses = async (what, result, expect) => {
   const ok = !r.ok && r.problems.some((p) => p.includes(expect));
   check(what, ok, r.ok ? "ACCEPTED IT" : r.problems[0].slice(0, 46));
 };
+const doctored = (b, change) => { const c = structuredClone(b); change(c); return c; };
+const fpKop = KOP.file.declaration.sha256;
 
-const realDecl = readFileSync(join(KOP_FIX, "spec/declaration-v1.txt"), "utf8");
-await refuses("A declaration altered by one word",
-  loadCrowdlock(`${KOP_SITE}crowdlocks/kop-fund.json`, siteFetch({ "kop:spec/declaration-v1.txt": realDecl.replace("glory", "money") })),
-  "hashes to");
-const doctored = JSON.parse(readFileSync(join(REPO, "crowdlocks/kop-fund-testnet4.json"), "utf8"));
-doctored.declaration.sha256 = JSON.parse(readFileSync(join(KOP_FIX, "crowdlocks/kop-fund.json"), "utf8")).declaration.sha256;
+relaysHold();
+await refuses("With no signed rules anywhere it doesn't open, though its website still has a file", loadCrowdlock(KOP_URL, websites()), "No signed copy of its rules");
+relaysHold(doctored(KOP, (b) => { b.file.max_commitment_fee = 0.05; }));
+await refuses("Signed rules changed after signing", loadCrowdlock(KOP_URL, websites()), "No signed copy of its rules");
+relaysHold(doctored(KOP, (b) => { b.declarations[fpKop] = b.declarations[fpKop].replace("glory", "money"); }));
+await refuses("A declaration altered by one word", loadCrowdlock(KOP_URL, websites()), "No signed copy of its rules");
+relaysHold(doctored(KOP, (b) => { b.file.declaration.sha256 = TEST.file.declaration.sha256; }));
+await refuses("Rules claiming another Crowdlock's declaration", loadCrowdlock(TEST_URL, websites()), "No signed copy of its rules");
 {
-  // A file claiming The Kop Fund's fingerprint is taken for what it claims to
-  // be: the app opens the real Kop Fund instead, never the file in hand.
-  const claimed = await loadCrowdlock(`${SITE}crowdlocks/kop-fund-testnet4.json`, siteFetch({ "crowdlocks/kop-fund-testnet4.json": JSON.stringify(doctored) }));
-  check("A Crowdlock file claiming The Kop Fund's fingerprint opens the real Kop Fund, not itself",
-    claimed.ok && claimed.url === `${KOP_SITE}crowdlocks/kop-fund.json` && claimed.crowdlock.network === "mainnet", claimed.ok ? claimed.url : claimed.problems[0]);
-  // One claiming a fingerprint nobody has pinned still fails on its declaration.
-  const unpinned = { ...doctored, declaration: { ...doctored.declaration, sha256: "cd".repeat(32) } };
-  await refuses("A Crowdlock file claiming somebody else's fingerprint",
-    loadCrowdlock(`${SITE}crowdlocks/kop-fund-testnet4.json`, siteFetch({ "crowdlocks/kop-fund-testnet4.json": JSON.stringify(unpinned) })),
-    "hashes to");
+  // A website can say what it likes: its file is never even asked for.
+  relaysHold(KOP);
+  askedOfWebsites = [];
+  const lying = JSON.stringify({ ...KOP.file, cosigner_keys: ["02" + "ab".repeat(32)], max_commitment_fee: 0.05 });
+  const r = await loadCrowdlock(KOP_URL, websites({ [KOP_URL]: lying }));
+  check("A website offering other rules changes nothing: its rules are never read", r.ok && r.crowdlock.cosigner_keys.join() === KOP.file.cosigner_keys.join() && !askedOfWebsites.includes(KOP_URL));
+  // Nor can its spare copy of the records add a member or a lock.
+  const reg = JSON.parse(readFileSync(join(KOP_FIX, "registrations.json"), "utf8"));
+  const stranger = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
+  const padded = { ...reg, members: [...reg.members, { ...reg.members[0], n: 99, address: stranger }], locks: [...(reg.locks ?? []), { member: stranger, address: stranger, owner_pubkey: "02" + "ab".repeat(32), cosigner_pubkey: KOP.file.cosigner_keys.at(-1), locktime: 1900000000 }] };
+  const p = await loadCrowdlock(KOP_URL, websites({ [`${KOP_SITE}registrations.json`]: JSON.stringify(padded) }));
+  check("…nor can its copy of the records add a member or a lock that doesn't check", p.ok && !membershipOf(p.register, stranger) && p.register.locks.length === kop.register.locks.length && membershipOf(p.register, reg.members[0].address)?.n === 1, p.problems?.[0] ?? "");
+  const j = await loadCrowdlock(KOP_URL, websites({ [`${KOP_SITE}registrations.json`]: "<html>gone</html>" }));
+  check("…and one that is junk is the same as none", !j.ok && /no copy of its register/.test(j.problems[0]), j.problems?.[0] ?? "OPENED");
 }
-const swappedReg = JSON.parse(readFileSync(join(REPO, "crowdlocks/test/registrations.json"), "utf8"));
-swappedReg.declaration.sha256 = "0".repeat(64);
-await refuses("A register that names a different declaration",
-  loadCrowdlock(`${SITE}crowdlocks/kop-fund-testnet4.json`, siteFetch({ "crowdlocks/test/registrations.json": JSON.stringify(swappedReg) })),
-  "");
-await refuses("A link that is not https", loadCrowdlock("http://crowdlock.org/crowdlocks/kop-fund.json", siteFetch()), "https");
-await refuses("Something that is not a link", loadCrowdlock("the kop fund please", siteFetch()), "not a link");
-await refuses("A link to nothing, said plainly", loadCrowdlock(`${SITE}crowdlocks/nonesuch.json`, siteFetch()), "no Crowdlock file at that link");
+{
+  relaysHold(KOP);
+  await refuses("A link to a file on a website", loadCrowdlock("https://somefan.github.io/the-pub-fund/crowdlocks/the-pub-fund.json", websites()), "a website can't say what a Crowdlock's rules are");
+  await refuses("…or to any page", loadCrowdlock("http://crowdlock.org/", websites()), "a website can't say");
+  await refuses("Something that is not a link", loadCrowdlock("the kop fund please", websites()), "isn't a Crowdlock's link");
+  await refuses("A Crowdlock this phone has no co-signer key for", loadCrowdlock(idFor("cd".repeat(32)), nowhere), "No signed copy of its rules");
+}
+relaysHold(KOP, TEST);
 
 console.log("-".repeat(80));
 console.log("TOTALS AND JOINING");
@@ -216,16 +204,6 @@ check("…and the only people it counts are committed members, never signatures"
   check("A member listed with a signature that doesn't verify: the money counts, the member does not (OpenAI review H-03)", forged.sats === 5000000000n && forged.members === 0, `${forged.members} members`);
 }
 
-let posted = null;
-const endpointFetch = async (url, init) => { posted = { url, body: JSON.parse(init.body) }; return Response.json({ ok: true, n: 7 }); };
-const joined = await submitJoin({ join_endpoint: "https://example.com/join/submit?c=x" }, { address: "tb1qme", signature: "sig" }, endpointFetch);
-check("Joining posts the address and signature to the Crowdlock's own endpoint",
-  joined.ok && joined.n === 7 && posted.url.endsWith("?c=x") && posted.body.address === "tb1qme");
-const noEndpoint = await submitJoin({}, { address: "tb1qme", signature: "sig" }, endpointFetch);
-check("With no endpoint, it says to use a pull request instead", !noEndpoint.ok && noEndpoint.error.includes("pull request"));
-const down = await submitJoin({ join_endpoint: "https://x" }, { address: "a", signature: "s" }, async () => { throw new Error("offline"); });
-check("If the register can't be reached, it says the signature is fine", !down.ok && down.error.includes("signature is fine"));
-
 check("The minimum is written plainly", shortBtc(200000) === "0.002 BTC" && shortBtc(10000) === "0.0001 BTC" && shortBtc(100000000) === "1 BTC");
 const priceFetch = async (url) => (url === "https://mempool.space/api/v1/prices" ? Response.json({ USD: 60000, GBP: 46000 }) : new Response("", { status: 404 }));
 check("Real bitcoin gets a rough pound figure", (await poundsPerBtc({ network: "mainnet", chain_api: "https://mempool.space/api" }, priceFetch)) === 46000);
@@ -302,19 +280,6 @@ check("The link points at the counting rule's section on the minimum", COUNTING_
     check("Rules remembered before these were kept say nothing about them", !rulesChanges(older, rulesOf(withFee)).changed);
   }
 }
-let lockPosted = null;
-const lockOk = await submitLock({ lock_endpoint: "https://example.com/lock/submit?c=x" },
-  { ownerPubkey: "02aa", cosignerPubkey: "02cc", locktime: 9, address: "tb1qa" },
-  async (url, init) => { lockPosted = { url, body: JSON.parse(init.body) }; return Response.json({ ok: true }); });
-check("A lock is posted to the Crowdlock's own lock endpoint, in the register's field names",
-  lockOk.ok && lockPosted.url.endsWith("?c=x") && lockPosted.body.owner_pubkey === "02aa" && lockPosted.body.cosigner_pubkey === "02cc" && lockPosted.body.locktime === 9);
-const again = await submitLock({ lock_endpoint: "https://x" }, { ownerPubkey: "a", cosignerPubkey: "b", locktime: 1, address: "c" },
-  async () => Response.json({ error: "that lock is already on the register" }, { status: 409 }));
-check("A lock already on the register counts as done", again.ok);
-const early = await submitLock({ lock_endpoint: "https://x" }, { ownerPubkey: "a", cosignerPubkey: "b", locktime: 1, address: "c" },
-  async () => Response.json({ error: "there are no confirmed coins at that lock address yet" }, { status: 409 }));
-check("Any other refusal is passed on as it was given", !early.ok && early.error.includes("no confirmed coins"));
-
 // An explorer that never answers: the app must give up and say so, not spin forever.
 const silent = (url, init) => new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(new Error("aborted"))));
 let gaveUp = null;
@@ -481,31 +446,6 @@ check("A failed answer isn't remembered", calls === 2, `${calls} calls`);
     check("…even when the phone no longer holds that lock's terms and so cannot check it by name",
       blind.gone === 0 && blind.releases.length === 0 && blind.rewritten === true);
     check("Junk in the phone's memory is not a lock", locksToWatch(reg, [{ owner_pubkey: "zz", cosigner_pubkey: "02aa", locktime: 5 }, null, 7]).gone.length === 0);
-  }
-
-  // Commitments only on the relays: a reader looks at those the repository's
-  // inbox could take, and no others.
-  {
-    const { relayOnlyCommitments, RELAY_ONLY_PER_LOCK } = await import("../src/crowdlocks.mjs");
-    const rec = (lock, tx, extra = {}) => ({ type: "commitment", at: 5, record: { proposal: "p", lock: { address: lock.address, owner_pubkey: lock.owner_pubkey, cosigner_pubkey: lock.cosigner_pubkey, locktime: lock.locktime }, tx, ...extra } });
-    const stranger = realLock("tb", 7, now + 7200);
-    const found = [
-      rec(stranger, "aa"),                                   // a real lock shape, but not on this register
-      rec({ ...open, locktime: open.locktime + 1 }, "bb"),   // a register lock with its terms changed
-      rec(open, "cc", { junk: "x" }),                        // good, with something added
-      rec(open, "cc", { junk: "y" }),                        // the same again
-      rec(open, "dd"),                                       // already in the repository's pile
-      { type: "completed", tx: "ee", at: 6 },
-      { type: "commitment", at: 7, record: { tx: "ff" } },   // not a record at all
-    ];
-    const kept = relayOnlyCommitments(found, { crowdlock: reg.crowdlock, register: reg.register, inPile: new Set(["dd"]) });
-    check("A commitment on the relays is looked at only if its lock is a real lock on the register",
-      kept.filter((x) => x.type === "commitment").length === 1 && kept.find((x) => x.type === "commitment").record.tx === "cc", kept.map((x) => x.record?.tx ?? x.type).join(","));
-    check("…only the parts a commitment has are kept, and completions pass through",
-      !("junk" in kept.find((x) => x.type === "commitment").record) && kept.some((x) => x.type === "completed"));
-    const flood = Array.from({ length: 300 }, (_, i) => rec(open, `c${i}`));
-    check("A flood of copies for one lock is cut to a handful, so it costs the explorer little",
-      relayOnlyCommitments(flood, { crowdlock: reg.crowdlock, register: reg.register }).length === RELAY_ONLY_PER_LOCK);
   }
 
   // A Crowdlock that names another's co-signer key or declaration shows that
@@ -836,7 +776,7 @@ check("A failed answer isn't remembered", calls === 2, `${calls} calls`);
 
 // Warning members when a Crowdlock's co-signer keys change.
 {
-  const { keyChanges, historyLinkFor } = await import("../src/crowdlocks.mjs");
+  const { keyChanges } = await import("../src/crowdlocks.mjs");
   const A = "02" + "a".repeat(64), B = "03" + "b".repeat(64);
   check("The first look sets the baseline, with nothing to warn about", !keyChanges(null, [A]).changed);
   check("The same keys: no warning", !keyChanges([A], [A]).changed);
@@ -848,19 +788,19 @@ check("A failed answer isn't remembered", calls === 2, `${calls} calls`);
   check("A key this phone added doesn't warn when it appears", !keyChanges([A], [A, B], [B]).changed);
   check("…nor while the website still shows the old list (the false 'removed' James saw)", !keyChanges([A], [A], [B]).changed);
   check("A key someone else added still warns, alongside one this phone added", keyChanges([A], [A, B, "02" + "c".repeat(64)], [B]).added.length === 1);
-  check("The warning links to the file's public history",
-    historyLinkFor("https://somefan.github.io/the-pub-fund/crowdlocks/the-pub-fund.json") === "https://github.com/somefan/the-pub-fund/commits/main/crowdlocks/the-pub-fund.json");
 }
 
 // Sharing
-const kopUrl = `${KOP_SITE}crowdlocks/kop-fund.json`;
-const app = openLinkFor(kopUrl);
-check("An app link carries the Crowdlock's file link, and gives it back", app.startsWith("crowdlock://add?url=") && fileUrlFromOpenLink(app) === kopUrl);
-check("An app link to anything but an https file link is ignored",
-  fileUrlFromOpenLink("crowdlock://add?url=" + encodeURIComponent("http://x.example/c.json")) === null
+const kopLinks = signedLinksFor(KOP.file.declaration.sha256, KOP.file.cosigner_keys.at(-1));
+check("The Kop Fund's own link opens it under the name every phone files it by, never as a second one",
+  fileUrlFromOpenLink(kopLinks.app) === KOP_URL && fileUrlFromOpenLink(kopLinks.web) === KOP_URL);
+check("…whatever co-signer key a link pairs with it: its own is built in",
+  fileUrlFromOpenLink(signedLinksFor(KOP.file.declaration.sha256, "02" + "ab".repeat(32)).app) === KOP_URL && ANCHORS[KOP.file.declaration.sha256] === KOP.file.cosigner_keys.at(-1));
+const addLink = (u) => `crowdlock://add?url=${encodeURIComponent(u)}`;
+check("The older kind of link, which its join page and printed codes carry, still opens it", fileUrlFromOpenLink(addLink(KOP_URL)) === KOP_URL);
+check("…and one to anything but an https link is ignored",
+  fileUrlFromOpenLink(addLink("http://x.example/c.json")) === null
     && fileUrlFromOpenLink("https://example.com") === null && fileUrlFromOpenLink("crowdlock://add?url=%E0%A4%A") === null);
-check("Sharing The Kop Fund sends people to its join page", kop.ok && shareLinkFor(kop) === "https://jimbus9.github.io/the-kop-fund/join/");
-check("A Crowdlock naming no page is shared as its site", test.ok && shareLinkFor(test) === SITE);
 
 // Finding
 const found = rankFound([
@@ -902,7 +842,6 @@ console.log("-".repeat(80));
 {
   const { movedUrl, moveRecords } = await import("../src/moves.mjs");
   const { MOVED_ADDRESSES } = await import("../src/build.mjs");
-  const { repoFromFileUrl, pathInRepo, historyLinkFor } = await import("../src/crowdlocks.mjs");
   const OLD_KOP = "https://jimbus9.github.io/the-kop-fund/crowdlocks/kop-fund.json";
   const OLD_TEST = "https://jimbus9.github.io/fanfund/crowdlocks/kop-fund-testnet4.json";
   const NEW_KOP = STARTING_LIST[0], NEW_TEST = STARTING_LIST[1];
@@ -946,14 +885,12 @@ console.log("-".repeat(80));
   check("If both addresses have keys, the newer list wins for 'seen'", JSON.stringify(both.seen) === JSON.stringify({ [NEW_KOP]: ["02new"] }));
   check("…and a key waiting under either still waits", JSON.stringify(both.expected[NEW_KOP]?.slice().sort()) === JSON.stringify(["02a", "02b"]));
 
-  const shared = fileUrlFromOpenLink(openLinkFor(OLD_KOP));
+  const shared = fileUrlFromOpenLink(addLink(OLD_KOP));
   check("An app link shared before the move opens the new address", shared === NEW_KOP);
 
-  check("The Kop Fund's own domain still knows its repository",
-    JSON.stringify(repoFromFileUrl(NEW_KOP)) === JSON.stringify({ owner: "Jimbus9", repo: "the-kop-fund" }) && pathInRepo(NEW_KOP) === "crowdlocks/kop-fund.json");
-  check("…so a co-signer key change there links to its history",
-    historyLinkFor(NEW_KOP) === "https://github.com/Jimbus9/the-kop-fund/commits/main/crowdlocks/kop-fund.json");
-  check("A domain the build doesn't know names no repository", repoFromFileUrl("https://example.org/crowdlocks/x.json") === null && pathInRepo("https://example.org/crowdlocks/x.json") === null);
+  const twice = moveRecords({ locks: [{ crowdlock: idFor(KOP.file.declaration.sha256), address: "bc1qx" }], added: [idFor(KOP.file.declaration.sha256), idFor("cd".repeat(32))] }, MOVED_ADDRESSES, STARTING_LIST);
+  check("One the app ships with that was also filed under its fingerprint is listed once, its locks kept",
+    twice.locks[0].crowdlock === NEW_KOP && twice.added.join() === idFor("cd".repeat(32)), JSON.stringify(twice));
 }
 
 console.log("-".repeat(80));
@@ -986,26 +923,21 @@ console.log("-".repeat(80));
 }
 
 console.log("-".repeat(80));
-console.log("A HOSTILE LINK: SILENT, ENDLESS OR OVERSIZED");
+console.log("A WEBSITE THAT IS SILENT, OR SENDS FAR TOO MUCH");
 console.log("-".repeat(80));
 {
-  const file = `${SITE}crowdlocks/kop-fund-testnet4.json`;
-  // A server that takes the request and never answers.
-  const silent = (path) => async (url, init) => (String(url).endsWith(path) ? new Promise(() => {}) : siteFetch()(url, init));
-  let t0 = Date.now();
-  const s1 = await loadCrowdlock(file, silent("kop-fund-testnet4.json"), { limitMs: 60 });
-  check("A Crowdlock file that never answers is given up on, in the time allowed", !s1.ok && /didn't answer within/.test(s1.problems.join()) && Date.now() - t0 < 2000, s1.ok ? "" : s1.problems[0]);
-  t0 = Date.now();
-  const s2 = await loadCrowdlock(file, silent("registrations.json"), { limitMs: 60 });
-  check("…and so is a register that never answers", !s2.ok && /could not load its register/.test(s2.problems.join()) && Date.now() - t0 < 2000, s2.ok ? "" : s2.problems[0]);
-  const real = JSON.parse(readFileSync(join(REPO, "crowdlocks/kop-fund-testnet4.json"), "utf8"));
-  const big = await loadCrowdlock(file, siteFetch({ [real.declaration.file]: "x".repeat(400000) }));
-  check("A declaration far too large to be one is refused", !big.ok && /too large/.test(big.problems.join()), big.ok ? "" : big.problems[0]);
-  const many = { ...real, declaration_versions: Array.from({ length: 51 }, (_, i) => ({ version: i + 2, file: `v${i + 2}.txt`, sha256: "0".repeat(64), published: "2027-01-01", reason: "x" })) };
-  let asked = 0;
-  const counting = async (url, init) => { asked++; return siteFetch({ "crowdlocks/kop-fund-testnet4.json": JSON.stringify(many) })(url, init); };
-  const m = await loadCrowdlock(file, counting);
-  check("A file listing more versions than any Crowdlock would have is refused before they are fetched", !m.ok && /more than 50 versions/.test(m.problems.join()) && asked <= 2, m.ok ? "" : `${m.problems[0]} (${asked} requests)`);
+  // The records this phone kept, and a website holding the spare copy.
+  const kept = JSON.parse(readFileSync(join(REPO, "crowdlocks/test/registrations.json"), "utf8"));
+  const withKept = () => connectSignedFiles({ load: async () => null, save: async () => {}, fingerprintFor: async () => null, fetch: async () => [TEST],
+    loadRegister: async () => ({ registrations: kept }), records: async () => [], saveRegister: async () => {} });
+  withKept();
+  const t0 = Date.now();
+  const quiet = await loadCrowdlock(TEST_URL, () => new Promise(() => {}), { spareWaitMs: 60 });
+  check("A website that takes the request and never answers holds nothing up", quiet.ok && quiet.register.members.length === kept.members.length && Date.now() - t0 < 2000, quiet.problems?.[0] ?? `${Date.now() - t0} ms`);
+  const vast = async () => ({ ok: true, status: 200, headers: { get: () => "900000000" }, text: async () => { throw new Error("it was read"); } });
+  const big = await loadCrowdlock(TEST_URL, vast);
+  check("…nor does one that says it has far too much to send", big.ok && big.register.members.length === kept.members.length, big.problems?.[0] ?? "");
+  relaysHold(KOP, TEST);
 }
 
 console.log("-".repeat(80));
@@ -1013,19 +945,23 @@ console.log("A NEW VERSION OF THE DECLARATION");
 console.log("-".repeat(80));
 {
   const { newVersionToSign, mayCommitTo, versionSignedBy, lineChanges } = await import("../src/crowdlocks.mjs");
-  const { declarationHash, canonicalise } = await import("../../method/js/crowdlock.mjs");
-  const tFile = JSON.parse(readFileSync(join(REPO, "crowdlocks/kop-fund-testnet4.json"), "utf8"));
-  const v1Text = readFileSync(join(REPO, tFile.declaration.file), "utf8");
-  const v2Text = canonicalise(v1Text.replace(/\n$/, "") + "\nA sentence added in version 2.\n");
-  const withV2 = { ...tFile, declaration_versions: [{ version: 2, file: "crowdlocks/test/declaration-test-v2.txt", sha256: declarationHash(v2Text), published: "2027-01-31", reason: "Clearer wording." }] };
-  const reg = JSON.parse(readFileSync(join(REPO, "crowdlocks/test/registrations.json"), "utf8"));
-  // The live test register changes as people test: members sign whatever
-  // versions the real test Crowdlock has published. This section invents its
-  // own version 2, so it starts from members who have signed only version 1.
-  reg.members = reg.members.map(({ also_signed, version, ...m }) => m);
-  const someone = reg.members[0];
-  const serve = (r) => siteFetch({ "crowdlocks/kop-fund-testnet4.json": JSON.stringify(withV2), "crowdlocks/test/declaration-test-v2.txt": v2Text, "crowdlocks/test/registrations.json": JSON.stringify(r) });
-  const v = await loadCrowdlock(`${SITE}crowdlocks/kop-fund-testnet4.json`, serve(reg));
+  const { declarationHash, canonicalise, membershipStatement } = await import("../../method/js/crowdlock.mjs");
+  const { newCosignerWords, cosignerKeyFromWords, signFileWith, newWords, accountFromWords, signStatement } = await import("../src/wallet/core.mjs");
+  // The test Crowdlock with a co-signer key only this test holds, a version 2
+  // this test invents, and one member.
+  const co = newCosignerWords(), coKey = cosignerKeyFromWords(co).publicKey;
+  const { revision: _r, proposals: _p, destinations: _d, declaration_versions: _v, cosigner_xpubs: _x, ...plain } = TEST.file;
+  const fp = plain.declaration.sha256, v1Text = TEST.declarations[fp];
+  const v2Text = canonicalise(v1Text.replace(/\n$/, "") + "\nA sentence added in version 2.\n"), v2Sha = declarationHash(v2Text);
+  const file = { ...plain, cosigner_keys: [coKey], declaration_versions: [{ version: 2, file: "declaration-v2.txt", sha256: v2Sha, published: "2027-01-31", reason: "Clearer wording." }] };
+  const bundle = signFileWith({ file, previous: null, anchor: coKey, declarations: { [fp]: v1Text, [v2Sha]: v2Text }, words: co });
+  const someone = accountFromWords(newWords(), "testnet4");
+  const joins = (version) => ({ record: { type: "join", address: someone.address, signature: signStatement(someone, membershipStatement(file, version)) }, at: 1790000000 + version });
+  const open = (...records) => {
+    connectSignedFiles({ load: async () => null, save: async () => {}, fingerprintFor: async () => null, fetch: async () => [], records: async () => records });
+    return loadCrowdlock(idFor(fp), nowhere, { anchor: coKey, bundles: [bundle] });
+  };
+  const v = await open(joins(1));
   check("A Crowdlock with a version 2 loads, and checks version 2's text", v.ok && v.versions.length === 2 && v.versions[1].text === v2Text, v.ok ? "" : v.problems.join("; "));
   check("…a newcomer is shown version 2 and signs it", v.ok && v.declarationText === v2Text && v.statement.includes(" v2 (sha256:"));
   const ask = v.ok ? newVersionToSign(v, someone.address) : null;
@@ -1033,8 +969,7 @@ console.log("-".repeat(80));
     !!ask && ask.current.version === 2 && ask.previous.version === 1 && ask.current.reason === "Clearer wording."
     && ask.changes.filter((x) => x.kind === "new").map((x) => x.text).join() === "A sentence added in version 2." && !ask.changes.some((x) => x.kind === "gone"));
   check("A newcomer isn't asked (they aren't a member)", v.ok && newVersionToSign(v, "tb1qnobodyhere0000000000000000000000000000") === null);
-  const signed = { ...reg, members: reg.members.map((m, i) => (i === 0 ? { ...m, also_signed: [{ version: 2, signature: "x", signed: "2027-02-01" }] } : m)) };
-  const v2 = await loadCrowdlock(`${SITE}crowdlocks/kop-fund-testnet4.json`, serve(signed));
+  const v2 = await open(joins(1), joins(2));
   check("Once they've signed it they aren't asked again, and their page shows version 2's words",
     v2.ok && newVersionToSign(v2, someone.address) === null && versionSignedBy(v2, v2.register.members[0]).version === 2);
   const me1 = v.ok ? membershipOf(v.register, someone.address) : null;

@@ -4,7 +4,11 @@
 //
 // This is The Kop Fund's build.
 
-/** The Crowdlocks this build starts with. Anything else, the fan adds. */
+/**
+ * The Crowdlocks this build starts with, by the name the phone files each
+ * under (PINNED in ./crowdlocks.mjs). Anything else, the fan adds. Nothing is
+ * asked of these addresses but a spare copy of the members' records.
+ */
 export const STARTING_LIST = [
   "https://thekopfund.org/crowdlocks/kop-fund.json",
   "https://crowdlock.org/crowdlocks/kop-fund-testnet4.json",
@@ -23,17 +27,11 @@ export const MOVED_ADDRESSES = [
   ["https://jimbus9.github.io/the-kop-fund/", "https://thekopfund.org/"],
   // 14 November 2026: the method's site moved to its own domain.
   ["https://jimbus9.github.io/crowdlock/", "https://crowdlock.org/"],
+  // 21 December 2026: opened by its signed link, each of the two above was
+  // filed under its fingerprint as well, and so listed twice.
+  ["crowdlock:3a0a0bca96ec2161d98ff9da05ae885d6b8d68e55ed412bc85dcc7fb16209b96", "https://thekopfund.org/crowdlocks/kop-fund.json"],
+  ["crowdlock:29f943a5bf2c110200cb33d0299b00960b19f10f1942d14699aec154b39316df", "https://crowdlock.org/crowdlocks/kop-fund-testnet4.json"],
 ];
-
-/**
- * Sites on a domain of their own, and the GitHub repository behind each. A
- * github.io address names its repository; a domain doesn't, and the app needs
- * the repository to show a file's history and to publish to it.
- */
-export const OWN_DOMAINS = {
-  "https://thekopfund.org/": { owner: "Jimbus9", repo: "the-kop-fund" },
-  "https://crowdlock.org/": { owner: "Jimbus9", repo: "crowdlock" },
-};
 
 /** Where the app links the counting rule: the method's published spec. */
 export const COUNTING_RULE_URL = "https://crowdlock.org/spec/counting-rule.html#the-minimum";

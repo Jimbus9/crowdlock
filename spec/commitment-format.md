@@ -19,6 +19,8 @@ No real commitment had been made under version 1. A version-1 commitment does no
 
 **17 November 2026, security loop, round 2.** Two more. **The input's own script must be empty** (step 2): the owner's signature does not cover it, so anybody could add one to a member's commitment, and the copy counted and could never be paid. And **a commitment counts as paid only if the coin it spent was the lock's** ("Counting the pile"): a payment's id says nothing about who signed, so an ordinary payment to the seller could be dressed as a paid commitment.
 
+**21 December 2026.** "Submission" and "Counting the pile" rewritten: commitments live on the Crowdlock's relays, and **who signed one is checked before anything limits how many are looked at**. The format is unchanged.
+
 A commitment is how a supporter backs one specific purchase with their own
 locked money. What a proposal is and how it settles is in the **proposal and
 settlement format**; this document is the record itself.
@@ -233,19 +235,16 @@ committed = Σ (output 0 value of every commitment that passes verification
 
 ## Submission
 
-Open a pull request adding the record to `commitments/<proposal>.json`, where
-`<proposal>` is the proposal's SHA-256.
+Post the record to the Crowdlock's relays, tagged with the proposal
+(`method/js/proposals.mjs`, `commitmentEventTemplate`). No account and nobody's
+permission is needed.
 
-Or hand the record to anybody who will publish it for you. As with a
-registration, a signature cannot be forged and needs nobody's permission to pass
-on, so no operator of anything can keep a supporter out of a proposal they want
-to back.
+Or hand the record to anybody who will post it for you. As with a registration,
+a signature cannot be forged, so no operator of anything can keep a supporter
+out of a proposal they want to back.
 
-**The pile lives in the repository and nowhere else.** A collection held on a
-server could have one commitment quietly dropped from it with no way for anyone
-to prove it happened. In the repository every submission is timestamped, the
-history is public, the whole thing can be mirrored, and censorship leaves a
-trace.
+Where commitments are kept, and how a reader sorts them from junk, is in the
+**proposal and settlement format**, "Where the pile lives".
 
 ## Reference implementation
 

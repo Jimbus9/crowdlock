@@ -47,6 +47,7 @@
 <p><strong>17 November 2026, later.</strong> A second review found that a pile counted money that was not committed. Two checks are added, in every checker: <strong>the coin must have confirmed</strong>, and <strong>the lock must stay shut until the proposal&#39;s settling ends</strong> (<code>settles_by</code>). An unconfirmed coin can be replaced by its sender and vanish; a lock that opens sooner can be taken home by its owner alone, even after the co-signer has completed the commitment. The format itself is unchanged.</p>
 <p><strong>17 November 2026, security loop.</strong> Three things. <strong>A lock dated by block height is refused</strong> on every network but a private test chain: it used to be left uncompared with the settling date, so a lock dated by a height already passed, which its owner can take home alone, counted as committed money and could be completed. <strong>The record&#39;s <code>remainder</code> is written down here</strong>; the code always had it. And <strong>only the parts of a record listed here are judged or kept</strong>: anything else a poster adds is dropped.</p>
 <p><strong>17 November 2026, security loop, round 2.</strong> Two more. <strong>The input&#39;s own script must be empty</strong> (step 2): the owner&#39;s signature does not cover it, so anybody could add one to a member&#39;s commitment, and the copy counted and could never be paid. And <strong>a commitment counts as paid only if the coin it spent was the lock&#39;s</strong> (&quot;Counting the pile&quot;): a payment&#39;s id says nothing about who signed, so an ordinary payment to the seller could be dressed as a paid commitment.</p>
+<p><strong>21 December 2026.</strong> &quot;Submission&quot; and &quot;Counting the pile&quot; rewritten: commitments live on the Crowdlock&#39;s relays, and <strong>who signed one is checked before anything limits how many are looked at</strong>. The format is unchanged.</p>
 <p>A commitment is how a supporter backs one specific purchase with their own
 locked money. What a proposal is and how it settles is in the <strong>proposal and
 settlement format</strong>; this document is the record itself.</p>
@@ -229,17 +230,14 @@ lock&#39;s address</strong> (or, once spent, from the output that paid that addr
 A value read from any other coin proves nothing about the lock.</li>
 </ul>
 <h2 id="submission">Submission</h2>
-<p>Open a pull request adding the record to <code>commitments/&lt;proposal&gt;.json</code>, where
-<code>&lt;proposal&gt;</code> is the proposal&#39;s SHA-256.</p>
-<p>Or hand the record to anybody who will publish it for you. As with a
-registration, a signature cannot be forged and needs nobody&#39;s permission to pass
-on, so no operator of anything can keep a supporter out of a proposal they want
-to back.</p>
-<p><strong>The pile lives in the repository and nowhere else.</strong> A collection held on a
-server could have one commitment quietly dropped from it with no way for anyone
-to prove it happened. In the repository every submission is timestamped, the
-history is public, the whole thing can be mirrored, and censorship leaves a
-trace.</p>
+<p>Post the record to the Crowdlock&#39;s relays, tagged with the proposal
+(<code>method/js/proposals.mjs</code>, <code>commitmentEventTemplate</code>). No account and nobody&#39;s
+permission is needed.</p>
+<p>Or hand the record to anybody who will post it for you. As with a registration,
+a signature cannot be forged, so no operator of anything can keep a supporter
+out of a proposal they want to back.</p>
+<p>Where commitments are kept, and how a reader sorts them from junk, is in the
+<strong>proposal and settlement format</strong>, &quot;Where the pile lives&quot;.</p>
 <h2 id="reference-implementation">Reference implementation</h2>
 <p><code>method/lock/commitment.mjs</code>, with <code>method/lock/commitment.test.mjs</code> proving it offline.</p>
 <p>It builds a commitment, verifies one against a proposal and a destinations list,

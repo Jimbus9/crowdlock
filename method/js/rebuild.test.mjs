@@ -5,7 +5,11 @@
 // Run:  node method/js/rebuild.test.mjs      (from the repo root; needs no installs)
 
 import { readFileSync } from "node:fs";
-import { recordsFromRegister, rebuildRegister } from "./rebuild.mjs";
+import { recordsFromRegister, rebuildRegister, MOST_LOCKS_PER_MEMBER } from "./rebuild.mjs";
+import { lockAddress, lockLine } from "./lockrecord.mjs";
+import { membershipStatement } from "./crowdlock.mjs";
+import { messageHash, memberAddressForOwnerKey } from "./verify.mjs";
+import { signAsync, getPublicKey } from "./vendor/noble-secp256k1.js";
 
 const root = new URL("../../", import.meta.url);
 const read = (p) => JSON.parse(readFileSync(new URL(p, root), "utf8"));
@@ -47,6 +51,21 @@ const r4 = rebuildRegister([...memberRecords, { record: { type: "lock", ...anyLo
 check("A lock under somebody else's co-signer key is refused", r4.register.locks.length === 0);
 const old = original.locks.find((l) => l.cosigner_pubkey !== crowdlock.cosigner_keys.at(-1));
 if (old) check("A lock under a co-signer key since retired is kept", register.locks.some((l) => l.address === old.address));
+
+// Junk: a stranger can post real-looking locks in a member's name, because a
+// lock's terms are public keys and a date. (Found 21 December 2026, looking
+// for the same mistake as in a proposal's pile.)
+{
+  const priv = Buffer.alloc(32, 5), pub = Buffer.from(getPublicKey(priv, true)).toString("hex"), me = memberAddressForOwnerKey(pub, "tb");
+  const sign = async (line) => { const g = await signAsync(messageHash(line), priv); return Buffer.concat([Buffer.from([39 + g.recovery]), Buffer.from(g.toCompactRawBytes())]).toString("base64"); };
+  const lock = (locktime) => { const l = { owner_pubkey: pub, cosigner_pubkey: crowdlock.cosigner_keys.at(-1), locktime }; return { type: "lock", ...l, address: lockAddress({ ownerPubkey: l.owner_pubkey, cosignerPubkey: l.cosigner_pubkey, locktime }, "tb") }; };
+  const join = { record: { type: "join", address: me, signature: await sign(membershipStatement(crowdlock, crowdlock.declaration.version)) }, at: 2000 };
+  const junk = Array.from({ length: MOST_LOCKS_PER_MEMBER + 50 }, (_, i) => ({ record: lock(1800000000 + i), at: 1000 + i }));
+  const real = lock(1900000000);
+  const signedReal = { ...real, owner_signature: await sign(lockLine(crowdlock.declaration.sha256, real)) };
+  const r = rebuildRegister([join, ...junk, { record: signedReal, at: 9000 }], crowdlock).register;
+  check("Hundreds of junk locks in a member's name, dated earlier, don't push out one they signed", r.locks.some((l) => l.address === real.address) && r.locks.length === MOST_LOCKS_PER_MEMBER + 1, `${r.locks.length} kept`);
+}
 
 // Dates
 const early = rebuildRegister([...items, { record: items.find((x) => x.record.type === "join" && x.record.address === m1.address).record, at: 1000 }], crowdlock);

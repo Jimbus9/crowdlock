@@ -23,14 +23,15 @@ General to any Crowdlock. Nothing in these files names Liverpool.
 | Anchoring the declaration in Bitcoin | `method/anchor/` |
 | Signing a Crowdlock's rules, and telling the real ones from a copy | `method/js/rulebook.mjs` (`spec/signed-file.md`) |
 | Building the register, and a proposal's pile, from the records on the relays | `method/js/rebuild.mjs`, `method/js/pile.mjs` |
-| Whether every Crowdlock file here checks out | `method/check-crowdlocks.mjs` |
+| Whether the test Crowdlock's file here checks out | `method/check-crowdlocks.mjs` |
 | The licence: code MIT, documents CC BY 4.0 | `LICENSE`, `spec/LICENSE` |
 
 ## 2. The test Crowdlock and the tests' copy of The Kop Fund
 
 | What | Where |
 | --- | --- |
-| The test Crowdlock on testnet4, with its own throwaway declaration | `crowdlocks/kop-fund-testnet4.json`, `crowdlocks/test/` (listed in `crowdlocks/index.json`) |
+| The test Crowdlock on testnet4, with its own throwaway declaration. **Its real rules are its signed ones, on the relays**; this is an earlier unsigned copy, kept for the tests, and a spare copy of its members' records | `crowdlocks/kop-fund-testnet4.json`, `crowdlocks/test/` (listed in `crowdlocks/index.json`) |
+| Both Crowdlocks' signed rules as the relays held them on 21 December 2026, for the app's tests | `method/fixtures/signed/` |
 | A **frozen** copy of The Kop Fund's Crowdlock file, register, destinations and declaration, used by the tests as a real mainnet Crowdlock. Not the live register | `method/fixtures/the-kop-fund/` |
 | The declaration The Kop Fund's members sign, with its Bitcoin timestamp | `spec/declaration-v1.txt`, `spec/declaration-v1.txt.ots` |
 
@@ -53,9 +54,9 @@ Each app lists, opens and starts only Crowdlocks on its own network. Which one a
 | Wallet and keys: words, addresses, locks, payments, commitments. **The only code that touches keys or builds a payment** | `app/src/wallet/` (`core.mjs` is the way in; `keys`, `locks`, `sending`, `commitments` do the work) |
 | Reading the chain and sending payments, through a block explorer and its backup | `app/src/wallet/esplora.mjs` |
 | Talking to a Ledger (an adapter that carries messages; it never sees a key) | `app/src/ledgerLink.mjs`, `app/src/ledgerDevice.ts`, `app/plugins/` |
-| Loading and checking a Crowdlock, counting its total, joining, sharing | `app/src/crowdlocks.mjs` |
+| Loading a Crowdlock from its signed rules and checking it, counting its total, sharing | `app/src/crowdlocks.mjs` |
 | Which of the six steps Home offers next | `app/src/nextStep.mjs` |
-| Finding Crowdlocks, and posting records and signed rules, through public relays | `app/src/relays.mjs` |
+| Finding Crowdlocks, and posting records and signed rules, through public relays; reading a relay back past its newest posts | `app/src/relays.mjs`, `app/src/readback.mjs` |
 | Your own block explorer and relays | `app/src/advanced.mjs` |
 | Starting a Crowdlock (its file and declaration, before its co-signer key signs them) | `app/src/start.mjs` |
 | What the phone keeps (in the system keystore), and refiling it when a Crowdlock's address moves | `app/src/storage.ts`, `app/src/moves.mjs` |

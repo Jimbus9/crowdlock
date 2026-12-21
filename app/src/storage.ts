@@ -302,10 +302,9 @@ export async function saveSeenLocks(url: string, locks: any): Promise<void> {
   await SecureStore.setItemAsync(SEEN_LOCKS, JSON.stringify(all));
 }
 
-// Keys this phone added itself, waiting for the website to show them. Kept
-// apart from what it has seen, because the website lags a minute or more
-// behind GitHub: treating an added key as already seen made the stale page
-// look like the key had been removed.
+// Keys this phone added itself, waiting to be read back in the rules. Kept
+// apart from what it has seen: treating an added key as already seen made an
+// older copy of the rules look like the key had been removed.
 const EXPECTED_KEYS = "crowdlock.expectedkeys.v1";
 
 export async function loadExpectedKeys(url: string): Promise<string[]> {
@@ -365,7 +364,7 @@ export async function moveSavedRecords(moves: string[][], starting: string[]): P
 // The newest signed file of each Crowdlock this phone has accepted
 // (spec/signed-file.md), by declaration fingerprint, and which links have led
 // to which fingerprint. Public: kept so a Crowdlock still opens when its
-// website and every relay are silent, and so nothing older is ever accepted
+// every relay is silent, and so nothing older is ever accepted
 // after it.
 const SIGNED_FILES = "crowdlock.signedfiles.v1";
 
@@ -408,7 +407,7 @@ export async function fingerprintForLink(url: string): Promise<string | null> {
 // The register of each Crowdlock with signed rules, as this phone last
 // rebuilt it, by declaration fingerprint, and when this phone last posted its
 // records again. Public, like the register itself: kept so the register still
-// opens when no website and no relay has it, and so its records can be posted
+// opens when no relay has it, and so its records can be posted
 // again before relays drop them.
 const REGISTERS = "crowdlock.registers.v1";
 
