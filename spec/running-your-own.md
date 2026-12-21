@@ -300,8 +300,9 @@ Crowdlock keeps its identity, its members keep their numbers, and nobody's
 lock is touched; members are asked to sign the new version, with no deadline.
 The rules are in the registration format, under "Versioning".
 
-The Crowdlock app does this for you (Look after it → Publish a new version of
-the declaration). **Nothing needs the app.** It is two changes to your
+The Crowdlock app does this for you (Look after it → New version of the
+declaration): the co-signer key signs the new text into the rules.
+**Nothing needs the app.** For a Crowdlock kept in a repository, it is two changes to your
 repository, which anyone with write access can make on GitHub's own website
 or with git:
 
@@ -330,13 +331,9 @@ or with git:
 
 Then check it, straight away. Run the script again on the file as committed:
 it must print the fingerprint your entry gives. **A mismatch is not harmless.**
-The relay inbox skips a Crowdlock whose file doesn't check out, so nobody's
-signature reaches the register until it is fixed. Your repository's checks
-(`relay/check.mjs`, run on every push that touches a Crowdlock file or a
-declaration, in repositories on the app's template from 2026-11-15b on) turn
-red when that happens and GitHub emails whoever pushed, and
-the inbox's own run fails rather than carrying on in silence; the app refuses
-the file outright. If your
+The app refuses a Crowdlock whose file doesn't check out, and a relay inbox skips
+it, so nobody's signature reaches the register until it is fixed.
+`method/relay/check.mjs` tells you whether yours does. If your
 repository anchors its files, the new text is anchored the first time the job
 sees it; anchor it yourself otherwise, so it can't be backdated.
 

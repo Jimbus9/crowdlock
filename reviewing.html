@@ -38,10 +38,10 @@
 <p><strong>Please review it.</strong> Finding a flaw is the most useful thing you can do here. Being wrong about something in the code is no embarrassment to us; saying nothing is.</p>
 <h2 id="if-you-have-an-hour-read-these-in-this-order">If you have an hour, read these, in this order</h2>
 <ol>
-<li><strong>The commitment, which is laid out by hand.</strong> A commitment is half a transaction: the owner signs, and the co-signer&#39;s place is left empty until settlement. Its last output names the proposal it is for, so the owner&#39;s signature covers that too (<code>spec/commitment-format.md</code>, version 2). The Bitcoin library we use will not finish half a transaction, so the witness stack is assembled in our own code: <code>[co-signer&#39;s signature, empty, owner&#39;s signature, script]</code>. It is built, checked and completed in <code>method/lock/commitment.mjs</code> (<code>buildCommitment</code>, <code>verifyCommitment</code>, <code>completeCommitment</code>) and again in the app in <code>app/src/wallet/core.mjs</code> (<code>buildCommitment</code>, <code>checkCommitment</code>, <code>completeCommitmentWith</code>). The signatures themselves are the libraries&#39;. This is the code most likely to hold a mistake that costs money.</li>
+<li><strong>The commitment, which is laid out by hand.</strong> A commitment is half a transaction: the owner signs, and the co-signer&#39;s place is left empty until settlement. Its last output names the proposal it is for, so the owner&#39;s signature covers that too (<code>spec/commitment-format.md</code>, version 2). The Bitcoin library we use will not finish half a transaction, so the witness stack is assembled in our own code: <code>[co-signer&#39;s signature, empty, owner&#39;s signature, script]</code>. It is built, checked and completed in <code>method/lock/commitment.mjs</code> (<code>buildCommitment</code>, <code>verifyCommitment</code>, <code>completeCommitment</code>) and again in the app in <code>app/src/wallet/commitments.mjs</code> (<code>buildCommitment</code>, <code>checkCommitment</code>, <code>completeCommitmentWith</code>). The signatures themselves are the libraries&#39;. This is the code most likely to hold a mistake that costs money.</li>
 <li><strong>The lock script.</strong> 79 bytes, two exits, in <code>method/lock/lock.mjs</code>. Everything else rests on it.</li>
 <li><strong>Where the app keeps recovery words.</strong> <code>app/src/storage.ts</code> and <code>signingAccount</code> in <code>app/src/screens/shared.tsx</code>. The words sit in the phone&#39;s keystore and are read only at the moment of signing, behind the phone&#39;s fingerprint or face check. This code is new (16 November 2026).</li>
-<li><strong>What the repository&#39;s inbox accepts without being asked.</strong> <code>method/js/inbox.mjs</code>, <code>method/js/proposals.mjs</code> and <code>method/relay/inbox.mjs</code>. Anyone can post a record to the relays; this code decides what reaches the register and each proposal&#39;s pile.</li>
+<li><strong>The signed rules, and what a phone accepts from the relays.</strong> This is new (December 2026) and nobody outside has read it. <code>method/js/rulebook.mjs</code> decides which copy of a Crowdlock&#39;s rules is the real one; <code>method/js/rebuild.mjs</code> builds the register, and <code>method/js/pile.mjs</code> a proposal&#39;s pile, from records anyone can post. <code>newestSignedFile</code> in <code>app/src/crowdlocks.mjs</code> decides which key a phone starts from.</li>
 <li><strong>The specification, as a reader who is not British.</strong> <code>spec/</code>. Nobody outside the United Kingdom has read it. A document meant to be copied should state what is true everywhere, or say plainly that the detail depends on where the reader is.</li>
 </ol>
 <h2 id="what-is-in-scope">What is in scope</h2>
@@ -51,7 +51,7 @@
 <li><strong>The lock record checker.</strong> Rebuilds a lock&#39;s address from its terms without bitcoinjs, and must match the proven code byte for byte.</li>
 <li><strong>The app&#39;s wallet module and key handling.</strong> Builds, signs and refuses spends using bitcoinjs-lib and @bitcoinerlab/descriptors; makes new recovery words; keeps them in the phone&#39;s keystore.</li>
 <li><strong>The Ledger adapter.</strong> The join between Ledger&#39;s Device Management Kit and the Bitcoin library, in the app and in the browser.</li>
-<li><strong>The relay inbox.</strong> Records posted to public Nostr relays are judged by the shared checking code in <code>method/js/</code>, then committed by a job GitHub runs.</li>
+<li><strong>The signed rules and the relays.</strong> A Crowdlock&#39;s file, with its proposals and destinations inside, is signed by its newest co-signer key and posted to public Nostr relays. Each phone checks it, then builds the register itself from the signed records it finds there. No server and no repository takes part. The older relay inbox (<code>method/relay/</code>), which did this in a GitHub job, is switched off here and matters only to a Crowdlock run from a repository.</li>
 <li><strong>The co-signer.</strong> What the key can and cannot do, how it is made, and what its holder is trusted for.</li>
 </ol>
 <p><strong>Not in scope:</strong> the wording of the declaration, the legal and tax position, the governance design, and the website&#39;s visual design. Comments on those are welcome but are not what we need most.</p>
@@ -71,21 +71,25 @@
 <tr><td>Proposals, destinations, the pile, the co-signer&#39;s notice, which relay-only commitments a reader looks at (browser-safe)</td><td><code>method/js/proposals.mjs</code></td></tr>
 <tr><td>The co-signer&#39;s public record of early releases, and the locks a reader remembers</td><td><code>method/js/release.mjs</code></td></tr>
 <tr><td>The build workflows, held to &quot;no job that runs libraries can write or see a secret&quot;</td><td><code>method/js/workflows.test.mjs</code></td></tr>
-<tr><td>Relay inbox judgement and job</td><td><code>method/js/inbox.mjs</code>, <code>method/relay/inbox.mjs</code>, <code>method/relay/nostr.mjs</code></td></tr>
+<tr><td>The signed rules: signing, handing over, choosing the newest</td><td><code>method/js/rulebook.mjs</code>, <code>signFileWith</code> in <code>app/src/wallet/commitments.mjs</code></td></tr>
+<tr><td>Changing signed rules (a proposal, a destination, a key, a setting)</td><td>the <code>rulesWith…</code> functions in <code>app/src/crowdlocks.mjs</code></td></tr>
+<tr><td>The register, built from records on the relays</td><td><code>method/js/rebuild.mjs</code></td></tr>
+<tr><td>A proposal&#39;s pile, and the order it is settled in</td><td><code>method/js/pile.mjs</code></td></tr>
+<tr><td>The older relay inbox: judgement and job (switched off here)</td><td><code>method/js/inbox.mjs</code>, <code>method/relay/inbox.mjs</code>, <code>method/relay/nostr.mjs</code></td></tr>
 <tr><td>What the inbox checks about a commitment&#39;s signatures, and how it sends a completed payment</td><td><code>method/relay/signed.mjs</code></td></tr>
 <tr><td>Whether a record on a register really is a lock</td><td><code>lockIsGenuine</code> in <code>method/js/lockrecord.mjs</code></td></tr>
 <tr><td>Making and restoring a co-signer key on a computer</td><td><code>method/cosigner/generate.mjs</code>, <code>method/cosigner/restore.mjs</code></td></tr>
-<tr><td>App wallet (keys, spends, relock, commitments, co-signing)</td><td><code>app/src/wallet/core.mjs</code></td></tr>
+<tr><td>App wallet (keys, spends, relock, commitments, co-signing)</td><td><code>app/src/wallet/</code>: <code>keys.mjs</code>, <code>sending.mjs</code>, <code>locks.mjs</code>, <code>commitments.mjs</code>, reached through <code>core.mjs</code></td></tr>
 <tr><td>App: where recovery words are kept and read</td><td><code>app/src/storage.ts</code>, <code>signingAccount</code> in <code>app/src/screens/shared.tsx</code></td></tr>
 <tr><td>App: the source of randomness for new words</td><td><code>app/src/polyfills.ts</code> (<code>crypto.getRandomValues</code> from expo-crypto)</td></tr>
 <tr><td>App: block explorers, and which one is believed</td><td><code>app/src/wallet/esplora.mjs</code>, <code>explorerFor</code> in <code>app/src/crowdlocks.mjs</code></td></tr>
 <tr><td>App: the co-signer&#39;s screen</td><td><code>CoSign</code> in <code>app/src/screens/proposals.tsx</code></td></tr>
 <tr><td>App tests on a private chain</td><td><code>app/test-chain/</code></td></tr>
 <tr><td>Ledger adapter (app and website)</td><td><code>app/src/ledgerLink.mjs</code>, <code>app/src/ledgerDevice.ts</code>, <code>method/ledger-web/</code></td></tr>
-<tr><td>The written specification</td><td><code>spec/lock-format.md</code>, <code>spec/commitment-format.md</code>, <code>spec/registration-format.md</code>, <code>spec/counting-rule.md</code>, <code>spec/proposal-and-settlement.md</code>, <code>spec/destinations-format.md</code></td></tr>
+<tr><td>The written specification</td><td><code>spec/lock-format.md</code>, <code>spec/commitment-format.md</code>, <code>spec/registration-format.md</code>, <code>spec/counting-rule.md</code>, <code>spec/proposal-and-settlement.md</code>, <code>spec/destinations-format.md</code>, <code>spec/signed-file.md</code></td></tr>
 <tr><td>Method overview</td><td><code>spec/running-your-own.md</code>, <code>README.md</code></td></tr>
 </tbody></table></div>
-<p>The real fund&#39;s own repository, <code>Jimbus9/the-kop-fund</code>, carries a byte-for-byte copy of the checking code in <code>method/js/</code> and of the relay inbox in <code>method/relay/</code> (the list is in <code>method/check-kop-fund-copy.mjs</code>), beside its own web pages. A flaw in those files here is a flaw there.</p>
+<p>The real fund&#39;s own website, <a href="https://thekopfund.org/">https://thekopfund.org/</a>, runs a copy of the checking code in <code>method/js/</code>. A flaw in those files here is a flaw there.</p>
 <h2 id="how-to-run-the-tests">How to run the tests</h2>
 <p><strong>The list of checks that must pass is <code>.github/workflows/checks.yml</code></strong>, which runs on every push. The table below is a guide to it. Install dependencies in each folder first, with <code>npm ci</code>. Run from the folder shown.</p>
 <div class="scroller"><table>
@@ -284,6 +288,14 @@ target changes after its proposal has closed.</li>
 <li><strong>The commit screens now say</strong> that a signed commitment stays valid until
 the lock opens, even after its proposal closes or fails.</li>
 </ul>
+<h2 id="what-changed-in-december-2026">What changed in December 2026</h2>
+<p>Read this before the lists above and below: they were written when a job on GitHub collected every record. Where they say &quot;the inbox&quot; or &quot;the repository&quot;, they are about a Crowdlock still run that way.</p>
+<ul>
+<li><strong>The rules are signed</strong> by the newest co-signer key and numbered. The highest genuine number wins, and a phone never goes back to a lower one. When the key changes, the old one signs a handover to the new one.</li>
+<li><strong>Proposals and destinations travel inside the signed rules.</strong> Publishing a proposal is signing a new revision.</li>
+<li><strong>Each phone builds the register itself</strong> from the signed records on the relays, its own saved copy, and a website&#39;s copy if there is one.</li>
+<li><strong>Starting and looking after a Crowdlock needs no account and no website.</strong> The code that wrote to GitHub from the app is gone.</li>
+</ul>
 <h2 id="limits-we-already-know-about">Limits we already know about</h2>
 <ul>
 <li><p><strong>Settlement is not all or nothing.</strong> Each commitment is its own transaction, and its fee is fixed when it is signed. The inbox sends none while any pays below the network&#39;s lowest rate, but if fees rise after sending has started, the payments already gone stay gone. A design where every commitment goes into one transaction, valid only once it adds up to the target, would fix this at the root; it needs each member to commit a coin of the exact amount, and one transaction holds a few hundred members. Not decided.</p>
@@ -350,11 +362,12 @@ the lock opens, even after its proposal closes or fails.</li>
 <li>Is the hand-built commitment witness right in every case, in both places it is written? Can a commitment pass every check and still be one the network will never accept, or will not accept in time?</li>
 <li>Does the lock script behave as described on a real network? In particular, does the date (median time past) branch behave as we say?</li>
 <li>Is the commitment scheme sound: pre-signed spends with nLockTime 0, a fee fixed at signing, and the residual risk where a dishonest co-signer completes a commitment from an unfunded proposal while the coin is unspent?</li>
-<li>Does <code>app/src/wallet/core.mjs</code> refuse what it should: dust outputs, fees larger than the coin, spends before the date, a coin whose amount the explorer misstated?</li>
+<li>Can anyone but its co-signer get a phone to accept a changed rule book: an old revision, a forged handover, a link carrying another key, two files with one number?</li>
+<li>Does the code in <code>app/src/wallet/</code> refuse what it should: dust outputs, fees larger than the coin, spends before the date, a coin whose amount the explorer misstated?</li>
 <li>Is the keystore code right? Can anything sign without passing through <code>signingAccount</code>? Do the recovery words ever outlive the signing they were read for?</li>
 <li>Is the randomness behind new recovery words sound, in the app (<code>@scure/bip39</code> over expo-crypto&#39;s <code>getRandomValues</code>) and in <code>method/cosigner/generate.mjs</code> (the same library over Node&#39;s)?</li>
 <li>Does <code>method/js/lockrecord.mjs</code> really agree with the lock script byte for byte, on edge cases such as script numbers and keys with the same x-coordinate?</li>
-<li>What can somebody who only posts to the relays do to a register, or to a proposal&#39;s pile? What can somebody who can write to the repository do?</li>
+<li>What can somebody who only posts to the relays do to a register, or to a proposal&#39;s pile? What can somebody who controls every relay a phone reads do?</li>
 <li>Is the destinations list as strong as its document says: the attestations, the hash chain, and above all the waiting period?</li>
 <li>Is the one-key-does-both-jobs choice (the key that signs the declaration also owns the locks) safe?</li>
 <li>Is publishing every lock&#39;s keys the right trade? Is there a design that keeps locks checkable by anyone without it?</li>

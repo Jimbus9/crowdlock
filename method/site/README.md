@@ -26,14 +26,11 @@ from several unrelated places, with the domain as a convenience only.
 list of paths and file hashes on Nostr relays, with the files on Blossom
 servers. Any nsite gateway then serves it, and a reader can check every file
 against its hash. `.nsyte-ignore` at the top of the repository lists what is
-left out. **Not published yet.** Before the first publish, decide:
-
-- **Which key signs it.** A site key is a new key; whoever holds it can replace
-  the site's nostr copy. It cannot change the rules: a Crowdlock's real file is
-  the one signed by its co-signer key (`spec/signed-file.md`), wherever it is found.
-- **Which Blossom servers** keep the files (at least three, run by different
-  people), checked to accept and keep plain HTML and JSON.
-- **Who republishes** after each change, so the copy doesn't fall behind.
+left out. **Published since 19 December 2026**, signed by
+a key that signs nothing but the site. Whoever holds it can replace the site's
+nostr copy; it cannot change any Crowdlock's rules, which are signed by that
+Crowdlock's co-signer key (`spec/signed-file.md`). After a change here, publish
+it again from a clean clone: `nsyte deploy . --sync`.
 
 `get/test/` points at a GitHub release and goes stale on every copy but this
 one until app downloads live in more places.

@@ -1,6 +1,6 @@
 # Crowdlock — the method, and the app
 
-This repository holds the **method** (rules, reference code and tests) and the **Crowdlock app**. **The Kop Fund no longer lives here**: since 8 November 2026 it has its own repository, https://github.com/Jimbus9/the-kop-fund (site https://thekopfund.org/), so that its maintainers can be given access to the fund alone.
+This repository holds the **method** (rules, reference code and tests) and the **Crowdlock app**. **The Kop Fund does not live here.** Its rules are signed by its co-signer key and posted to public relays, and its site is https://thekopfund.org/.
 
 1. **Crowdlock** — the method. A set of published rules for a fund that nobody pools money into: fans lock their own bitcoin, and a purchase is funded by each fan signing their own locked money into it. Anyone can copy it.
 2. **The Crowdlock app** — a phone wallet that follows the method. It works with any Crowdlock, and any founder can start one.
@@ -14,14 +14,16 @@ General to any Crowdlock. Nothing in these files names Liverpool.
 
 | What | Where |
 | --- | --- |
-| The six general documents: membership record, counting rule, lock, proposal and settlement, commitment, destinations | `spec/` (all files except `declaration-v1.txt` and `index.html`) |
+| The seven general documents: membership record, counting rule, lock, proposal and settlement, commitment, destinations, signed file | `spec/*.md` (`spec/*.html` are the same documents as web pages, built from them) |
 | How to run your own Crowdlock, and how to make a co-signer key | `spec/running-your-own.md` |
 | Checking a membership signature, and reading a Crowdlock's file | `method/js/verify.mjs`, `method/js/crowdlock.mjs` |
 | Accepting a registration or a lock, and deciding whether it counts | `method/js/append.mjs`, `method/js/lockrecord.mjs`, `method/js/inbox.mjs`, `method/js/relayhealth.mjs` |
 | The lock script, commitments and taproot (taproot is built but not in use) | `method/lock/` |
 | Making a co-signer key, offline | `method/cosigner/` |
 | Anchoring the declaration in Bitcoin | `method/anchor/` |
-| The relay inbox: collecting records from Nostr relays | `method/relay/` (copied into every founder's repository as `relay/`) |
+| Signing a Crowdlock's rules, and telling the real ones from a copy | `method/js/rulebook.mjs` (`spec/signed-file.md`) |
+| Building the register, and a proposal's pile, from the records on the relays | `method/js/rebuild.mjs`, `method/js/pile.mjs` |
+| The relay inbox: the older way, a job that collects records into a repository. Kept for a Crowdlock run from one; the app needs none | `method/relay/` |
 | The licence: code MIT, documents CC BY 4.0 | `LICENSE`, `spec/LICENSE` |
 
 ## 2. The test Crowdlock and the tests' copy of The Kop Fund
@@ -29,14 +31,12 @@ General to any Crowdlock. Nothing in these files names Liverpool.
 | What | Where |
 | --- | --- |
 | The test Crowdlock on testnet4, with its own throwaway declaration | `crowdlocks/kop-fund-testnet4.json`, `crowdlocks/test/` (listed in `crowdlocks/index.json`) |
-| The relay inbox that serves it, run by GitHub | `.github/workflows/relay-inbox.yml` |
+| The relay inbox that served it until 24 November 2026. **Switched off**: phones build its register from the relays | `.github/workflows/relay-inbox.yml`, `register-history.yml` |
 | The relay inbox's own state | `method/relay/health.json`, `method/relay/announced.json`, `method/relay/VERSION` |
 | A **frozen** copy of The Kop Fund's Crowdlock file, register, destinations and declaration, used by the tests as a real mainnet Crowdlock. Not the live register | `method/fixtures/the-kop-fund/` |
 | The declaration The Kop Fund's members sign, with its Bitcoin timestamp | `spec/declaration-v1.txt`, `spec/declaration-v1.txt.ots` |
 
-The live fund — its Crowdlock file, register, pages, anchoring and maintainers — is in https://github.com/Jimbus9/the-kop-fund.
-
-## 4. The Crowdlock app
+## 3. The Crowdlock app
 
 Everything under `app/`. One codebase builds two Android apps that install side by side and never share a wallet:
 
@@ -52,38 +52,19 @@ Each app lists, opens and starts only Crowdlocks on its own network. Which one a
 | The shell: which screen is showing, Back, pull-down, the keyboard, the bars | `app/App.tsx` |
 | The screens, by job: `wallet` (setting up, getting bitcoin in, sending), `home` (the four places, Help, About), `steps` (sign to join, lock, take it home), `proposals` (proposals, committing, the co-signer's part), `crowdlock` (the list, one Crowdlock's page, adding, finding, sharing), `founders` (starting a Crowdlock and looking after one), `shared` (screen names, small parts, styles) | `app/src/screens/` |
 | The look: colours, type and sizes; buttons, cards, warnings and the bars | `app/src/ui/theme.ts`, `app/src/ui/parts.tsx` |
-| Wallet and keys: words, addresses, locks, payments, commitments. **The only code that touches keys or builds a payment** | `app/src/wallet/core.mjs` |
+| Wallet and keys: words, addresses, locks, payments, commitments. **The only code that touches keys or builds a payment** | `app/src/wallet/` (`core.mjs` is the way in; `keys`, `locks`, `sending`, `commitments` do the work) |
 | Reading the chain and sending payments, through a block explorer and its backup | `app/src/wallet/esplora.mjs` |
 | Talking to a Ledger (an adapter that carries messages; it never sees a key) | `app/src/ledgerLink.mjs`, `app/src/ledgerDevice.ts`, `app/plugins/` |
 | Loading and checking a Crowdlock, counting its total, joining, sharing | `app/src/crowdlocks.mjs` |
 | Which of the six steps Home offers next | `app/src/nextStep.mjs` |
-| Finding Crowdlocks and posting records, through public relays | `app/src/relays.mjs` |
+| Finding Crowdlocks, and posting records and signed rules, through public relays | `app/src/relays.mjs` |
+| Your own block explorer and relays | `app/src/advanced.mjs` |
 | Starting a Crowdlock (its file and declaration, before its co-signer key signs them) | `app/src/start.mjs` |
 | What the phone keeps (in the system keystore), and refiling it when a Crowdlock's address moves | `app/src/storage.ts`, `app/src/moves.mjs` |
 | Which money this build uses and where it reads the chain | `app/src/config.ts` |
 | This build's own settings: the Crowdlocks it starts with, addresses that have moved | `app/src/build.mjs` (the one file that differs between builds) |
 | "Check the connection" | `app/src/connection.mjs` |
 | Tests, including a private test chain and a pretend Ledger | `app/test-chain/` |
-
-## Where things moved (2 November 2026 regroup)
-
-The code moved under `method/` so the layers are visible from the top.
-
-| Old path | New path | Public URL changed? |
-| --- | --- | --- |
-| `js/` | `method/js/` | Yes: `.../crowdlock/js/...` is now `.../crowdlock/method/js/...` |
-| `lock/` | `method/lock/` | Yes (and still not published by Pages) |
-| `cosigner/` | `method/cosigner/` | Yes |
-| `anchor/` | `method/anchor/` | Yes |
-| `relay/` | `method/relay/` | Yes (and still not published by Pages) |
-
-Not moved, so their URLs did not change: `crowdlocks/`, `spec/`, and the paths in Crowdlocks the app made on GitHub before 19 December 2026.
-
-What might be broken from the move, and where to look:
-
-- Any tool or bookmark that uses an old `js/`, `lock/`, `relay/`, `cosigner/` or `anchor/` path in this repository. Use the table above.
-- Founders' repositories keep the old layout. The app's version and inbox checks try both `relay/` and `method/relay/`, so both kinds of site are recognised.
-- The app no longer packs or updates an inbox (21 December 2026): a Crowdlock's rules are signed and posted to relays, and phones build its register from there.
 
 ## Running the checks
 
@@ -102,13 +83,12 @@ To run them yourself, install each part's dependencies first with `npm ci` in th
 
 The tests do not bundle the app. After moving or renaming any app file, also run `npx expo export --platform android --output-dir <a folder outside the repository>` in `app/`.
 
-**When you change shared code:** The Kop Fund's site carries a copy of some of it. `node method/check-kop-fund-copy.mjs <path to a clone of that site>` compares the copies byte for byte and names any that differ. Carry the same change across by hand, or put new logic in a new file instead. The checks no longer do this by themselves: GitHub disabled that site's repository in November 2026.
+**When you change shared code:** The Kop Fund's site carries a copy of some of it. `node method/check-kop-fund-copy.mjs <path to a clone of that site>` compares the copies byte for byte and names any that differ. Carry the same change across by hand, or put new logic in a new file instead. The checks no longer do this by themselves: that site is no longer in a GitHub repository.
 
 The method's tests read a frozen copy of the real fund at `method/fixtures/the-kop-fund/`, never its live files. Do not update the copy when the real register changes.
 
 ## Rules for changes
 
-- Shared code and the six general documents must not name The Kop Fund, except as an example marked as one.
-- Nobody but The Kop Fund's maintainers gets write access to https://github.com/Jimbus9/the-kop-fund, and nobody from it gets access to this repository.
+- Shared code and the seven general documents must not name The Kop Fund, except as an example marked as one.
 - Values for one Crowdlock go in its own file, not in code.
 - The declaration can never change. A change would be a new version.
