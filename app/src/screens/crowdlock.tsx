@@ -83,7 +83,7 @@ export function CrowdlockList({ words, address, go }: { words: string; address: 
 export function CrowdlockScreen({ words, url, go }: { words: string; url: string; go: Go }) {
   const account = useMemo(() => walletAccount(words), [words]);
   const [c, setC] = useState<Loaded | null>(null);
-  const [total, setTotal] = useState<{ sats: bigint; locks: number; members: number } | null>(null);
+  const [total, setTotal] = useState<{ sats: bigint; locks: number; members: number; tooShort: string[] } | null>(null);
   const [showText, setShowText] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [gbp, setGbp] = useState<number | null>(null);
@@ -223,7 +223,7 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
         <Btn label="Go on to sign" onPress={() => go({ name: "sign", words, url })} />
       </>}
 
-      {me && here && <MyLocks account={account} c={c} paused={!!keyChange} onLock={() => go({ name: "lock", words, url })} onHome={(address, again) => go({ name: "takeHome", words, url, address, again })} onAll={() => go({ name: "allLocks", words, url })} />}
+      {me && here && <MyLocks account={account} c={c} tooShort={total?.tooShort} paused={!!keyChange} onLock={() => go({ name: "lock", words, url })} onHome={(address, again) => go({ name: "takeHome", words, url, address, again })} onAll={() => go({ name: "allLocks", words, url })} />}
 
       {here && <Proposals c={c} account={account} onOpen={(hash) => go({ name: "proposal", words, url, hash })} onAll={() => go({ name: "allProposals", words, url })} />}
 
@@ -244,7 +244,7 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
               : record.rewritten ? "No early release found among the locks this phone can still check. The register has been rewritten since this phone first saw it, so it can't say there were none."
               : (c.register.locks ?? []).length === 0 && !((record.gone ?? 0) > 0) ? "No locks yet, so nothing to check." : "No early releases."}</Text>
             <Text style={s.label}>What counts</Text>
-            <Text style={s.note}>A lock counts from {shortBtc(c.crowdlock.minimum_counted_lock_sats)}{gbp ? ` (about £${Math.round(Number(c.crowdlock.minimum_counted_lock_sats) / 1e8 * gbp)} today)` : ""}. A smaller lock is still yours and still locked. It just isn't added to the total.</Text>
+            <Text style={s.note}>A lock counts from {shortBtc(c.crowdlock.minimum_counted_lock_sats)}{gbp ? ` (about £${Math.round(Number(c.crowdlock.minimum_counted_lock_sats) / 1e8 * gbp)} today)` : ""}. It must also be made for at least the shortest length on offer here. Any other lock is still yours and still locked. It just isn't added to the total.</Text>
             <Btn kind="link" label="Why there is a minimum" onPress={() => Linking.openURL(COUNTING_RULE_URL)} />
             {c.crowdlock.disclaimer && <Text style={s.note}>{c.crowdlock.disclaimer}</Text>}
           </View>}
@@ -264,7 +264,7 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
 // Crowdlock's minimum shows here, and becomes the lock button once past it.
 // ---------------------------------------------------------------------------
 
-function MyLocks({ account, c, onLock, onHome, onAll, all = false, paused = false }: { account: any; c: Extract<Loaded, { ok: true }>; onLock: () => void; onHome: (address: string, again?: boolean) => void; onAll?: () => void; all?: boolean; paused?: boolean }) {
+function MyLocks({ account, c, onLock, onHome, onAll, all = false, paused = false, tooShort = [] }: { account: any; c: Extract<Loaded, { ok: true }>; onLock: () => void; onHome: (address: string, again?: boolean) => void; onAll?: () => void; all?: boolean; paused?: boolean; tooShort?: string[] }) {
   // New locks name the newest key; older ones stay listed for the locks that name them.
   const cosigner: string | undefined = newestCosigner(c.crowdlock);
   // A Ledger can't take home a lock whose co-signer xpub it was never given.
@@ -377,6 +377,7 @@ function MyLocks({ account, c, onLock, onHome, onAll, all = false, paused = fals
           <Text style={s.note}>
             {r.state === "lapsed" || r.state === "withdrawn" ? "Unlocked" : "Unlocks"} {when(r.locktime)}
             {r.state === "locked" && r.confirmed < minimum ? " · below the minimum, so not counted" : ""}
+            {r.state === "locked" && tooShort.includes(r.address.toLowerCase()) ? " · opens too soon after its bitcoin arrived, so not counted" : ""}
             {r.state === "locked" && r.locktime * 1000 < Date.now() ? " · date reached; the network's clock catches up within about an hour" : ""}
           </Text>
           {r.confirmed > 0n && <Text style={r.onRegister ? s.good : s.note}>{r.note ?? (r.onRegister ? "On the register" : "Goes on the register once it confirms")}</Text>}

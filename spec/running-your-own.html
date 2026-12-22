@@ -207,7 +207,7 @@ for all of them, and its members, locks and commitments count the same.</p>
 <tr><td>Lock</td><td>Any wallet can pay a lock&#39;s address. <code>method/js/lockplan.mjs</code> works the address out</td></tr>
 <tr><td>Take it home</td><td><code>takeHome</code> in <code>app/src/wallet/locks.mjs</code>, or <code>buildSpend</code> in <code>method/lock/lock.mjs</code>. The spend is a standard one, but no other wallet has been shown to make it</td></tr>
 <tr><td>Commit</td><td><code>buildCommitment</code> in <code>method/lock/commitment.mjs</code></td></tr>
-<tr><td>Read a Crowdlock, its register and its totals</td><td><code>method/js/rulebook.mjs</code>, <code>rebuild.mjs</code>, <code>pile.mjs</code></td></tr>
+<tr><td>Read a Crowdlock, its register and its totals</td><td><code>method/js/rulebook.mjs</code>, <code>rebuild.mjs</code>, <code>counted.mjs</code>, <code>pile.mjs</code></td></tr>
 <tr><td>Make a co-signer key</td><td><code>method/cosigner/generate.mjs</code>, Sparrow or Electrum</td></tr>
 <tr><td>Start one, change its rules, publish a proposal, complete a funded one</td><td>The command-line tool, <code>get/tool/crowdlock.mjs</code> (<a href="https://crowdlock.org/get/tool/">https://crowdlock.org/get/tool/</a>)</td></tr>
 <tr><td>Add a destination, a co-signer key or an attestor key</td><td>The <code>rulesWith…</code> functions in <code>app/src/crowdlocks.mjs</code> and <code>signFileWith</code>. <strong>No ready-made tool outside the app yet</strong></td></tr>

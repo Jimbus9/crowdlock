@@ -26,6 +26,7 @@ import { esploraChain, EXPLORERS, BACKUP_EXPLORERS } from "./wallet/esplora.mjs"
 import { earlyReleases, readHistory, clocksFor, locksToWatch as watchLocks, locksSeen as seenLocks } from "../../method/js/release.mjs";
 import { checkCosignerXpubs, isPublicKey, NETWORKS } from "./wallet/core.mjs";
 import { lockIsGenuine, hrpFor } from "../../method/js/lockrecord.mjs";
+import { runsLongEnough } from "../../method/js/counted.mjs";
 import { memberAddressForOwnerKey } from "../../method/js/verify.mjs";
 
 // The prefix a Crowdlock's addresses carry, as the wallet knows its network.
@@ -418,6 +419,8 @@ export const SETTINGS = ["name", "about", "max_commitment_fee", "minimum_counted
  *  - the destinations' waiting period can't change once there are any: it is
  *    what each was approved under, and what past payments are judged by;
  *  - the gathering and settling limits must still fit every proposal;
+ *  - the shortest lock length can't go up: a lock counts only if it runs at
+ *    least that long, so locks already made would stop counting;
  *  - at least one relay must stay, or phones would lose the way from the old
  *    list to the new one.
  * Locks already made are never affected: their terms are in their own script.
@@ -437,6 +440,10 @@ export function rulesWithSettings(previousFile, changes) {
   const proposals = rules.proposals?.proposals ?? [];
   if (proposals.length && next.max_commitment_fee < rules.max_commitment_fee) {
     throw new Error("The fee limit can't be lowered once there are proposals: commitments already signed under the old limit would stop counting.");
+  }
+  const shortest = (l) => Math.min(...(Array.isArray(l) && l.length ? l : [0]));
+  if (shortest(next.lock_lengths_years) > shortest(rules.lock_lengths_years)) {
+    throw new Error("The shortest lock length can't be taken away: locks already made at that length would stop counting.");
   }
   if (next.destination_wait_days !== rules.destination_wait_days) {
     if ((rules.destinations?.entries ?? []).length) throw new Error("The waiting period can't change once there are destinations: each was approved under it.");
@@ -682,7 +689,8 @@ const chainFor = (crowdlock, fetchImpl) => {
 
 /**
  * The committed total, by the counting rule: confirmed coins at every lock
- * whose date is still ahead and which meets the minimum. Read from the app's
+ * whose date is still ahead, which meets the minimum, and which was to stay
+ * shut for at least the shortest length on offer (counted.mjs). Read from the app's
  * own explorer (see explorerFor), never from anything the register or the
  * Crowdlock's file claims.
  *
@@ -690,12 +698,15 @@ const chainFor = (crowdlock, fetchImpl) => {
  * least one lock that counts. A count of signatures is never shown, because a
  * signature costs nothing to make; anyone who wants that number can count the
  * published register.
+ *
+ * `tooShort` lists the locks left out only because they run too short.
  */
 export async function committedTotal(loaded, fetchImpl = globalThis.fetch, now = Math.floor(Date.now() / 1000)) {
   const { crowdlock, register } = loaded;
   const chain = chainFor(crowdlock, fetchImpl);
   const seen = new Set();
   const committed = new Set();
+  const tooShort = [];
   let sats = 0n, counted = 0, notLocks = 0;
   for (const lock of register.locks ?? []) {
     const address = String(lock.address).toLowerCase();
@@ -710,13 +721,18 @@ export async function committedTotal(loaded, fetchImpl = globalThis.fetch, now =
     const coins = (await chain.utxos(lock.address)).filter((c) => c.confirmed);
     const total = coins.reduce((s, c) => s + BigInt(c.value), 0n);
     if (total >= BigInt(crowdlock.minimum_counted_lock_sats)) {
+      const times = coins.map((c) => c.at).filter((t) => Number.isFinite(t));
+      if (!(await runsLongEnough(lock, {
+        crowdlock, register, hrp: lockHrp(crowdlock), now, arrived: times.length ? Math.min(...times) : null,
+        history: (a) => readHistory(() => chain.txs(a), (last) => chain.txsAfter(a, last)),
+      }))) { tooShort.push(address); continue; }
       sats += total; counted++;
       // Its owner, worked out from the lock's own key and not read from the
       // record's label, is a committed member if they are a member at all.
       if (genuine.member) committed.add(genuine.owner);
     }
   }
-  return { sats, locks: counted, members: committed.size, notLocks };
+  return { sats, locks: counted, members: committed.size, notLocks, tooShort };
 }
 
 const CLOSED_AFTER = 3 * 3600;

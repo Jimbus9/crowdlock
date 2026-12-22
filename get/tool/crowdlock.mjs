@@ -52986,7 +52986,7 @@ function coinsFromHistory(address, txs) {
   for (const tx of Array.isArray(txs) ? txs : []) {
     for (const v of tx?.vin ?? []) if (at(v?.prevout?.scriptpubkey_address)) spent.add(`${v.txid}:${v.vout}`);
     (tx?.vout ?? []).forEach((o, n) => {
-      if (at(o?.scriptpubkey_address)) made.push({ txid: tx.txid, vout: n, value: o.value, confirmed: !!tx.status?.confirmed });
+      if (at(o?.scriptpubkey_address)) made.push({ txid: tx.txid, vout: n, value: o.value, confirmed: !!tx.status?.confirmed, at: tx.status?.confirmed ? tx.status.block_time ?? null : null });
     });
   }
   return made.filter((c) => !spent.has(`${c.txid}:${c.vout}`));
@@ -53933,7 +53933,7 @@ function esploraChain(baseUrl, rawFetch = globalThis.fetch, timeoutMs = TIMEOUT_
         if (!h.complete) throw e;
         return coinsFromHistory(address, h.txs);
       }
-      return list.map((u) => ({ txid: u.txid, vout: u.vout, value: u.value, confirmed: !!u.status?.confirmed, height: u.status?.block_height ?? null }));
+      return list.map((u) => ({ txid: u.txid, vout: u.vout, value: u.value, confirmed: !!u.status?.confirmed, height: u.status?.block_height ?? null, at: u.status?.confirmed ? u.status.block_time ?? null : null }));
     },
     txHex: (txid) => get(`/tx/${txid}/hex`, "text"),
     /** Ask everything afresh: what "check again" means when the fan asks for it. */
@@ -54064,6 +54064,10 @@ var EXPLORERS = {
   testnet4: "https://mempool.space/testnet4/api",
   signet: "https://mempool.space/signet/api"
 };
+
+// method/js/counted.mjs
+var YEAR3 = 365.25 * 86400;
+var ALLOWANCE = 30 * 86400;
 
 // app/src/build.mjs
 var MOVED_ADDRESSES = [
@@ -54295,6 +54299,10 @@ function rulesWithSettings(previousFile, changes) {
   const proposals = rules2.proposals?.proposals ?? [];
   if (proposals.length && next.max_commitment_fee < rules2.max_commitment_fee) {
     throw new Error("The fee limit can't be lowered once there are proposals: commitments already signed under the old limit would stop counting.");
+  }
+  const shortest = (l) => Math.min(...Array.isArray(l) && l.length ? l : [0]);
+  if (shortest(next.lock_lengths_years) > shortest(rules2.lock_lengths_years)) {
+    throw new Error("The shortest lock length can't be taken away: locks already made at that length would stop counting.");
   }
   if (next.destination_wait_days !== rules2.destination_wait_days) {
     if ((rules2.destinations?.entries ?? []).length) throw new Error("The waiting period can't change once there are destinations: each was approved under it.");

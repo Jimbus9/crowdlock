@@ -261,16 +261,18 @@ Before a lock is published, the register checks that:
 2. its co-signer key is this Crowdlock's, because a lock is counted by the
    Crowdlock whose co-signer it names;
 3. its locktime is a date (never a block height, except on a private test
-   chain), not already past, and no longer than the longest offered length
-   plus a month;
+   chain);
 4. its owner is a member — the owner key hashes to an address on the register;
 5. it is not already on the register;
 6. confirmed coins are at the address. Until a coin has confirmed there is
    nothing on the chain to point at, and publishing empty addresses would let
    anybody fill the register for free.
 
-A lock **below the minimum is still published**. The minimum is a counting rule,
-not a validity rule; such a lock is shown and not counted.
+A lock **below the minimum is still published**, and so is one shorter than any
+length on offer. Those are counting rules, not validity rules; such a lock is
+shown and not counted (counting rule, "The shortest lock that counts"). One longer
+than any on offer counts. Software making a lock should offer only the
+Crowdlock's own lengths.
 
 **A lock record need carry no signature**, so anybody can post any number of
 them naming a member's published key, each for an address nobody has paid. A

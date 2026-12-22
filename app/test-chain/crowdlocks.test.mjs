@@ -204,6 +204,24 @@ check("…and the only people it counts are committed members, never signatures"
   check("A member listed with a signature that doesn't verify: the money counts, the member does not (OpenAI review H-03)", forged.sats === 5000000000n && forged.members === 0, `${forged.members} members`);
 }
 
+// The shortest lock that counts (counted.mjs), as the total applies it.
+{
+  const DAY = 86400, YEAR = 365.25 * DAY;
+  const old = realLock("bc", 1, now + 5 * DAY), week = realLock("bc", 2, now + 7 * DAY);
+  const base = { network: "mainnet", chain_api: "https://chain.example", minimum_counted_lock_sats: 10000, cosigner_keys: [TEST_COSIGNER], declaration: DECL, lock_lengths_years: [1, 3] };
+  const bornAt = { [old.address]: old.locktime - YEAR, [week.address]: now };
+  const asked = [];
+  const chain = async (url) => {
+    const [addr, what] = String(url).split("/address/")[1].split("/");
+    asked.push(`${what} ${addr}`);
+    const status = { confirmed: true, block_time: bornAt[addr] };
+    return Response.json(what === "utxo" ? [{ txid: "a", vout: 0, value: 50000, status }] : [{ txid: "a", status, vin: [], vout: [{ scriptpubkey_address: addr, value: 50000 }] }]);
+  };
+  const t = await committedTotal({ crowdlock: base, register: { members: await membersOf([old, week]), locks: [old, week] } }, chain, now);
+  check("A one-year lock counts to its last days; a week's lock made by hand never does", t.sats === 50000n && t.locks === 1 && t.members === 1 && t.tooShort.join() === week.address, `${t.sats} sats, ${t.locks} lock(s)`);
+  check("…and the long one costs no extra question", !asked.includes(`txs ${old.address}`) && asked.includes(`txs ${week.address}`), asked.length + " asked");
+}
+
 check("The minimum is written plainly", shortBtc(200000) === "0.002 BTC" && shortBtc(10000) === "0.0001 BTC" && shortBtc(100000000) === "1 BTC");
 const priceFetch = async (url) => (url === "https://mempool.space/api/v1/prices" ? Response.json({ USD: 60000, GBP: 46000 }) : new Response("", { status: 404 }));
 check("Real bitcoin gets a rough pound figure", (await poundsPerBtc({ network: "mainnet", chain_api: "https://mempool.space/api" }, priceFetch)) === 46000);

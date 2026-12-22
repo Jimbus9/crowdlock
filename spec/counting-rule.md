@@ -6,6 +6,8 @@
 
 **17 November 2026:** says what had been assumed: a record on the register is counted only if it really is a lock of this Crowdlock, and a lock's member is worked out from its owner key, never read from the record.
 
+**22 December 2026:** a lock counts only if it was made to run for at least the shortest length its Crowdlock offers ("The shortest lock that counts").
+
 How every number this movement publishes is computed. Two people applying this
 document to the same public data must reach the same answer. If they do not,
 this document is at fault and should be corrected.
@@ -57,7 +59,8 @@ chase renewals can compute it for itself.
 
 ```
 committed = Σ (confirmed balance of every lock address in state "locked"
-               whose balance is at least the minimum)
+               whose balance is at least the minimum, and which was made
+               to run for at least the shortest length on offer)
 ```
 
 - Balances are read from the blockchain at a stated moment, and the moment is
@@ -104,6 +107,38 @@ change did.
 lock that qualified when it was made. Otherwise a price movement could silently
 remove supporters from the count, which would be the opposite of the point.
 
+## The shortest lock that counts
+
+**A lock counts only if it was going to stay shut, when its first bitcoin
+arrived, for at least the shortest length its Crowdlock offers**
+(`lock_lengths_years`), less 30 days for the time coins take to be sent and to
+confirm. Clients only offer those lengths, but anybody can make a lock by hand
+and post it. Without this, somebody with a lot of bitcoin could lock it for a
+week, make the total jump, and take it home again.
+
+- **It is measured from the block the first payment to the lock arrived in.**
+  Not from today: a one-year lock counts in full until the day it opens. And
+  not from the date on the record, which is said by whoever posted it.
+- **Topping up a lock doesn't stop it counting.**
+- **What a purchase leaves over still counts.** Part of a lock may be committed
+  and the rest paid into another lock of the same owner's, opening no earlier.
+  If every coin in that payment came out of the owner's locks before their dates,
+  and each of those ran long enough, so does the new one.
+- **A history too long to read in full doesn't disqualify a lock.** Anybody can
+  send payments to a lock's address.
+- **A longer lock than any on offer counts** like the rest.
+
+A shorter lock is not invalid. It is published, and can back a proposal under
+the same rule as any other: it must stay shut past the end of settling. It is
+only left out of the total.
+
+**One way round it is known.** Somebody could put a small amount into a one-year
+lock and add a large one in its last week. They would have to have planned it
+most of a year ahead, and the chain shows it.
+
+**The shortest length can't be raised later.** Locks already made at it would
+stop counting. Software should refuse to sign rules that do it.
+
 ## The member count
 
 Two different numbers, and they must never be conflated.
@@ -124,7 +159,7 @@ because each one costs real money and a real transaction. Publish every
 signature in full regardless, so anyone who wants to count them can.
 
 **Committed members** — distinct members holding at least one lock in state
-"locked" at or above the minimum. A member here is an address on the register
+"locked" that counts towards the total. A member here is an address on the register
 whose signature verifies against the version of the declaration it joined
 with; an address listed with a signature that does not verify is not one,
 however the register file lists it. This is the figure to quote alongside the

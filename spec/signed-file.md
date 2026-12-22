@@ -53,7 +53,7 @@ A key that hands over to two different keys has made a fork. Software refuses it
 
 Changing a setting (the fee limit, the smallest lock that counts, the lengths on offer, the windows, the name, the relays) is signing the next revision with it changed, starting from the **last signed revision**. Software must never build a revision from any other copy of the file: it may still hold an older co-signer key, and lacks the proposals and destinations signed in since.
 
-Changes that would break something already published should be refused: a lower fee limit once there are proposals (commitments signed under the old limit would stop counting), a different waiting period once there are destinations, a window shorter than a published proposal's. At least one relay should stay from one revision to the next, and a new revision should be posted to the old relays as well as the new ones.
+Changes that would break something already published should be refused: a lower fee limit once there are proposals (commitments signed under the old limit would stop counting), a longer shortest lock (locks made at the old one would stop counting), a different waiting period once there are destinations, a window shorter than a published proposal's. At least one relay should stay from one revision to the next, and a new revision should be posted to the old relays as well as the new ones.
 
 ## The bundle
 

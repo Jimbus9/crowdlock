@@ -292,6 +292,9 @@ check("…and its text travels with the signed rules, so members see it", afterV
   const dest = { minimum_age_days: at.destination_wait_days, entries: [] };
   check("The waiting period moves its empty destinations list with it", rulesWithSettings({ ...at, destinations: dest }, { destination_wait_days: 9 }).destinations.minimum_age_days === 9);
   check("…and is fixed once there are destinations", /can't change once/.test(no({ ...at, destinations: { ...dest, entries: [{}] } }, { destination_wait_days: 9 })));
+  const years = { ...at, network: "testnet4", lock_lengths_years: [1, 3, 5] };
+  check("A long lock length can be dropped, and a shorter one added", no(years, { lock_lengths_years: [1, 3] }) === "" && no(years, { lock_lengths_years: [0.5, 1, 3] }) === "", no(years, { lock_lengths_years: [1, 3] }));
+  check("…but the shortest can't be taken away: locks made at it would stop counting", /can't be taken away/.test(no(years, { lock_lengths_years: [3, 5] })));
   check("Swapping every relay at once is refused", /Keep at least one/.test(no(at, { relays: ["wss://new.example"] })));
   const spare = at.spare_relays?.[0];
   const moved = rulesWithSettings(at, { relays: [at.relays[0], spare] });

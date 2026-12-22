@@ -377,7 +377,8 @@ export function locksSeen(ctx) {
 
 /**
  * The unspent outputs at `address`, from its whole history (readHistory).
- * Returns [{ txid, vout, value, confirmed }]. An output spent by a payment
+ * Returns [{ txid, vout, value, confirmed, at }]: `at` is its block's time, or
+ * null while it waits. An output spent by a payment
  * that is still waiting counts as spent, as an explorer's own list has it.
  */
 export function coinsFromHistory(address, txs) {
@@ -387,7 +388,7 @@ export function coinsFromHistory(address, txs) {
   const made = [];
   for (const tx of Array.isArray(txs) ? txs : []) {
     for (const v of tx?.vin ?? []) if (at(v?.prevout?.scriptpubkey_address)) spent.add(`${v.txid}:${v.vout}`);
-    (tx?.vout ?? []).forEach((o, n) => { if (at(o?.scriptpubkey_address)) made.push({ txid: tx.txid, vout: n, value: o.value, confirmed: !!tx.status?.confirmed }); });
+    (tx?.vout ?? []).forEach((o, n) => { if (at(o?.scriptpubkey_address)) made.push({ txid: tx.txid, vout: n, value: o.value, confirmed: !!tx.status?.confirmed, at: tx.status?.confirmed ? tx.status.block_time ?? null : null }); });
   }
   return made.filter((c) => !spent.has(`${c.txid}:${c.vout}`));
 }

@@ -43,6 +43,7 @@ Crowdlock is a method for a fund that nobody pools money into: each fan locks th
 | The signed rules: signing, handing over, choosing the newest | `method/js/rulebook.mjs`, `signFileWith` in `app/src/wallet/commitments.mjs` |
 | Changing signed rules (a proposal, a destination, a key, a setting) | the `rulesWith…` functions in `app/src/crowdlocks.mjs` |
 | The register, built from records on the relays | `method/js/rebuild.mjs` |
+| Which locks run long enough to count towards the total | `method/js/counted.mjs`, `committedTotal` in `app/src/crowdlocks.mjs` |
 | A proposal's pile: sorting members' commitments from junk, and the order they settle in | `method/js/pile.mjs`, `signedByOwners` in `app/src/wallet/commitments.mjs`, `method/js/readback.mjs` |
 | Completing a funded proposal and sending every payment | `settleProposal` in `app/src/cosigning.mjs` (what is read again and checked first), `completeAndSend` in `app/src/wallet/commitments.mjs` |
 | The command-line tool: the same jobs from a computer | `method/tool/crowdlock.mjs`, published as `get/tool/crowdlock.mjs` |
@@ -281,6 +282,7 @@ Read this before the lists above: they were written when a job on GitHub, the re
 - **Signed rules are the only way to run a Crowdlock.** The app never reads rules from a website, and no longer opens a link to a file on one. A copy of a Crowdlock put up on a website therefore opens nothing.
 - **Each phone builds the register itself** from the signed records on the relays and its own saved copy. A website may hold a spare copy of the records; each is checked like any other.
 - **Starting and looking after a Crowdlock needs no account.** The code that wrote to GitHub from the app is gone.
+- **A lock made for less than the shortest length on offer isn't counted.** The relay inbox used to refuse one. When it was removed that check went with it, and a week's lock made by hand would have counted. Put back on 22 December 2026 as a counting rule every reader applies for itself, from the chain (`method/js/counted.mjs`).
 
 Three mistakes in this code, found by its author on 21 December 2026, reproduced, and fixed with tests that fail on the old code:
 
@@ -304,7 +306,8 @@ What this costs, that we know of:
 
 - **An address with more than 1,000 payments in its history cannot be read in full.** The app reads 40 pages. Beyond that a lock's coins cannot be listed when the explorer also refuses its coin list.
 - **Tiny coins left at an address stay there.** The app leaves out coins that cost more to spend than they hold. Sending part of a balance at a very low fee rate can still be refused when hundreds of small coins are present; sending all of it, or a higher fee rate, works.
-- **A lock dated from 19 January 2038 cannot be taken home by the app.** Its key module cannot build one. The register refuses a lock longer than the Crowdlock offers, so none can be made today; a five-year lock would reach that date from late 2032.
+- **The total can still be made to jump by somebody who plans it.** A lock counts only if it was made to run for at least the shortest length on offer, measured from its first payment (`method/js/counted.mjs`). Somebody could put a small amount into a one-year lock, add a large one in its last week, and take it all home days later. A lock whose history is too long to read in full (more than 1,000 payments) is counted without this check, because anybody can send payments to somebody else's lock.
+- **A lock dated from 19 January 2038 cannot be taken home by the app.** Its key module cannot build one. The app and the website offer nothing that long: a three-year lock would reach that date from early 2035. One made by hand can be, and it is counted.
 - **The website's Commit page still offers a coin already committed** to the same proposal. Only the first is counted.
 
 - **The early-release record covers the locks a reader has seen.** The app and the register page remember every lock they have seen on a register. Somebody opening a Crowdlock for the first time sees only what the register lists that day.

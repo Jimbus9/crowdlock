@@ -1,5 +1,5 @@
 // The Kop Fund's website carries a copy of this repository's reference
-// code (the checking code its pages run). Nothing else keeps the
+// code (the checking code its pages run) and documents. Nothing else keeps the
 // two in step, so this does: it compares every copied file byte for byte and
 // fails, naming the files, when they differ.
 //
@@ -17,7 +17,9 @@ const other = process.argv[2];
 if (!other || !existsSync(other)) { console.error("usage: node method/check-kop-fund-copy.mjs <path to the-kop-fund>"); process.exit(2); }
 
 const PAIRS = [
-  ...["append", "crowdlock", "lockplan", "lockrecord", "pile", "proposals", "readback", "rebuild", "records", "release", "rulebook", "verify"].map((n) => [`js/${n}.mjs`, `js/${n}.mjs`]),
+  ...["append", "counted", "crowdlock", "lockplan", "lockrecord", "pile", "proposals", "readback", "rebuild", "records", "release", "rulebook", "verify"].map((n) => [`js/${n}.mjs`, `js/${n}.mjs`]),
+  // The documents it publishes are the method's own, word for word.
+  ...["commitment-format", "counting-rule", "destinations-format", "lock-format", "proposal-and-settlement", "registration-format", "running-your-own", "signed-file"].map((n) => [`../spec/${n}.md`, `spec/${n}.md`]),
 ];
 const walk = (d, base = "") => readdirSync(join(d, base)).flatMap((n) => {
   const rel = join(base, n);

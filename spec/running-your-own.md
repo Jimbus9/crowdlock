@@ -205,7 +205,7 @@ for all of them, and its members, locks and commitments count the same.
 | Lock | Any wallet can pay a lock's address. `method/js/lockplan.mjs` works the address out |
 | Take it home | `takeHome` in `app/src/wallet/locks.mjs`, or `buildSpend` in `method/lock/lock.mjs`. The spend is a standard one, but no other wallet has been shown to make it |
 | Commit | `buildCommitment` in `method/lock/commitment.mjs` |
-| Read a Crowdlock, its register and its totals | `method/js/rulebook.mjs`, `rebuild.mjs`, `pile.mjs` |
+| Read a Crowdlock, its register and its totals | `method/js/rulebook.mjs`, `rebuild.mjs`, `counted.mjs`, `pile.mjs` |
 | Make a co-signer key | `method/cosigner/generate.mjs`, Sparrow or Electrum |
 | Start one, change its rules, publish a proposal, complete a funded one | The command-line tool, `get/tool/crowdlock.mjs` (https://crowdlock.org/get/tool/) |
 | Add a destination, a co-signer key or an attestor key | The `rulesWith…` functions in `app/src/crowdlocks.mjs` and `signFileWith`. **No ready-made tool outside the app yet** |

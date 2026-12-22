@@ -74,6 +74,7 @@
 <tr><td>The signed rules: signing, handing over, choosing the newest</td><td><code>method/js/rulebook.mjs</code>, <code>signFileWith</code> in <code>app/src/wallet/commitments.mjs</code></td></tr>
 <tr><td>Changing signed rules (a proposal, a destination, a key, a setting)</td><td>the <code>rulesWith…</code> functions in <code>app/src/crowdlocks.mjs</code></td></tr>
 <tr><td>The register, built from records on the relays</td><td><code>method/js/rebuild.mjs</code></td></tr>
+<tr><td>Which locks run long enough to count towards the total</td><td><code>method/js/counted.mjs</code>, <code>committedTotal</code> in <code>app/src/crowdlocks.mjs</code></td></tr>
 <tr><td>A proposal&#39;s pile: sorting members&#39; commitments from junk, and the order they settle in</td><td><code>method/js/pile.mjs</code>, <code>signedByOwners</code> in <code>app/src/wallet/commitments.mjs</code>, <code>method/js/readback.mjs</code></td></tr>
 <tr><td>Completing a funded proposal and sending every payment</td><td><code>settleProposal</code> in <code>app/src/cosigning.mjs</code> (what is read again and checked first), <code>completeAndSend</code> in <code>app/src/wallet/commitments.mjs</code></td></tr>
 <tr><td>The command-line tool: the same jobs from a computer</td><td><code>method/tool/crowdlock.mjs</code>, published as <code>get/tool/crowdlock.mjs</code></td></tr>
@@ -296,6 +297,7 @@ the lock opens, even after its proposal closes or fails.</li>
 <li><strong>Signed rules are the only way to run a Crowdlock.</strong> The app never reads rules from a website, and no longer opens a link to a file on one. A copy of a Crowdlock put up on a website therefore opens nothing.</li>
 <li><strong>Each phone builds the register itself</strong> from the signed records on the relays and its own saved copy. A website may hold a spare copy of the records; each is checked like any other.</li>
 <li><strong>Starting and looking after a Crowdlock needs no account.</strong> The code that wrote to GitHub from the app is gone.</li>
+<li><strong>A lock made for less than the shortest length on offer isn&#39;t counted.</strong> The relay inbox used to refuse one. When it was removed that check went with it, and a week&#39;s lock made by hand would have counted. Put back on 22 December 2026 as a counting rule every reader applies for itself, from the chain (<code>method/js/counted.mjs</code>).</li>
 </ul>
 <p>Three mistakes in this code, found by its author on 21 December 2026, reproduced, and fixed with tests that fail on the old code:</p>
 <ul>
@@ -325,7 +327,9 @@ the lock opens, even after its proposal closes or fails.</li>
 </li>
 <li><p><strong>Tiny coins left at an address stay there.</strong> The app leaves out coins that cost more to spend than they hold. Sending part of a balance at a very low fee rate can still be refused when hundreds of small coins are present; sending all of it, or a higher fee rate, works.</p>
 </li>
-<li><p><strong>A lock dated from 19 January 2038 cannot be taken home by the app.</strong> Its key module cannot build one. The register refuses a lock longer than the Crowdlock offers, so none can be made today; a five-year lock would reach that date from late 2032.</p>
+<li><p><strong>The total can still be made to jump by somebody who plans it.</strong> A lock counts only if it was made to run for at least the shortest length on offer, measured from its first payment (<code>method/js/counted.mjs</code>). Somebody could put a small amount into a one-year lock, add a large one in its last week, and take it all home days later. A lock whose history is too long to read in full (more than 1,000 payments) is counted without this check, because anybody can send payments to somebody else&#39;s lock.</p>
+</li>
+<li><p><strong>A lock dated from 19 January 2038 cannot be taken home by the app.</strong> Its key module cannot build one. The app and the website offer nothing that long: a three-year lock would reach that date from early 2035. One made by hand can be, and it is counted.</p>
 </li>
 <li><p><strong>The website&#39;s Commit page still offers a coin already committed</strong> to the same proposal. Only the first is counted.</p>
 </li>

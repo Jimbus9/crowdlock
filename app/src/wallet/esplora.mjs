@@ -200,7 +200,7 @@ export function esploraChain(baseUrl, rawFetch = globalThis.fetch, timeoutMs = T
         if (!h.complete) throw e;
         return coinsFromHistory(address, h.txs);
       }
-      return list.map((u) => ({ txid: u.txid, vout: u.vout, value: u.value, confirmed: !!u.status?.confirmed, height: u.status?.block_height ?? null }));
+      return list.map((u) => ({ txid: u.txid, vout: u.vout, value: u.value, confirmed: !!u.status?.confirmed, height: u.status?.block_height ?? null, at: u.status?.confirmed ? u.status.block_time ?? null : null }));
     },
     txHex: (txid) => get(`/tx/${txid}/hex`, "text"),
     /** Ask everything afresh: what "check again" means when the fan asks for it. */
