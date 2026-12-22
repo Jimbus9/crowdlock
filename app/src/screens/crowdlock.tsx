@@ -88,7 +88,7 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
   const [showDetails, setShowDetails] = useState(false);
   const [gbp, setGbp] = useState<number | null>(null);
   const [keyChange, setKeyChange] = useState<{ added: string[]; removed: string[] } | null>(null);
-  const [record, setRecord] = useState<{ releases: any[]; unreadable: number; gone?: number; rewritten?: boolean } | null>(null);
+  const [record, setRecord] = useState<{ releases: any[]; unreadable: number; held: string[] } | null>(null);
   const [ruleChange, setRuleChange] = useState<string[] | null>(null);
 
   const load = useCallback(async () => {
@@ -118,12 +118,11 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
       setRuleChange(rch.changed ? rch.notes : null);
       // One after the other, not both at once: each asks the explorer about every
       // lock on the register, and a phone only keeps a few questions open at a time.
-      // The record covers every lock this phone has seen on the register,
-      // not only those listed today: one taken off it is still checked.
+      // The record covers every lock this phone has seen holding bitcoin,
+      // not only those listed today.
       const remembered = await loadSeenLocks(url);
-      await saveSeenLocks(url, locksSeen(loaded, remembered)).catch(() => {});
       committedTotal(loaded).then(setTotal).catch(() => setTotal(null))
-        .then(() => coSignerRecord(loaded, globalThis.fetch, Math.floor(Date.now() / 1000), { remembered })).then(setRecord).catch(() => setRecord(null));
+        .then(() => coSignerRecord(loaded, globalThis.fetch, Math.floor(Date.now() / 1000), { remembered })).then((r: any) => { setRecord(r); return saveSeenLocks(url, locksSeen(loaded, remembered, r.held)).catch(() => {}); }).catch(() => setRecord(null));
       poundsPerBtc(loaded.crowdlock).then(setGbp);
     }
   }, [url]);
@@ -195,8 +194,6 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
         <Text style={s.note}>Ask the founder why. A co-signer who signs early releases makes the locked total untrustworthy.</Text>
       </View>}
 
-      {record && (record.gone ?? 0) > 0 && <Text style={s.error}>{record.gone === 1 ? "A lock this phone saw on the register is" : `${record.gone} locks this phone saw on the register are`} no longer on it as {record.gone === 1 ? "it was" : "they were"}. Nothing is ever meant to be taken off a register or changed. This phone still checks {record.gone === 1 ? "it" : "them"} for early releases. Ask the founder why.</Text>}
-      {record && record.rewritten && !((record.gone ?? 0) > 0) && <Text style={s.error}>The register no longer matches what this phone saw before: a lock's record has been removed or changed, further back than this phone can name. Nothing is ever meant to be taken off a register or changed. Ask the founder why.</Text>}
 
       <View style={s.panel}>
         <Text style={s.big}>{total ? btc(total.sats) : "…"}</Text>
@@ -241,8 +238,7 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
             <Text style={s.note}>{!record ? "Not checked yet."
               : record.releases.length > 0 ? "It has released locks early: see the notice at the top of this page."
               : record.unreadable ? `Couldn't check every lock. ${record.unreadable} lock${record.unreadable === 1 ? "" : "s"} couldn't be read in full, so this phone can't say there were no early releases.`
-              : record.rewritten ? "No early release found among the locks this phone can still check. The register has been rewritten since this phone first saw it, so it can't say there were none."
-              : (c.register.locks ?? []).length === 0 && !((record.gone ?? 0) > 0) ? "No locks yet, so nothing to check." : "No early releases."}</Text>
+              : (c.register.locks ?? []).length === 0 ? "No locks yet, so nothing to check." : "No early releases."}</Text>
             <Text style={s.label}>What counts</Text>
             <Text style={s.note}>A lock counts from {shortBtc(c.crowdlock.minimum_counted_lock_sats)}{gbp ? ` (about £${Math.round(Number(c.crowdlock.minimum_counted_lock_sats) / 1e8 * gbp)} today)` : ""}. It must also be made for at least the shortest length on offer here. Any other lock is still yours and still locked. It just isn't added to the total.</Text>
             <Btn kind="link" label="Why there is a minimum" onPress={() => Linking.openURL(COUNTING_RULE_URL)} />

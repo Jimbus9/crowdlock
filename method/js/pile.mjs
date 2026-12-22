@@ -102,7 +102,7 @@ export async function readPile({ crowdlock, register, proposal: p, relayItems, s
     if (v.coin && counted.has(v.coin)) { pile.refused.push("an earlier commitment already spends the same coin, and only one can be paid"); continue; }
     if (v.coin) counted.add(v.coin);
     pile.count++; pile.sats += v.committedSats;
-    pile.good.push({ record: it.record, at: it.at, sats: v.committedSats });
+    pile.good.push({ record: it.record, at: it.at, sats: v.committedSats, rate: v.rate });
     if (ownerPubkey && v.ownerPubkey === ownerPubkey) pile.mine.push({ sats: v.committedSats, record: it.record });
   }
   // A notice says the proposal failed. While it is still gathering it can't
@@ -114,11 +114,25 @@ export async function readPile({ crowdlock, register, proposal: p, relayItems, s
   return pile;
 }
 
-/** Which commitments, in order, take a pile to its target, counting what is already paid or sent. The rest are the reserve. */
-export function planFor(pile, target) {
+/**
+ * Which commitments, in order, take a pile to its target, counting what is
+ * already paid or sent. The rest are the reserve.
+ *
+ * `floor`: the lowest fee rate the network takes today, once it matters (the
+ * pile's own, set once there is enough to send). A commitment's fee is fixed when its
+ * owner signs it. One paying less than the floor would be turned away, and the
+ * payments already sent would then have paid part of a purchase that can't
+ * happen. So those are left out of the plan before anything is sent (`low`), and
+ * the reserve is used instead. It can't help if fees rise after sending starts.
+ *
+ * Returns { settled, take, sum, ready, low }: `ready` every one that could be
+ * sent today, in order.
+ */
+export function planFor(pile, target, floor = pile.floor ?? null) {
   const settled = pile.paid + pile.sent;
+  const ready = floor === null ? pile.good : pile.good.filter((g) => g.rate >= floor);
   const take = [];
   let sum = settled;
-  for (const g of pile.good) { if (sum >= target) break; take.push(g); sum += g.sats; }
-  return { settled, take, sum };
+  for (const g of ready) { if (sum >= target) break; take.push(g); sum += g.sats; }
+  return { settled, take, sum, ready, low: pile.good.length - ready.length };
 }

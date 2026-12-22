@@ -79,17 +79,22 @@ function useOverview(account: any): Overview {
       if (!signedJustNow(c, account.address) && newVersionToSign(c, account.address)) notes.push({ url: c.url, name: c.crowdlock.name, kind: "version" });
       const mine: MyLock[] = [];
       if (member) {
-        const terms: { address: string; locktime: number; cosignerPubkey: string }[] = [...locksOnRegister(c.register, account.address, c.crowdlock)];
+        const terms: { address: string; locktime: number; cosignerPubkey: string; recordSigned?: boolean }[] = [...locksOnRegister(c.register, account.address, c.crowdlock)];
         for (const l of saved.filter((x) => x.crowdlock === c.url)) if (!terms.some((x) => x.address === l.address)) terms.push(l);
         // Keep every one of them on this phone, with what a Ledger needs, so
         // that taking a lock home never depends on this Crowdlock's site.
-        const keptAll = await rememberLocks(terms.map((l) => ({ crowdlock: c.url, address: l.address, locktime: l.locktime, cosignerPubkey: l.cosignerPubkey,
+        // One nobody signed may be a stranger's junk naming this wallet's key,
+        // so it is kept only once it is seen holding something, below.
+        const keep = (list: typeof terms) => rememberLocks(list.map((l) => ({ crowdlock: c.url, address: l.address, locktime: l.locktime, cosignerPubkey: l.cosignerPubkey,
           cosignerXpub: xpubForKey(c.crowdlock, l.cosignerPubkey) ?? undefined, name: c.crowdlock.name })));
+        const unsure = (l: any) => l.recordSigned === false && !saved.some((x) => x.address === l.address);
+        const keptAll = await keep(terms.filter((l) => !unsure(l)));
         if (!keptAll) notes.push({ url: c.url, name: c.crowdlock.name, kind: "unsaved" });
         for (const l of terms) {
           if (!alive.current) return;   // Home has been left: stop asking
           try {
             const st = await lockState({ chain, lock: l, medianTime, quick: true, finished: finishedLocks });
+            if (st.confirmed > 0n && unsure(l) && !(await keep([l]))) notes.push({ url: c.url, name: c.crowdlock.name, kind: "unsaved" });
             if (st.confirmed > 0n || st.arriving > 0n) mine.push({ crowdlock: c.url, name: c.crowdlock.name, address: l.address, locktime: l.locktime, ...st });
           } catch { missed++; }
         }

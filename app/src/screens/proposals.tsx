@@ -468,8 +468,10 @@ function CoSign({ c, p, pile, onDone }: { c: Extract<Loaded, { ok: true }>; p: a
   // What is already paid, or sent and waiting for a block, counts first; then
   // commitments oldest first, until the target is met and no further. The
   // rest are the reserve.
-  const { settled: settledSoFar, take, sum } = planFor(pile, p.target.sats);
+  const { settled: settledSoFar, take, sum, low } = planFor(pile, p.target.sats);
   const met = pile.sats + settledSoFar >= p.target.sats;
+  // Enough of it would be passed on at the fees the network takes today.
+  const enough = sum >= p.target.sats;
   // Nothing is completed while anything about the pile is unknown: a payment
   // that may already have gone, or more on the relays than could be read.
   const blocked = pile.unreadable ? `Nothing can be completed: ${pile.unreadable}.`
@@ -498,11 +500,12 @@ function CoSign({ c, p, pile, onDone }: { c: Extract<Loaded, { ok: true }>; p: a
         <Text style={s.note}>Only once the target is met, and only if the proposal and its destination are genuine. It's signed with the co-signer key.</Text>
         {!met && <Text style={s.error}>The target isn't met yet: {btc(BigInt(pile.sats))} of {btc(BigInt(p.target.sats))}. Nothing should be completed.</Text>}
         {blocked && <Text style={s.error}>{blocked}</Text>}
-        {met && take.length > 0 && <Text style={s.note}>The plan: {take.length} commitment{take.length === 1 ? "" : "s"}, oldest first, coming to {btc(BigInt(sum - settledSoFar))}{sum > p.target.sats ? `, ${btc(BigInt(sum - p.target.sats))} over the target because the last can't be split` : ""}. {pile.good.length - take.length} more held in reserve.</Text>}
+        {low > 0 && <Text style={s.note}>{low} commitment{low === 1 ? " pays" : "s pay"} a lower fee than the network takes today, so {low === 1 ? "it is" : "they are"} left out for now.{enough ? "" : " Without them the target isn't reached, so nothing can be sent. Fees may fall before settling ends."}</Text>}
+        {met && enough && take.length > 0 && <Text style={s.note}>The plan: {take.length} commitment{take.length === 1 ? "" : "s"}, oldest first, coming to {btc(BigInt(sum - settledSoFar))}{sum > p.target.sats ? `, ${btc(BigInt(sum - p.target.sats))} over the target because the last can't be split` : ""}. {pile.good.length - low - take.length} more held in reserve.</Text>}
         {co.view}
         {msg && <Text style={msg.ok ? s.good : s.error}>{msg.text}</Text>}
         {busy && progress && <Text style={s.note}>{`Sent ${progress.sent} of ${progress.of}. ${progress.waiting ? "Pausing a moment before the next. " : ""}Keep the app open.`}</Text>}
-        {asking ? <Confirm title={askSend[0]} text={askSend[1]} yes="Complete and send" onYes={sendGo} onCancel={() => setAsking(false)} /> : <Btn label={busy ? "Completing…" : `Complete ${take.length} and send`} disabled={busy || !met || !!blocked || !co.ready || take.length === 0} onPress={() => setAsking(true)} />}
+        {asking ? <Confirm title={askSend[0]} text={askSend[1]} yes="Complete and send" onYes={sendGo} onCancel={() => setAsking(false)} /> : <Btn label={busy ? "Completing…" : `Complete ${take.length} and send`} disabled={busy || !met || !enough || !!blocked || !co.ready || take.length === 0} onPress={() => setAsking(true)} />}
       </View>}
     </View>
   );

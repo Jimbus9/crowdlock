@@ -214,7 +214,10 @@ I agree to the <title> v<version> (sha256:<that version's fingerprint>) and join
 Like every signed sentence, its English is a protocol constant and must never
 be translated.
 
-**Joining and signing again.** A newcomer joins by signing the current version.
+**Joining and signing again.** Software has a newcomer sign the current version.
+Nothing refuses an older one: when a signature was made can't be proved, and it
+only ever says yes to the version it names, so it can't back a proposal
+published under a later one.
 A member who has already joined may sign any version they have not signed yet.
 Both travel as the same `join` record. The register keeps the member's first
 signature as it was; a member who joined with a later version has a `version`

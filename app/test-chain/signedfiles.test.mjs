@@ -45,7 +45,7 @@ const site = ({ file = rulesWith([keyA]), down = false, registerDown = false } =
 };
 
 /** A phone: its own store, and relays that answer with `onRelays`. */
-let stored = {}, urls = {}, onRelays = [], records = [], savedRegisters = {}, reposted = [], lastRepost = {}, linked = {}, postedFiles = [];
+let stored = {}, urls = {}, onRelays = [], records = [], savedRegisters = {}, reposted = [], lastRepost = {}, linked = {}, postedFiles = [], seenHeld = null;
 const phone = (withRegister = false) => connectSignedFiles({
   loadAnchor: async (f) => linked[f] ?? null,
   postFile: async (b) => { postedFiles.push(b); return { ok: true, accepted: 1, total: 1 }; },
@@ -60,6 +60,7 @@ const phone = (withRegister = false) => connectSignedFiles({
     saveRegister: async (f, r) => { savedRegisters[f] = r; },
     lastRepost: async (f) => lastRepost[f] ?? null,
     setLastRepost: async (f, t) => { lastRepost[f] = t; },
+    seenLocks: async () => seenHeld,
   } : {}),
 });
 const reset = () => { postedFiles = []; linked = {}; stored = {}; urls = {}; onRelays = []; records = []; savedRegisters = {}; reposted = []; lastRepost = {}; };
@@ -143,7 +144,7 @@ check("WEBSITE AND ITS REGISTER DOWN: the register is rebuilt from the relays", 
 check("…every lock with it", rebuiltDown.ok && rebuiltDown.register.locks.length === realRegister.locks.length);
 check("…and the phone keeps a copy", savedRegisters[fp]?.registrations?.members?.length === realRegister.members.length);
 
-records = []; lastRepost = {}; reposted = [];
+records = []; lastRepost = {}; reposted = []; seenHeld = { locks: realRegister.locks };
 const fromSaved = await loadCrowdlock(URL_, site({ down: true, registerDown: true }));
 check("RELAYS EMPTY TOO: the register opens from the phone's own copy", fromSaved.ok && fromSaved.register.members.length === realRegister.members.length, fromSaved.problems?.[0] ?? "");
 await settle();
@@ -151,6 +152,11 @@ check("…and its records are posted again, since no relay has them", reposted.l
 reposted = [];
 await loadCrowdlock(URL_, site({ down: true, registerDown: true })); await settle();
 check("…but not again the same day", reposted.length === 0);
+lastRepost = {}; seenHeld = null;
+await loadCrowdlock(URL_, site({ down: true, registerDown: true })); await settle();
+check("A lock nobody signed, and never seen holding bitcoin, isn't posted again: it may be junk",
+  reposted.some((x) => x.record.type === "join") && !reposted.some((x) => x.record.type === "lock" && !x.record.owner_signature), `${reposted.length} posted`);
+reposted = [];
 
 reset(); onRelays = [r1x];
 const oneMember = { ...realRegister, members: realRegister.members.slice(0, 1), locks: [] };

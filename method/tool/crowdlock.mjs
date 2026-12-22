@@ -323,8 +323,9 @@ async function complete(link, _changes, options) {
   if (!open_.length) throw new Stop("\nNo open proposal has reached its target with payments still to send, so there is nothing to complete.");
   const { p, pile } = open_.length === 1 ? open_[0] : await choose(open_, (x) => x.p.title, "Which number?");
   if (pile.unreadable || pile.uncertain) throw new Stop(`\nNothing can be completed: ${pile.unreadable ?? "some commitments or payments couldn't be checked just now"}. Try again in a few minutes.`);
-  const { settled, take, sum } = planFor(pile, p.target.sats);
-  say(`\n${p.title}\n  Pays: ${p.destination}\n  Target: ${btc(p.target.sats)}${settled ? `\n  Already sent: ${btc(settled)}` : ""}\n  To complete: ${take.length} commitment${take.length === 1 ? "" : "s"}, oldest first, coming to ${btc(sum - settled)}\n  Held in reserve: ${pile.good.length - take.length}\n  Settles by ${day(p.settles_by)}`);
+  const { settled, take, sum, low } = planFor(pile, p.target.sats);
+  if (sum < p.target.sats) throw new Stop(`\nNothing can be completed: ${low} commitment${low === 1 ? " pays" : "s pay"} a lower fee than the network takes today, and without ${low === 1 ? "it" : "them"} the target isn't reached. Fees may fall before settling ends.`);
+  say(`\n${p.title}\n  Pays: ${p.destination}\n  Target: ${btc(p.target.sats)}${settled ? `\n  Already sent: ${btc(settled)}` : ""}\n  To complete: ${take.length} commitment${take.length === 1 ? "" : "s"}, oldest first, coming to ${btc(sum - settled)}\n  Held in reserve: ${pile.good.length - low - take.length}${low ? `\n  Left out, paying a lower fee than the network takes today: ${low}` : ""}\n  Settles by ${day(p.settles_by)}`);
   await yes("\nThis completes them and sends the bitcoin to the seller. It can't be undone. Do it only if the proposal is genuine.");
   const r = await settleProposal({
     load, proposal: p, take, chain, network, words: () => wordsFor(c.crowdlock.cosigner_keys),

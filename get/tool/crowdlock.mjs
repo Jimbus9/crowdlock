@@ -53137,7 +53137,7 @@ async function checkCommitment({ record, crowdlock, proposal, destinations, chai
   }
   const least = completedVsize(tx);
   if (fee < least) return fail(`fee of ${fee} sats is below the ${least} the network needs to pass this payment on`);
-  return { valid: true, reason: "", committedSats, fee, ownerPubkey: L.owner_pubkey, coin: `${txid}:${tx.ins[0].index}` };
+  return { valid: true, reason: "", committedSats, fee, rate: fee / least, ownerPubkey: L.owner_pubkey, coin: `${txid}:${tx.ins[0].index}` };
 }
 var SIGNATURE_TIME = 2e4;
 var MOST_REMEMBERED = 5e4;
@@ -53651,6 +53651,8 @@ ${text}`);
 // method/js/rebuild.mjs
 var MOST_RECORDS = 2e4;
 var MOST_LOCKS_PER_MEMBER = 500;
+var MOST_UNPROVEN_PER_MEMBER = 20;
+var MOST_UNPROVEN = 200;
 var day = (at) => Number.isFinite(at) && at > 0 ? new Date(at * 1e3).toISOString().slice(0, 10) : null;
 var lower = (a) => String(a ?? "").trim().toLowerCase();
 var dateSeconds = (d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? Date.parse(`${d}T00:00:00Z`) / 1e3 : null;
@@ -53669,7 +53671,10 @@ function recordsFromRegister(register) {
   }
   return out;
 }
-function rebuildRegister(items, crowdlock) {
+function rebuildRegister(items, crowdlock, { proven = (
+  /** @type {any} */
+  null
+), random = Math.random } = {}) {
   const hrp = hrpFor(crowdlock?.network);
   const refused = [];
   const versions = versionsOf(crowdlock);
@@ -53758,11 +53763,33 @@ function rebuildRegister(items, crowdlock) {
     if (ownerSignature) entry.owner_signature = ownerSignature;
     locks.set(lock.address, entry);
   }
+  const termsKey = (l) => `${lower(l?.owner_pubkey)}|${lower(l?.cosigner_pubkey)}|${l?.locktime}`;
+  const seenHeld = new Set((Array.isArray(proven) ? proven : proven?.locks ?? []).map(termsKey));
+  const kindOf = (l) => l.owner_signature ? "signed" : seenHeld.has(termsKey(l)) ? "proven" : "unproven";
+  const unproven = [...locks.values()].filter((l) => kindOf(l) === "unproven");
+  const each = /* @__PURE__ */ new Map();
+  for (const l of unproven) each.set(l.member, (each.get(l.member) ?? 0) + 1);
+  const taken = /* @__PURE__ */ new Set();
+  if (unproven.length > MOST_UNPROVEN || [...each.values()].some((n) => n > MOST_UNPROVEN_PER_MEMBER)) {
+    const mixed = unproven.map((l) => ({ l, r: random() })).sort((a, b) => a.r - b.r).map((x) => x.l);
+    const had = /* @__PURE__ */ new Map();
+    const turn = mixed.map((l) => {
+      const n = had.get(l.member) ?? 0;
+      had.set(l.member, n + 1);
+      return { l, n };
+    }).filter((x) => x.n < MOST_UNPROVEN_PER_MEMBER).sort((a, b) => a.n - b.n);
+    for (const x of turn.slice(0, MOST_UNPROVEN)) taken.add(x.l);
+  } else for (const l of unproven) taken.add(l);
   const perMember = /* @__PURE__ */ new Map();
   for (const l of locks.values()) {
-    const whose = `${l.member} ${l.owner_signature ? "signed" : "unsigned"}`;
-    const n = (perMember.get(whose) ?? 0) + 1;
-    perMember.set(whose, n);
+    const kind = kindOf(l);
+    if (kind === "unproven") {
+      if (taken.has(l)) register.locks.push(l);
+      else refused.push({ record: l, reason: "more unsigned locks were posted than are looked at in one go; signing its record settles it" });
+      continue;
+    }
+    const n = (perMember.get(`${l.member} ${kind}`) ?? 0) + 1;
+    perMember.set(`${l.member} ${kind}`, n);
     if (n > MOST_LOCKS_PER_MEMBER) {
       refused.push({ record: l, reason: `its owner already has ${MOST_LOCKS_PER_MEMBER} locks on the register` });
       continue;
@@ -54001,6 +54028,24 @@ function esploraChain(baseUrl, rawFetch = globalThis.fetch, timeoutMs = TIMEOUT_
       const fast = Math.max(normal, at(f2?.fastestFee, 5));
       return { slow, normal, fast };
     },
+    /**
+     * The lowest rate, sats/vbyte, the network passes a payment on for today, or
+     * null if it couldn't be read. The first explorer says it outright; from the
+     * backup it is the lowest of its estimates.
+     */
+    async feeFloor() {
+      const good = (v) => Number.isFinite(v) && v > 0 ? v : null;
+      try {
+        const f2 = good(Number((await get("/v1/fees/recommended", "json", false, backup ? 0 : void 0))?.minimumFee));
+        if (f2) return f2;
+      } catch {
+      }
+      try {
+        return good(Math.min(...Object.values(await get("/fee-estimates", "json", false, backup ? 1 : void 0)).map(Number).filter((v) => v > 0)));
+      } catch {
+        return null;
+      }
+    },
     /** A fee rate for the chosen speed ("normal" by default: likely within about half an hour). */
     async feeRate(speed = "normal") {
       const r = await this.feeRates();
@@ -54219,10 +54264,12 @@ async function spareRecords(fileUrl, crowdlock, fetchImpl, waitMs) {
 async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = false, spareWaitMs = SPARE_WAIT_MS } = {}) {
   const fp = crowdlock.declaration.sha256;
   const relays = [.../* @__PURE__ */ new Set([...crowdlock.relays ?? [], ...crowdlock.spare_relays ?? []])];
-  const [saved, onRelays, spare] = await Promise.all([
+  const [saved, onRelays, spare, proven] = await Promise.all([
     Promise.resolve(signedFiles?.loadRegister?.(fp)).catch(() => null),
     Promise.resolve(signedFiles?.records?.(fp, relays)).then((x) => x ?? []).catch(() => []),
-    peek ? [] : spareRecords(fileUrl, crowdlock, fetchImpl, spareWaitMs)
+    peek ? [] : spareRecords(fileUrl, crowdlock, fetchImpl, spareWaitMs),
+    // The locks this phone has seen holding bitcoin: junk can't crowd those out.
+    Promise.resolve(signedFiles?.seenLocks?.(fileUrl)).catch(() => null)
   ]);
   const items = [
     ...saved?.registrations ? recordsFromRegister(saved.registrations) : [],
@@ -54231,7 +54278,7 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
   ];
   const destinations = crowdlock.destinations ?? emptyDestinations2(crowdlock);
   if (!items.length && !saved) return null;
-  const { register } = rebuildRegister(items, crowdlock);
+  const { register } = rebuildRegister(items, crowdlock, { proven });
   if (peek || !signedFiles?.saveRegister) return { registrations: register, destinations };
   try {
     await signedFiles.saveRegister(fp, { registrations: register, destinations });
@@ -54243,7 +54290,9 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
       const now = Math.floor(Date.now() / 1e3);
       if (last && now - last < REPOST_EVERY) return;
       const fresh = new Map(onRelays.map((x) => [x.key, x.lastPosted ?? 0]));
-      const mine2 = recordsFromRegister(register).filter(({ record }) => (fresh.get(JSON.stringify(record)) ?? 0) < now - REPOST_AFTER);
+      const heldTerms = new Set((Array.isArray(proven) ? proven : proven?.locks ?? []).map((l) => `${l.owner_pubkey}|${l.cosigner_pubkey}|${l.locktime}`));
+      const worth = (r) => r.type !== "lock" || !!r.owner_signature || heldTerms.has(`${r.owner_pubkey}|${r.cosigner_pubkey}|${r.locktime}`);
+      const mine2 = recordsFromRegister(register).filter(({ record }) => worth(record)).filter(({ record }) => (fresh.get(JSON.stringify(record)) ?? 0) < now - REPOST_AFTER);
       if (mine2.length) await signedFiles.repost(fp, relays, mine2.slice(0, MOST_REPOSTS));
       await signedFiles.setLastRepost(fp, now);
     } catch {
@@ -54881,7 +54930,7 @@ async function readPile({ crowdlock, register, proposal: p, relayItems, screen, 
     if (v.coin) counted.add(v.coin);
     pile.count++;
     pile.sats += v.committedSats;
-    pile.good.push({ record: it.record, at: it.at, sats: v.committedSats });
+    pile.good.push({ record: it.record, at: it.at, sats: v.committedSats, rate: v.rate });
     if (ownerPubkey && v.ownerPubkey === ownerPubkey) pile.mine.push({ sats: v.committedSats, record: it.record });
   }
   const phase = phaseOf(p, now);
@@ -54889,16 +54938,17 @@ async function readPile({ crowdlock, register, proposal: p, relayItems, screen, 
   if (pile.notice && pile.sats + pile.paid + pile.sent >= p.target.sats) pile.noticeContradicted = true;
   return pile;
 }
-function planFor(pile, target) {
+function planFor(pile, target, floor = pile.floor ?? null) {
   const settled = pile.paid + pile.sent;
+  const ready2 = floor === null ? pile.good : pile.good.filter((g) => g.rate >= floor);
   const take = [];
   let sum = settled;
-  for (const g of pile.good) {
+  for (const g of ready2) {
     if (sum >= target) break;
     take.push(g);
     sum += g.sats;
   }
-  return { settled, take, sum };
+  return { settled, take, sum, ready: ready2, low: pile.good.length - ready2.length };
 }
 
 // app/src/cosigning.mjs
@@ -54959,12 +55009,12 @@ function draftProposal(crowdlock, { title, text, destination, price, currency, t
   p.target = { sats: Number(sats), rate: `1 BTC = ${rate.toFixed(digits)} ${cur}`, at: opens };
   return { p };
 }
-function pileOf({ loaded, proposal, chain, network, ownerPubkey = (
+async function pileOf({ loaded, proposal, chain, network, ownerPubkey = (
   /** @type {any} */
   null
 ), fetch = fetchCommitments }) {
   const { crowdlock, register, destinations } = loaded;
-  return readPile({
+  const pile = await readPile({
     crowdlock,
     register,
     proposal,
@@ -54974,6 +55024,8 @@ function pileOf({ loaded, proposal, chain, network, ownerPubkey = (
     payment: (record) => commitmentPayment({ record, chain, crowdlock, proposal, network }),
     ownerPubkey
   });
+  const met = pile.sats + pile.paid + pile.sent >= proposal.target.sats;
+  return { ...pile, floor: met ? await chain.feeFloor().catch(() => null) : null };
 }
 var btc = (sats) => `${(Number(sats) / 1e8).toFixed(8)} BTC`;
 async function settleProposal({ load, proposal: p, take, words: askWords, chain, network, fetch = fetchCommitments, post = postCommitment, onProgress = (
@@ -54996,7 +55048,8 @@ async function settleProposal({ load, proposal: p, take, words: askWords, chain,
   if (pile.notice) return stop("Nothing was completed: the co-signer's failure notice for it has been published.");
   if (pile.unreadable) return stop(`Nothing was completed: ${pile.unreadable}.`);
   if (pile.uncertain) return stop("Nothing was completed: some commitments or payments couldn't be checked just now. Check again and try once more.");
-  const { settled } = planFor(pile, fp.target.sats);
+  if (pile.floor === null && pile.sats + pile.paid + pile.sent >= fp.target.sats) return stop("Nothing was completed: the lowest fee the network takes today couldn't be read. Try again in a few minutes.");
+  const { settled, ready: ready2, low } = planFor(pile, fp.target.sats);
   let words;
   try {
     words = await askWords();
@@ -55005,11 +55058,11 @@ async function settleProposal({ load, proposal: p, take, words: askWords, chain,
   }
   let again;
   try {
-    again = await commitmentsToComplete({ words, records: pile.good.map((g) => g.record), crowdlock: fresh.crowdlock, register: fresh.register, proposal: fp, destinations: fresh.destinations, chain, network, alreadyPaid: settled });
+    again = await commitmentsToComplete({ words, records: ready2.map((g) => g.record), crowdlock: fresh.crowdlock, register: fresh.register, proposal: fp, destinations: fresh.destinations, chain, network, alreadyPaid: settled });
   } catch (e) {
     again = { ok: false, still: [], total: settled, problems: [String(e?.message ?? e)] };
   }
-  if (!again.ok) return stop(`Nothing was completed. Checked again just now, the commitments add up to ${btc(again.total)}, short of the ${btc(fp.target.sats)} target.${again.problems[0] ? ` ${again.problems[0]}` : ""}`);
+  if (!again.ok) return stop(`Nothing was completed. Checked again just now, the commitments add up to ${btc(again.total)}, short of the ${btc(fp.target.sats)} target.${low ? ` ${low} more pay${low === 1 ? "s" : ""} a lower fee than the network takes today, so nothing was sent; fees may fall before settling ends.` : ""}${again.problems[0] ? ` ${again.problems[0]}` : ""}`);
   const confirmed = new Set(take.map((g) => g.record.tx));
   if (again.still.length !== take.length || again.still.some((r2) => !confirmed.has(r2.tx)) || fp.target.sats !== p.target.sats || fp.destination !== p.destination) {
     return stop(`Nothing was completed: what would be completed has changed since you confirmed (now ${again.still.length} commitment${again.still.length === 1 ? "" : "s"}). Look at the new plan and confirm again.`);
@@ -55384,14 +55437,17 @@ async function complete(link, _changes, options) {
   const { p, pile } = open_.length === 1 ? open_[0] : await choose(open_, (x) => x.p.title, "Which number?");
   if (pile.unreadable || pile.uncertain) throw new Stop(`
 Nothing can be completed: ${pile.unreadable ?? "some commitments or payments couldn't be checked just now"}. Try again in a few minutes.`);
-  const { settled, take, sum } = planFor(pile, p.target.sats);
+  const { settled, take, sum, low } = planFor(pile, p.target.sats);
+  if (sum < p.target.sats) throw new Stop(`
+Nothing can be completed: ${low} commitment${low === 1 ? " pays" : "s pay"} a lower fee than the network takes today, and without ${low === 1 ? "it" : "them"} the target isn't reached. Fees may fall before settling ends.`);
   say(`
 ${p.title}
   Pays: ${p.destination}
   Target: ${btc2(p.target.sats)}${settled ? `
   Already sent: ${btc2(settled)}` : ""}
   To complete: ${take.length} commitment${take.length === 1 ? "" : "s"}, oldest first, coming to ${btc2(sum - settled)}
-  Held in reserve: ${pile.good.length - take.length}
+  Held in reserve: ${pile.good.length - low - take.length}${low ? `
+  Left out, paying a lower fee than the network takes today: ${low}` : ""}
   Settles by ${day2(p.settles_by)}`);
   await yes("\nThis completes them and sends the bitcoin to the seller. It can't be undone. Do it only if the proposal is genuine.");
   const r = await settleProposal({

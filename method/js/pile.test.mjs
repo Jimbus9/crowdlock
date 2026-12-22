@@ -112,5 +112,13 @@ p = await read([rec(0, "aa")], { results: { aa: { valid: false, reason: "destina
 check("…and a commitment to it never paid is refused, not counted", p.paid === 0 && p.count === 0 && p.refused.length === 1);
 
 console.log("-".repeat(80));
+{
+  const g = (tx, sats, rate) => ({ record: { tx }, at: 1, sats, rate });
+  const pile = { paid: 0, sent: 0, good: [g("a", 60, 1), g("b", 60, 5), g("c", 60, 3)] };
+  const none = planFor(pile, 100), some = planFor({ ...pile, floor: 2 }, 100), all = planFor({ ...pile, floor: 4 }, 100);
+  check("While gathering, fees don't change the plan", none.take.length === 2 && none.low === 0);
+  check("One paying less than the network takes today is left out, and the reserve used", some.take.map((x) => x.record.tx).join() === "b,c" && some.low === 1 && some.sum === 120);
+  check("…and if that leaves it short, the plan says so before anything is sent", all.sum === 60 && all.low === 2);
+}
 console.log(failures === 0 ? "A pile is added up the same way for the app and the website." : `${failures} check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

@@ -23,7 +23,7 @@ import { checkCrowdlock, checkRegisterFiles, membershipStatement, versionsOf, cu
 import { proposalVersion, stampsFor, destinationHash } from "../../method/js/proposals.mjs";
 import { checkProposals } from "../../method/js/proposals.mjs";
 import { esploraChain, EXPLORERS, BACKUP_EXPLORERS } from "./wallet/esplora.mjs";
-import { earlyReleases, readHistory, clocksFor, locksToWatch as watchLocks, locksSeen as seenLocks } from "../../method/js/release.mjs";
+import { earlyReleases, readHistory, clocksFor, locksToWatch as watchLocks, locksSeen as seenLocks, everHeld } from "../../method/js/release.mjs";
 import { checkCosignerXpubs, isPublicKey, NETWORKS } from "./wallet/core.mjs";
 import { lockIsGenuine, hrpFor } from "../../method/js/lockrecord.mjs";
 import { runsLongEnough } from "../../method/js/counted.mjs";
@@ -110,7 +110,7 @@ let signedFiles = null;
  * Set once by the app at start: where signed files are kept and how relays
  * are read. { load(fp), save(fp, url, bundle), fingerprintFor(url), fetch(fp, relays),
  * records(fp, relays), repost(fp, relays, items), loadRegister(fp), saveRegister(fp, r),
- * lastRepost(fp), setLastRepost(fp, t) }.
+ * lastRepost(fp), setLastRepost(fp, t), seenLocks(url): what locksSeen returned }.
  */
 export function connectSignedFiles(impl) { signedFiles = impl; }
 
@@ -234,10 +234,12 @@ async function spareRecords(fileUrl, crowdlock, fetchImpl, waitMs) {
 async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = false, spareWaitMs = SPARE_WAIT_MS } = {}) {
   const fp = crowdlock.declaration.sha256;
   const relays = [...new Set([...(crowdlock.relays ?? []), ...(crowdlock.spare_relays ?? [])])];
-  const [saved, onRelays, spare] = await Promise.all([
+  const [saved, onRelays, spare, proven] = await Promise.all([
     Promise.resolve(signedFiles?.loadRegister?.(fp)).catch(() => null),
     Promise.resolve(signedFiles?.records?.(fp, relays)).then((x) => x ?? []).catch(() => []),
     peek ? [] : spareRecords(fileUrl, crowdlock, fetchImpl, spareWaitMs),
+    // The locks this phone has seen holding bitcoin: junk can't crowd those out.
+    Promise.resolve(signedFiles?.seenLocks?.(fileUrl)).catch(() => null),
   ]);
   // What this phone already had goes first: one rebuild judges only so many
   // records, and a flood on the relays must not push those out.
@@ -250,7 +252,7 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
   // checked against the attestor keys and its stamp on the chain.
   const destinations = crowdlock.destinations ?? emptyDestinations(crowdlock);
   if (!items.length && !saved) return null;
-  const { register } = rebuildRegister(items, crowdlock);
+  const { register } = rebuildRegister(items, crowdlock, { proven });
   if (peek || !signedFiles?.saveRegister) return { registrations: register, destinations };
   try { await signedFiles.saveRegister(fp, { registrations: register, destinations }); } catch {}
 
@@ -261,7 +263,11 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
       const now = Math.floor(Date.now() / 1000);
       if (last && now - last < REPOST_EVERY) return;
       const fresh = new Map(onRelays.map((x) => [x.key, x.lastPosted ?? 0]));
-      const mine = recordsFromRegister(register).filter(({ record }) => (fresh.get(JSON.stringify(record)) ?? 0) < now - REPOST_AFTER);
+      // A lock nobody signed and never seen holding bitcoin may be junk: it is
+      // left to whoever posted it.
+      const heldTerms = new Set((Array.isArray(proven) ? proven : proven?.locks ?? []).map((l) => `${l.owner_pubkey}|${l.cosigner_pubkey}|${l.locktime}`));
+      const worth = (r) => r.type !== "lock" || !!r.owner_signature || heldTerms.has(`${r.owner_pubkey}|${r.cosigner_pubkey}|${r.locktime}`);
+      const mine = recordsFromRegister(register).filter(({ record }) => worth(record)).filter(({ record }) => (fresh.get(JSON.stringify(record)) ?? 0) < now - REPOST_AFTER);
       if (mine.length) await signedFiles.repost(fp, relays, mine.slice(0, MOST_REPOSTS));
       await signedFiles.setLastRepost(fp, now);
     } catch {}
@@ -743,9 +749,10 @@ const closedRecords = new Map();
  * open before its date, other than for a purchase (method/js/release.mjs: every
  * output a listed destination, money staying locked, or a marker). Read from the
  * chain alone. Which locks it reads about comes from the register and from
- * `remembered`, the locks this phone saw on the register before (locksSeen):
- * a lock taken off the register is still read, and counted in `gone`.
- * Returns { releases: [{ address, member, txid, at, sats, paidTo, confirmed, cosigner, removed? }], unreadable, gone }.
+ * `remembered`, the locks this phone has seen holding bitcoin (locksSeen): one
+ * not on the register today is still read.
+ * Returns { releases: [{ address, member, txid, at, sats, paidTo, confirmed, cosigner, removed? }], unreadable, held }:
+ * `held`, the addresses of those whose history showed bitcoin arriving, for locksSeen.
  * @param {any} loaded
  * @param {any} [fetchImpl]
  * @param {number} [now]
@@ -756,6 +763,7 @@ export async function coSignerRecord(loaded, fetchImpl = globalThis.fetch, now =
   const chain = chainFor(crowdlock, fetchImpl);
   const seen = new Set();
   const releases = [];
+  const held = [];
   let unreadable = 0;
   // A payment counts as a purchase only to a destination stamped on the
   // chain, so the stamps are read once for the whole page.
@@ -787,6 +795,7 @@ export async function coSignerRecord(loaded, fetchImpl = globalThis.fetch, now =
         if (!h.complete) unreadable++;
         else if (closed) closedRecords.set(key, txs);
       }
+      if (everHeld(lock.address, txs)) held.push(address);
       // The network's clock for spends in blocks stamped just after the date.
       const clocks = await clocksFor(lock, txs, (h) => chain.block(h));
       let undecided = false;
@@ -797,9 +806,7 @@ export async function coSignerRecord(loaded, fetchImpl = globalThis.fetch, now =
       if (undecided) unreadable++;
     } catch { unreadable++; }
   }
-  // `rewritten`: the locks this phone saw before are not all still there as
-  // they were. Then the record cannot be called clean, whatever it found.
-  return { releases, unreadable, gone: watched.gone.length, rewritten: watched.rewritten };
+  return { releases, unreadable, held };
 }
 
 // ---------------------------------------------------------------------------
@@ -813,9 +820,9 @@ export function locksToWatch(loaded, remembered = null) {
   return watchLocks({ crowdlock: loaded.crowdlock, register: loaded.register, remembered, hrp: lockHrp(loaded.crowdlock) });
 }
 
-/** What this phone remembers of a register's locks now: their terms. */
-export function locksSeen(loaded, remembered = null) {
-  return seenLocks({ crowdlock: loaded.crowdlock, register: loaded.register, remembered, hrp: lockHrp(loaded.crowdlock) });
+/** What this phone remembers now: the terms of locks seen holding bitcoin (`held`, from coSignerRecord). */
+export function locksSeen(loaded, remembered = null, held = []) {
+  return seenLocks({ held, crowdlock: loaded.crowdlock, register: loaded.register, remembered, hrp: lockHrp(loaded.crowdlock) });
 }
 
 // ---------------------------------------------------------------------------

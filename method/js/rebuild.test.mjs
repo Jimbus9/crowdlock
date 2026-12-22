@@ -5,7 +5,7 @@
 // Run:  node method/js/rebuild.test.mjs      (from the repo root; needs no installs)
 
 import { readFileSync } from "node:fs";
-import { recordsFromRegister, rebuildRegister, MOST_LOCKS_PER_MEMBER } from "./rebuild.mjs";
+import { recordsFromRegister, rebuildRegister, MOST_LOCKS_PER_MEMBER, MOST_UNPROVEN_PER_MEMBER, MOST_UNPROVEN } from "./rebuild.mjs";
 import { lockAddress, lockLine } from "./lockrecord.mjs";
 import { membershipStatement } from "./crowdlock.mjs";
 import { messageHash, memberAddressForOwnerKey } from "./verify.mjs";
@@ -64,7 +64,28 @@ if (old) check("A lock under a co-signer key since retired is kept", register.lo
   const real = lock(1900000000);
   const signedReal = { ...real, owner_signature: await sign(lockLine(crowdlock.declaration.sha256, real)) };
   const r = rebuildRegister([join, ...junk, { record: signedReal, at: 9000 }], crowdlock).register;
-  check("Hundreds of junk locks in a member's name, dated earlier, don't push out one they signed", r.locks.some((l) => l.address === real.address) && r.locks.length === MOST_LOCKS_PER_MEMBER + 1, `${r.locks.length} kept`);
+  check("Hundreds of junk locks in a member's name, dated earlier, don't push out one they signed", r.locks.some((l) => l.address === real.address) && r.locks.length === MOST_UNPROVEN_PER_MEMBER + 1, `${r.locks.length} kept`);
+  // What the relay inbox did until it went: a few unsigned ones looked at each
+  // time, different ones each time, and one found to hold bitcoin is kept.
+  const terms = { owner_pubkey: real.owner_pubkey, cosigner_pubkey: real.cosigner_pubkey, locktime: real.locktime };
+  const flood = [join, ...junk, { record: real, at: 9000 }];
+  check("…nor one nobody signed that this reader has seen holding bitcoin", rebuildRegister(flood, crowdlock, { proven: { locks: [terms] } }).register.locks.some((l) => l.address === real.address));
+  let reached = 0;
+  for (let i = 0; i < 400 && !reached; i++) if (rebuildRegister(flood, crowdlock).register.locks.some((l) => l.address === real.address)) reached = i + 1;
+  check("An unsigned one nobody has seen yet is reached in the end: different ones each time", reached > 0, `after ${reached} readings`);
+  check("Under the limit, every one is listed", rebuildRegister([join, ...junk.slice(0, MOST_UNPROVEN_PER_MEMBER)], crowdlock).register.locks.length === MOST_UNPROVEN_PER_MEMBER);
+  // Junk naming many members at once.
+  const everyone = [], people = 15;
+  for (let k = 0; k < people; k++) {
+    const pr = Buffer.alloc(32, 40 + k), pu = Buffer.from(getPublicKey(pr, true)).toString("hex");
+    const g = await signAsync(messageHash(membershipStatement(crowdlock, crowdlock.declaration.version)), pr);
+    everyone.push({ record: { type: "join", address: memberAddressForOwnerKey(pu, "tb"), signature: Buffer.concat([Buffer.from([39 + g.recovery]), Buffer.from(g.toCompactRawBytes())]).toString("base64") }, at: 1 });
+    for (let i = 0; i < (k === 0 ? 1 : 60); i++) { const t = 1850000000 + i, c = crowdlock.cosigner_keys.at(-1); everyone.push({ record: { type: "lock", owner_pubkey: pu, cosigner_pubkey: c, locktime: t, address: lockAddress({ ownerPubkey: pu, cosignerPubkey: c, locktime: t }, "tb") }, at: 2 }); }
+  }
+  const wide = rebuildRegister(everyone, crowdlock).register;
+  const quiet = memberAddressForOwnerKey(Buffer.from(getPublicKey(Buffer.alloc(32, 40), true)).toString("hex"), "tb");
+  check("However many members junk names, no more than the limit is asked about", wide.members.length === people && wide.locks.length === MOST_UNPROVEN, `${wide.locks.length} listed`);
+  check("…and a member it doesn't name keeps their lock", wide.locks.some((l) => l.member === quiet));
 }
 
 // Dates

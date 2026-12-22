@@ -306,8 +306,12 @@ the times were honest or that the co-signer followed them exactly: that is the
 same trust already placed in the co-signer to sign only what the rules allow,
 and it is spread when the co-signer is several keys.</p>
 <h3 id="if-the-network-refuses-a-payment-the-co-signer-stops">If the network refuses a payment, the co-signer stops</h3>
-<p>Payments are sent in submission order. If the network refuses one (a fee
-signed weeks ago can fall below what the network takes that day), that
+<p><strong>Before anything is sent</strong>, the co-signer&#39;s software reads the lowest fee rate
+the network takes that day. A commitment paying less is left out, and the
+reserve is used in its place. If the rest don&#39;t reach the target, or the rate
+can&#39;t be read, nothing is sent.</p>
+<p>Payments are sent in submission order. Fees can still rise once sending has
+started. If the network then refuses one, that
 payment will not arrive and the purchase is now short by it. The co-signer
 sends no more: every further payment would be a member&#39;s money paid toward a
 purchase that is no longer funded. The ones already sent cannot be recalled,

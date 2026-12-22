@@ -30,6 +30,9 @@ import { lockIsGenuine, hrpFor, lockLine } from "./lockrecord.mjs";
 /** The most records one rebuild will judge (put those already trusted first), and the most locks one member may hold on it, signed and unsigned each. */
 export const MOST_RECORDS = 20000;
 export const MOST_LOCKS_PER_MEMBER = 500;
+/** The most locks taken that nobody signed and this reader has never seen holding bitcoin: for one member, and in all. */
+export const MOST_UNPROVEN_PER_MEMBER = 20;
+export const MOST_UNPROVEN = 200;
 
 const day = (at) => (Number.isFinite(at) && at > 0 ? new Date(at * 1000).toISOString().slice(0, 10) : null);
 const lower = (a) => String(a ?? "").trim().toLowerCase();
@@ -78,14 +81,18 @@ export function recordsFromRegister(register) {
  * for the chain to say.
  *
  * Anybody can post a record of a lock in a member's name: the terms use only
- * public keys. So the limit on how many one member may hold is applied to
- * those the owner signed and those nobody signed separately. However many
- * unsigned ones a stranger posts, however early they are dated, a lock its
- * owner signed keeps its place.
+ * public keys. Every lock listed costs each reader a question to the chain, so
+ * a lock nobody signed, and which this reader has never seen holding bitcoin
+ * (`proven`), is one of a limited number: when there are more, a different few
+ * each time, so that junk can't keep a real one waiting for ever. A lock its
+ * owner signed, or one seen holding bitcoin, is never crowded out by those.
+ *
+ *   proven  the terms of locks this reader has seen holding bitcoin
+ *           (locksSeen in release.mjs), a list or { locks }
  *
  * Returns { register, refused: [{ record, reason }] }.
  */
-export function rebuildRegister(items, crowdlock) {
+export function rebuildRegister(items, crowdlock, { proven = /** @type {any} */ (null), random = Math.random } = {}) {
   const hrp = hrpFor(crowdlock?.network);
   const refused = [];
   const versions = versionsOf(crowdlock);
@@ -164,11 +171,32 @@ export function rebuildRegister(items, crowdlock) {
     if (ownerSignature) entry.owner_signature = ownerSignature;
     locks.set(lock.address, entry);
   }
+  const termsKey = (l) => `${lower(l?.owner_pubkey)}|${lower(l?.cosigner_pubkey)}|${l?.locktime}`;
+  const seenHeld = new Set((Array.isArray(proven) ? proven : proven?.locks ?? []).map(termsKey));
+  const kindOf = (l) => (l.owner_signature ? "signed" : seenHeld.has(termsKey(l)) ? "proven" : "unproven");
+  // Which of the unproven to take: all of them, unless there are too many.
+  const unproven = [...locks.values()].filter((l) => kindOf(l) === "unproven");
+  const each = new Map();
+  for (const l of unproven) each.set(l.member, (each.get(l.member) ?? 0) + 1);
+  const taken = new Set();
+  if (unproven.length > MOST_UNPROVEN || [...each.values()].some((n) => n > MOST_UNPROVEN_PER_MEMBER)) {
+    const mixed = unproven.map((l) => ({ l, r: random() })).sort((a, b) => a.r - b.r).map((x) => x.l);
+    const had = new Map();
+    // One for each member in turn, so junk naming one can't use up the rest's.
+    const turn = mixed.map((l) => { const n = had.get(l.member) ?? 0; had.set(l.member, n + 1); return { l, n }; })
+      .filter((x) => x.n < MOST_UNPROVEN_PER_MEMBER).sort((a, b) => a.n - b.n);
+    for (const x of turn.slice(0, MOST_UNPROVEN)) taken.add(x.l);
+  } else for (const l of unproven) taken.add(l);
   const perMember = new Map();
   for (const l of locks.values()) {
-    const whose = `${l.member} ${l.owner_signature ? "signed" : "unsigned"}`;
-    const n = (perMember.get(whose) ?? 0) + 1;
-    perMember.set(whose, n);
+    const kind = kindOf(l);
+    if (kind === "unproven") {
+      if (taken.has(l)) register.locks.push(l);
+      else refused.push({ record: l, reason: "more unsigned locks were posted than are looked at in one go; signing its record settles it" });
+      continue;
+    }
+    const n = (perMember.get(`${l.member} ${kind}`) ?? 0) + 1;
+    perMember.set(`${l.member} ${kind}`, n);
     if (n > MOST_LOCKS_PER_MEMBER) { refused.push({ record: l, reason: `its owner already has ${MOST_LOCKS_PER_MEMBER} locks on the register` }); continue; }
     register.locks.push(l);
   }

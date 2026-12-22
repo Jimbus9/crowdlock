@@ -341,8 +341,13 @@ and it is spread when the co-signer is several keys.
 
 ### If the network refuses a payment, the co-signer stops
 
-Payments are sent in submission order. If the network refuses one (a fee
-signed weeks ago can fall below what the network takes that day), that
+**Before anything is sent**, the co-signer's software reads the lowest fee rate
+the network takes that day. A commitment paying less is left out, and the
+reserve is used in its place. If the rest don't reach the target, or the rate
+can't be read, nothing is sent.
+
+Payments are sent in submission order. Fees can still rise once sending has
+started. If the network then refuses one, that
 payment will not arrive and the purchase is now short by it. The co-signer
 sends no more: every further payment would be a member's money paid toward a
 purchase that is no longer funded. The ones already sent cannot be recalled,

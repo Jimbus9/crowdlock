@@ -282,15 +282,13 @@ export async function saveSeenRules(url: string, rules: any): Promise<void> {
   await SecureStore.setItemAsync(SEEN_RULES, JSON.stringify(all));
 }
 
-// The locks this phone has seen on a Crowdlock's register: their terms only
-// (owner key, co-signer key, date), which are public. The co-signer's record
-// goes on checking them after the register stops listing them, so an early
-// release can't be hidden by taking its lock off the register (locksSeen in
-// src/crowdlocks.mjs).
+// The locks this phone has seen holding bitcoin, for each Crowdlock: their terms
+// only (owner key, co-signer key, date), which are public. The co-signer's
+// record goes on checking them whether or not the register lists them, and junk
+// can't crowd them off this phone's register (locksSeen in src/crowdlocks.mjs).
+// At most 500.
 const SEEN_LOCKS = "crowdlock.seenlocks.v1";
 
-// (What is kept: the terms of up to 500 locks, how many there were, and a
-// running fingerprint of all of them, so a rewrite further back still shows.)
 export async function loadSeenLocks(url: string): Promise<any> {
   try { return JSON.parse((await SecureStore.getItemAsync(SEEN_LOCKS)) ?? "{}")[url] ?? null; } catch { return null; }
 }

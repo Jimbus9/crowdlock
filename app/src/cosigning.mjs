@@ -77,9 +77,9 @@ export function draftProposal(crowdlock, { title, text, destination, price, curr
 }
 
 /** What is committed to a proposal and what has been paid, read from the relays and the chain. */
-export function pileOf({ loaded, proposal, chain, network, ownerPubkey = /** @type {any} */ (null), fetch = fetchCommitments }) {
+export async function pileOf({ loaded, proposal, chain, network, ownerPubkey = /** @type {any} */ (null), fetch = fetchCommitments }) {
   const { crowdlock, register, destinations } = loaded;
-  return readPile({
+  const pile = await readPile({
     crowdlock, register, proposal,
     relayItems: () => fetch(crowdlock, proposal),
     screen: (records) => signedByOwners({ records, chain, network }),
@@ -87,6 +87,9 @@ export function pileOf({ loaded, proposal, chain, network, ownerPubkey = /** @ty
     payment: (record) => commitmentPayment({ record, chain, crowdlock, proposal, network }),
     ownerPubkey,
   });
+  // What the network takes today matters only once there is enough to send.
+  const met = pile.sats + pile.paid + pile.sent >= proposal.target.sats;
+  return { ...pile, floor: met ? await chain.feeFloor().catch(() => null) : null };
 }
 
 const btc = (sats) => `${(Number(sats) / 1e8).toFixed(8)} BTC`;
@@ -122,7 +125,8 @@ export async function settleProposal({ load, proposal: p, take, words: askWords,
   if (pile.notice) return stop("Nothing was completed: the co-signer's failure notice for it has been published.");
   if (pile.unreadable) return stop(`Nothing was completed: ${pile.unreadable}.`);
   if (pile.uncertain) return stop("Nothing was completed: some commitments or payments couldn't be checked just now. Check again and try once more.");
-  const { settled } = planFor(pile, fp.target.sats);
+  if (pile.floor === null && pile.sats + pile.paid + pile.sent >= fp.target.sats) return stop("Nothing was completed: the lowest fee the network takes today couldn't be read. Try again in a few minutes.");
+  const { settled, ready, low } = planFor(pile, fp.target.sats);
   // The words now, once, for every signature below.
   let words;
   try { words = await askWords(); } catch (e) { return stop(String(e?.message ?? e)); }
@@ -130,9 +134,9 @@ export async function settleProposal({ load, proposal: p, take, words: askWords,
   // up again. Short of the target, nothing is done.
   let again;
   try {
-    again = await commitmentsToComplete({ words, records: pile.good.map((g) => g.record), crowdlock: fresh.crowdlock, register: fresh.register, proposal: fp, destinations: fresh.destinations, chain, network, alreadyPaid: settled });
+    again = await commitmentsToComplete({ words, records: ready.map((g) => g.record), crowdlock: fresh.crowdlock, register: fresh.register, proposal: fp, destinations: fresh.destinations, chain, network, alreadyPaid: settled });
   } catch (e) { again = { ok: false, still: [], total: settled, problems: [String(e?.message ?? e)] }; }
-  if (!again.ok) return stop(`Nothing was completed. Checked again just now, the commitments add up to ${btc(again.total)}, short of the ${btc(fp.target.sats)} target.${again.problems[0] ? ` ${again.problems[0]}` : ""}`);
+  if (!again.ok) return stop(`Nothing was completed. Checked again just now, the commitments add up to ${btc(again.total)}, short of the ${btc(fp.target.sats)} target.${low ? ` ${low} more pay${low === 1 ? "s" : ""} a lower fee than the network takes today, so nothing was sent; fees may fall before settling ends.` : ""}${again.problems[0] ? ` ${again.problems[0]}` : ""}`);
   // The plan must be the one confirmed: the same commitments, nothing swapped in.
   const confirmed = new Set(take.map((g) => g.record.tx));
   if (again.still.length !== take.length || again.still.some((r) => !confirmed.has(r.tx)) || fp.target.sats !== p.target.sats || fp.destination !== p.destination) {

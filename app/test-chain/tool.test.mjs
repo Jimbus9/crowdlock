@@ -114,6 +114,8 @@ const paid = () => net().txs.filter((t) => { try { const x = Transaction.fromHex
 await new Promise((ok) => setTimeout(ok, 1100));
 r = await run(["complete", link], ["no"]);
 check("The plan is shown first, and no sends nothing", r.code === 1 && /To complete: 2[89]|To complete: 30/.test(r.out) && paid() === 0, r.out.slice(-600));
+r = await run(["complete", link], ["yes", words], { FAKE_FLOOR: "500" });
+check("When the network takes only higher fees than they pay, it says so before anything is sent", r.code === 1 && /lower fee than the network takes today/.test(r.out) && paid() === 0, r.out.slice(-400));
 r = await run(["complete", link, "--batch", "10", "--pause", "0"], ["yes", words]);
 const sent = Number(/sent all (\d+)/.exec(r.out)?.[1]);
 check("Yes completes them and sends every one, past the 25 a phone sends at once", r.code === 0 && sent > 25 && paid() === sent, `${sent} ${paid()} ${r.out.slice(-500)}`);

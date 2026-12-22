@@ -42,6 +42,7 @@ globalThis.fetch = async (url, init = {}) => {
     return json(all.filter((t) => coins.some((c) => c.txid === t.txid) || t.vin.some((v) => mine.has(`${v.txid}:${v.vout}`))));
   }
   if (path.startsWith("/address/")) return json([]);
+  if (path === "/v1/fees/recommended") return json({ fastestFee: 6, halfHourFee: 6, hourFee: 6, minimumFee: Number(process.env.FAKE_FLOOR ?? 1) });
   if (path === "/blocks/tip/height") return new Response("200");
   return new Response("no", { status: 404 });
 };

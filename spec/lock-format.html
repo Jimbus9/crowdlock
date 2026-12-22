@@ -233,13 +233,12 @@ than earlier, not expect the register to keep their secret.</p>
 Bitcoin Signed Message, by the member&#39;s own address, over the line</p>
 <pre><code>&lt;declaration sha256&gt;|lock|&lt;address&gt;|&lt;owner_pubkey&gt;|&lt;cosigner_pubkey&gt;|&lt;locktime&gt;
 </code></pre>
-<p>It is optional, and not kept on the register. A signature that is there must
-check, or the record is refused; a signed record is asked about ahead of
-unsigned ones naming the same key, so a flood of records naming somebody&#39;s key
-can&#39;t hold their own lock up (decided 18 November 2026). Software should sign
+<p>It is optional. One that checks is kept with the lock; one that doesn&#39;t is left
+off, and the lock is treated as unsigned. A lock its owner signed is never
+crowded out by unsigned ones naming the same key (see below). Software should sign
 every lock it posts, on a hardware wallet too (22 December 2026). One without a
 signature is still taken, and can be signed and posted again later.</p>
-<p>Before a lock is published, the register checks that:</p>
+<p>A reader lists a lock on its own copy of the register only if:</p>
 <ol>
 <li>it passes &quot;Verifying a lock&quot; above — two different keys, and the address
 rebuilds from the terms;</li>
@@ -248,21 +247,26 @@ Crowdlock whose co-signer it names;</li>
 <li>its locktime is a date (never a block height, except on a private test
 chain);</li>
 <li>its owner is a member — the owner key hashes to an address on the register;</li>
-<li>it is not already on the register;</li>
-<li>confirmed coins are at the address. Until a coin has confirmed there is
-nothing on the chain to point at, and publishing empty addresses would let
-anybody fill the register for free.</li>
+<li>it is not already listed.</li>
 </ol>
+<p>Whether it holds anything is read from the chain, each time. A lock with no
+confirmed coins is worth nothing to anybody and counts for nothing.</p>
 <p>A lock <strong>below the minimum is still published</strong>, and so is one shorter than any
 length on offer. Those are counting rules, not validity rules; such a lock is
 shown and not counted (counting rule, &quot;The shortest lock that counts&quot;). One longer
 than any on offer counts. Software making a lock should offer only the
 Crowdlock&#39;s own lengths.</p>
 <p><strong>A lock record need carry no signature</strong>, so anybody can post any number of
-them naming a member&#39;s published key, each for an address nobody has paid. A
-reader keeps at most 500 a member, and counts those the owner signed and those
-nobody signed separately, so junk never pushes out a lock its owner signed. It
-can push out one that went unsigned.</p>
+them naming a member&#39;s published key, each for an address nobody has paid, and
+every lock listed costs each reader a question to a block explorer. So a reader:</p>
+<ul>
+<li>lists every lock its owner signed, and every lock it has itself seen holding
+confirmed bitcoin (it remembers those), up to 500 of each a member;</li>
+<li>of the rest, lists at most 20 a member and 200 in all. When there are more, it
+takes a different selection each time, so junk can&#39;t keep a real one waiting
+for ever;</li>
+<li>does not post again a lock from the rest: it may be junk.</li>
+</ul>
 <p><strong>Submit</strong> by posting the record to the Crowdlock&#39;s relays. Every phone finds it
 there and adds the lock to its own copy of the register. Nobody can invent a lock
 that way, because the terms, not the poster, decide who can ever move the coins.</p>

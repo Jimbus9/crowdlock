@@ -315,7 +315,7 @@ export async function checkCommitment({ record, crowdlock, proposal, destination
   }
   const least = completedVsize(tx);
   if (fee < least) return fail(`fee of ${fee} sats is below the ${least} the network needs to pass this payment on`);
-  return { valid: true, reason: "", committedSats, fee, ownerPubkey: L.owner_pubkey, coin: `${txid}:${tx.ins[0].index}` };
+  return { valid: true, reason: "", committedSats, fee, rate: fee / least, ownerPubkey: L.owner_pubkey, coin: `${txid}:${tx.ins[0].index}` };
 }
 
 // Working out a signature takes a phone a few hundredths of a second, so a

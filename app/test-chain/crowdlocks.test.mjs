@@ -440,29 +440,22 @@ check("A failed answer isn't remembered", calls === 2, `${calls} calls`);
   // longer reads as a lock, is still checked by a phone that saw it before.
   {
     const { locksToWatch, locksSeen } = await import("../src/crowdlocks.mjs");
-    const remembered = locksSeen(reg);
-    check("The phone remembers the terms of every lock it has seen on the register",
-      remembered.locks.length === 3 && remembered.locks.every((l) => l.owner_pubkey && l.cosigner_pubkey && Number.isInteger(l.locktime) && !("address" in l)));
+    const all = reg.register.locks.map((l) => l.address);
+    const first = await coSignerRecord(reg, recFetch, now);
+    check("The record says which locks have held bitcoin", first.held.length === 1 && first.held[0] === old.address, first.held.join());
+    const remembered = locksSeen(reg, null, all);
+    check("The phone remembers the terms of the locks it has seen holding bitcoin",
+      remembered.locks.length === 3 && remembered.locks.every((l) => l.owner_pubkey && l.cosigner_pubkey && Number.isInteger(l.locktime) && !("address" in l)) && locksSeen(reg).locks.length === 0);
     const without = { ...reg, register: { ...reg.register, locks: [recent, open] } };
     askAfresh(recFetch);
     const hidden = await coSignerRecord(without, recFetch, now);
     const kept = await coSignerRecord(without, recFetch, now, { remembered });
-    check("An early release whose lock was taken off the register is still on the record of a phone that saw the lock",
-      hidden.releases.length === 0 && kept.releases.length === 1 && kept.releases[0].txid === "e9" && kept.gone === 1, `${kept.releases.length} release(s), ${kept.gone} gone`);
+    check("An early release whose lock is missing from the register is still on the record of a phone that saw the lock",
+      hidden.releases.length === 0 && kept.releases.length === 1 && kept.releases[0].txid === "e9" && kept.releases[0].removed === true, `${kept.releases.length} release(s)`);
     const bent = { ...reg, register: { ...reg.register, locks: [{ ...old, locktime: old.locktime + 1 }, recent, open] } };
     const kept2 = await coSignerRecord(bent, recFetch, now, { remembered });
-    check("…and so is one whose date was changed by a digit, so that it no longer reads as a lock",
-      kept2.releases.length === 1 && kept2.gone === 1);
-    const same = await coSignerRecord(reg, recFetch, now, { remembered });
-    check("With nothing gone, nothing is reported gone or rewritten", same.gone === 0 && same.rewritten === false);
-    check("What is remembered next keeps the lock that has gone", locksSeen(without, remembered).locks.length === 3 && locksToWatch(without, locksSeen(without, remembered)).gone.length === 1);
-    // Round 3: a register rewritten further back than the phone remembers by
-    // name still shows, and the record is not called clean.
-    check("A lock gone from the register makes the record say the register was rewritten", kept.rewritten === true && kept2.rewritten === true);
-    const forgotten = { ...remembered, locks: remembered.locks.filter((l) => l.locktime !== old.locktime) };
-    const blind = await coSignerRecord(without, recFetch, now, { remembered: forgotten });
-    check("…even when the phone no longer holds that lock's terms and so cannot check it by name",
-      blind.gone === 0 && blind.releases.length === 0 && blind.rewritten === true);
+    check("…and so is one whose date was changed by a digit, so that it no longer reads as a lock", kept2.releases.length === 1);
+    check("What is remembered next keeps the missing lock", locksSeen(without, remembered).locks.length === 3 && locksToWatch(without, locksSeen(without, remembered)).gone.length === 1);
     check("Junk in the phone's memory is not a lock", locksToWatch(reg, [{ owner_pubkey: "zz", cosigner_pubkey: "02aa", locktime: 5 }, null, 7]).gone.length === 0);
   }
 
@@ -704,6 +697,9 @@ check("A failed answer isn't remembered", calls === 2, `${calls} calls`);
   const some = async (url) => (String(url).startsWith("https://r") ? Promise.reject(new TypeError("x")) : Response.json(String(url).endsWith("/fee-estimates") ? { "2": 40.2, "4": 21, "25": 3 } : []));
   const someFees = await esploraChain("https://r", some, 50, { backup: "https://b" }).feeRates();
   check("…and a wait it has no figure for takes the next longer one", someFees.fast === 41 && someFees.normal === 21 && someFees.slow === 3, JSON.stringify(someFees));
+  const says = (m, e) => async (url) => (String(url).endsWith("/v1/fees/recommended") ? (m ? Response.json({ minimumFee: m }) : new Response("", { status: 404 })) : String(url).endsWith("/fee-estimates") && e ? Response.json(e) : new Response("", { status: 404 }));
+  check("The lowest fee the network takes: the explorer's own figure, or its lowest estimate, or not known",
+    await esploraChain("https://fl1", says(2, null), 50).feeFloor() === 2 && await esploraChain("https://fl2", says(null, { 1: 30, 144: 3, 1008: 1.5 }), 50).feeFloor() === 1.5 && await esploraChain("https://fl3", says(null, null), 50).feeFloor() === null);
   const mainLock = realLock("bc", 5, 4000000000);
   const mainDown = async (url) => {
     url = String(url);

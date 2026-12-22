@@ -262,6 +262,16 @@ export function esploraChain(baseUrl, rawFetch = globalThis.fetch, timeoutMs = T
       const fast = Math.max(normal, at(f?.fastestFee, 5));
       return { slow, normal, fast };
     },
+    /**
+     * The lowest rate, sats/vbyte, the network passes a payment on for today, or
+     * null if it couldn't be read. The first explorer says it outright; from the
+     * backup it is the lowest of its estimates.
+     */
+    async feeFloor() {
+      const good = (v) => (Number.isFinite(v) && v > 0 ? v : null);
+      try { const f = good(Number((await get("/v1/fees/recommended", "json", false, backup ? 0 : undefined))?.minimumFee)); if (f) return f; } catch {}
+      try { return good(Math.min(...Object.values(await get("/fee-estimates", "json", false, backup ? 1 : undefined)).map(Number).filter((v) => v > 0))); } catch { return null; }
+    },
     /** A fee rate for the chosen speed ("normal" by default: likely within about half an hour). */
     async feeRate(speed = "normal") {
       const r = await this.feeRates();

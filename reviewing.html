@@ -298,6 +298,12 @@ the lock opens, even after its proposal closes or fails.</li>
 <li><strong>Each phone builds the register itself</strong> from the signed records on the relays and its own saved copy. A website may hold a spare copy of the records; each is checked like any other.</li>
 <li><strong>Starting and looking after a Crowdlock needs no account.</strong> The code that wrote to GitHub from the app is gone.</li>
 <li><strong>A lock made for less than the shortest length on offer isn&#39;t counted.</strong> The relay inbox used to refuse one. When it was removed that check went with it, and a week&#39;s lock made by hand would have counted. Put back on 22 December 2026 as a counting rule every reader applies for itself, from the chain (<code>method/js/counted.mjs</code>).</li>
+<li><strong>What else went with the inbox, found by going through every check it made (22 December 2026):</strong><ul>
+<li><strong>Payments paying too low a fee are left out before any is sent.</strong> Without it, one low-fee commitment could have stopped a settlement part way, with members&#39; money already paid (<code>planFor</code> in <code>method/js/pile.mjs</code>).</li>
+<li><strong>Junk locks cost each reader a limited number of questions.</strong> Anybody could have posted 500 in every member&#39;s name, and every phone would have asked the block explorer about them all (<code>rebuildRegister</code> in <code>method/js/rebuild.mjs</code>).</li>
+<li><strong>A register put together from posts can&#39;t be &quot;rewritten&quot;.</strong> Readers warned that it had been when an earlier lock appeared or went. One junk post dated early set that off on every phone, for good. The warning is gone; every lock a reader has seen holding bitcoin is still checked for early release, listed or not (<code>locksToWatch</code> in <code>method/js/release.mjs</code>).</li>
+</ul>
+</li>
 </ul>
 <p>Three mistakes in this code, found by its author on 21 December 2026, reproduced, and fixed with tests that fail on the old code:</p>
 <ul>
@@ -319,7 +325,7 @@ the lock opens, even after its proposal closes or fails.</li>
 </li>
 <li><p><strong>A big enough flood on the relays can hold a purchase up.</strong> The app reads up to 20,000 posts from each relay, and works out signatures for 20 seconds at a time, remembering what it has done. Until it has read at least one relay to the end it says the figures may be incomplete, and the co-signer&#39;s phone completes nothing. More posts in one second than a relay hands over at once has the same effect. No money can be taken. The way out is one relay the flood isn&#39;t on, which the co-signer can add to the signed rules.</p>
 </li>
-<li><p><strong>A lock whose record nobody signed can be pushed off the register</strong> by 500 junk records naming its owner&#39;s key. The bitcoin is untouched and still comes home, but the lock isn&#39;t counted and can&#39;t back a purchase until its record is signed. The app and the website&#39;s Ledger page sign it when the lock is made, and the app can sign an older one (All your locks). A lock sent from any other wallet through the website is still published unsigned.</p>
+<li><p><strong>A lock whose record nobody signed can be hidden for a while</strong> by junk records naming its owner&#39;s key. A reader looks at 20 unsigned locks a member it hasn&#39;t yet seen holding bitcoin, a different 20 each time, and remembers the ones that do. Until it reaches the real one, that lock isn&#39;t counted and can&#39;t back a purchase there. The bitcoin is untouched and still comes home, and signing the record settles it. The app and the website&#39;s Ledger page sign it when the lock is made, and the app can sign an older one (All your locks). A lock sent from any other wallet through the website is still published unsigned.</p>
 </li>
 <li><p><strong>A very large settlement is not paced properly.</strong> The app waits 15 seconds between batches of 25. That is fine for hundreds of payments, and wrong for many thousands.</p>
 </li>

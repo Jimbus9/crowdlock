@@ -257,12 +257,9 @@ check("Fifty waiting payments: called incomplete (an explorer shows no more than
       && earlyReleases(L, [withOuts([pay(shop, 100000), pay(sameLock, 398999), marker])], ctx3).length === 1);
 }
 {
-  // The locks a reader remembers. Remembering the newest 500 was not enough:
-  // 500 newer records pushed an older lock out of memory while it was still
-  // on the register, and it could then be removed unseen. The reader now also
-  // keeps a running fingerprint of every lock it has seen, in order, so any
-  // earlier record removed or changed shows, however long the register is.
-  const { locksToWatch, locksSeen, LOCKS_REMEMBERED } = await import("./release.mjs");
+  // The locks a reader remembers: those it has seen holding bitcoin, whatever
+  // the register lists today, and never junk.
+  const { locksToWatch, locksSeen, everHeld, LOCKS_REMEMBERED } = await import("./release.mjs");
   const co = "02" + "c5".repeat(32);
   const cl = { network: "mainnet", cosigner_keys: [co] };
   const mk = (i) => {
@@ -270,24 +267,19 @@ check("Fifty waiting payments: called incomplete (an explorer shows no more than
     const t = 1900000000 + i;
     return { owner_pubkey: owner, cosigner_pubkey: co, locktime: t, address: recordAddress({ ownerPubkey: owner, cosignerPubkey: co, locktime: t }, "bc") };
   };
-  const X = mk(0);
-  const small = { members: [], locks: [X] };
-  const m1 = locksSeen({ crowdlock: cl, register: small });
-  check("What is remembered: the locks' terms, how many there were, and a fingerprint of them in order",
-    m1.locks.length === 1 && m1.count === 1 && /^[0-9a-f]{64}$/.test(m1.chain) && !m1.rewritten);
-  const many = { members: [], locks: [X, ...Array.from({ length: LOCKS_REMEMBERED + 1 }, (_, i) => mk(i + 1))] };
-  const m2 = locksSeen({ crowdlock: cl, register: many, remembered: m1 });
-  check("A register that only grows is not a rewritten one", !m2.rewritten && m2.count === LOCKS_REMEMBERED + 2 && !locksToWatch({ crowdlock: cl, register: many, remembered: m1 }).rewritten);
-  check("…though by now the oldest lock's terms have dropped out of memory", !m2.locks.some((l) => l.owner_pubkey === X.owner_pubkey));
-  const without = { members: [], locks: many.locks.slice(1) };
-  const w = locksToWatch({ crowdlock: cl, register: without, remembered: m2 });
-  check("That oldest lock taken off the register is still noticed: the register was rewritten", w.rewritten === true, `gone ${w.gone.length}, rewritten ${w.rewritten}`);
-  const bent = { members: [], locks: [{ ...X, locktime: X.locktime + 1 }, ...many.locks.slice(1)] };
-  check("…and so is one digit of its date changed", locksToWatch({ crowdlock: cl, register: bent, remembered: m2 }).rewritten === true);
-  const m3 = locksSeen({ crowdlock: cl, register: without, remembered: m2 });
-  check("Once seen, a rewrite is not forgotten when the register settles down",
-    m3.rewritten === true && locksToWatch({ crowdlock: cl, register: without, remembered: m3 }).rewritten === true);
-  check("Memory kept the old way (a plain list of terms) still works", locksToWatch({ crowdlock: cl, register: { members: [], locks: [] }, remembered: [X] }).gone.length === 1);
+  const X = mk(0), junk = Array.from({ length: LOCKS_REMEMBERED + 1 }, (_, i) => mk(i + 1));
+  const at = (register, remembered = null, held = []) => ({ crowdlock: cl, register: { members: [], locks: register }, remembered, held });
+  const m1 = locksSeen(at([X, junk[0]], null, [X.address.toUpperCase()]));
+  check("Only a lock seen holding bitcoin is remembered, by its terms", m1.locks.length === 1 && m1.locks[0].owner_pubkey === X.owner_pubkey && !("address" in m1.locks[0]));
+  const m2 = locksSeen(at([X, ...junk], m1));
+  check("Hundreds of locks that hold nothing don't push it out of memory", m2.locks.length === 1 && m2.locks[0].owner_pubkey === X.owner_pubkey);
+  const w = locksToWatch(at(junk.slice(0, 3), m2));
+  check("Missing from the register, it is still watched", w.locks.length === 4 && w.gone.length === 1 && w.gone[0].address === X.address && w.gone[0].removed === true);
+  check("…and still remembered next time", locksSeen(at([], m2)).locks.length === 1);
+  check("A junk post dated before everything else accuses nobody", !("rewritten" in locksToWatch(at([junk[0], X], m1))) && locksToWatch(at([junk[0], X], m1)).gone.length === 0);
+  check("Memory kept the old ways still works", locksToWatch(at([], [X])).gone.length === 1 && locksToWatch(at([], { locks: [X], count: 9, chain: "ab", rewritten: true })).gone.length === 1);
+  const paid = { status: { confirmed: true }, vout: [{ scriptpubkey_address: X.address }] };
+  check("Holding bitcoin means a confirmed payment in, and nothing less", everHeld(X.address, [paid]) && !everHeld(X.address, [{ ...paid, status: { confirmed: false } }]) && !everHeld(X.address, []));
 }
 {
   // The coins at an address, worked out from its history. Public explorers
