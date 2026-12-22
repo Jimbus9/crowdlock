@@ -287,6 +287,14 @@ Read this before the lists above: they were written when a job on GitHub, the re
   - **Payments paying too low a fee are left out before any is sent.** Without it, one low-fee commitment could have stopped a settlement part way, with members' money already paid (`planFor` in `method/js/pile.mjs`).
   - **Junk locks cost each reader a limited number of questions.** Anybody could have posted 500 in every member's name, and every phone would have asked the block explorer about them all (`rebuildRegister` in `method/js/rebuild.mjs`).
   - **A register put together from posts can't be "rewritten".** Readers warned that it had been when an earlier lock appeared or went. One junk post dated early set that off on every phone, for good. The warning is gone; every lock a reader has seen holding bitcoin is still checked for early release, listed or not (`locksToWatch` in `method/js/release.mjs`).
+- **A co-signer key can be retired for good.** The signed rules record when, and a lock first paid after it, naming that key, neither counts nor backs a purchase (`keyWasInUse` in `method/js/counted.mjs`). The inbox used to refuse new ones.
+- **The smallest amount that counts can't be raised, nor the shortest length,** by the app or the tool: locks already made would stop counting.
+- **The command-line tool now does every job the app does** (`method/tool/`), a member's included.
+
+Two more mistakes, found by its author on 22 December 2026 while giving the tool those jobs, and fixed:
+
+- **A purchase from locks naming two co-signer keys could never be completed.** After a key is changed, older locks name the old one. The co-signer gave one key's words, the other key's commitments were skipped, and the plan then never matched the one confirmed. Each key's words are now asked for, or its commitments left out before anything is planned.
+- **A Crowdlock nobody had joined yet couldn't be opened,** so nobody could be first. No records found was taken for no answer. When at least half its relays answer and none has a record, it opens empty.
 
 Three mistakes in this code, found by its author on 21 December 2026, reproduced, and fixed with tests that fail on the old code:
 
@@ -310,7 +318,7 @@ What this costs, that we know of:
 
 - **An address with more than 1,000 payments in its history cannot be read in full.** The app reads 40 pages. Beyond that a lock's coins cannot be listed when the explorer also refuses its coin list.
 - **Tiny coins left at an address stay there.** The app leaves out coins that cost more to spend than they hold. Sending part of a balance at a very low fee rate can still be refused when hundreds of small coins are present; sending all of it, or a higher fee rate, works.
-- **The total can still be made to jump by somebody who plans it.** A lock counts only if it was made to run for at least the shortest length on offer, measured from its first payment (`method/js/counted.mjs`). Somebody could put a small amount into a one-year lock, add a large one in its last week, and take it all home days later. A lock whose history is too long to read in full (more than 1,000 payments) is counted without this check, because anybody can send payments to somebody else's lock.
+- **The total can still be made to jump by somebody who plans it.** A lock counts only if it was made to run for at least the shortest length on offer, measured from its first payment (`method/js/counted.mjs`). Somebody could put a small amount into a one-year lock, add a large one in its last week, and take it all home days later. A lock whose history is too long to read in full (more than 1,000 payments) is counted without this check, and without the one on retired co-signer keys, because anybody can send payments to somebody else's lock.
 - **A lock dated from 19 January 2038 cannot be taken home by the app.** Its key module cannot build one. The app and the website offer nothing that long: a three-year lock would reach that date from early 2035. One made by hand can be, and it is counted.
 - **The website's Commit page still offers a coin already committed** to the same proposal. Only the first is counted.
 

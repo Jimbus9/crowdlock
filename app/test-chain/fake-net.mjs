@@ -41,8 +41,11 @@ globalThis.fetch = async (url, init = {}) => {
     const mine = new Set(coins.map((c) => `${c.txid}:${c.vout}`));
     return json(all.filter((t) => coins.some((c) => c.txid === t.txid) || t.vin.some((v) => mine.has(`${v.txid}:${v.vout}`))));
   }
+  if ((m = /^\/address\/(\w+)$/.exec(path))) { const n = all.filter((t) => t.vout.some((o) => o.scriptpubkey_address === m[1])).length; return json({ chain_stats: { funded_txo_count: n, tx_count: n }, mempool_stats: { funded_txo_count: 0, tx_count: 0 } }); }
   if (path.startsWith("/address/")) return json([]);
   if (path === "/v1/fees/recommended") return json({ fastestFee: 6, halfHourFee: 6, hourFee: 6, minimumFee: Number(process.env.FAKE_FLOOR ?? 1) });
+  if (path === "/blocks/tip/hash") return new Response("aa".repeat(32));
+  if (path.startsWith("/block/")) return json({ mediantime: Number(process.env.FAKE_CLOCK ?? Math.floor(Date.now() / 1000)) });
   if (path === "/blocks/tip/height") return new Response("200");
   return new Response("no", { status: 404 });
 };

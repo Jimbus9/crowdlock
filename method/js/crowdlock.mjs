@@ -208,6 +208,18 @@ export function checkCrowdlock(c, { declarationText, versionTexts } = {}) {
     }
   }
 
+  // When each older co-signer key stopped being the one new locks use. A lock
+  // first paid after that doesn't count (counted.mjs).
+  if (c.cosigner_retired !== undefined) {
+    const r = c.cosigner_retired, keys = c.cosigner_keys ?? [];
+    const isList = r && typeof r === "object" && !Array.isArray(r);
+    need(isList, "cosigner_retired must give, for each older co-signer key, the time it was retired");
+    if (isList) for (const [k, at] of Object.entries(r)) {
+      need(Array.isArray(keys) && keys.slice(0, -1).includes(k), `cosigner_retired names ${k.slice(0, 10)}…, which is not one of its older co-signer keys`);
+      need(posInt(at), "cosigner_retired must give each time in whole seconds");
+    }
+  }
+
   need(posInt(c.attestor_threshold), "attestor_threshold must be a whole number from 1");
   if (Array.isArray(c.attestor_keys) && c.attestor_keys.length > 0) {
     need(c.attestor_threshold <= c.attestor_keys.length, "attestor_threshold is more than the number of attestors");

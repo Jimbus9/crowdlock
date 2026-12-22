@@ -5,20 +5,20 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 // @ts-ignore — plain module shared with the chain tests
 import {
-  xpubForKey, buildCommitment, checkCommitment, signNoticeWith, commitmentCoin, SEND_BATCH,
+  cosignerKeyFromWords, buildCommitment, checkCommitment, signNoticeWith, SEND_BATCH,
 } from "../wallet/core.mjs";
-import { phaseOf, noticeStatement, proposalVersion, settleMargin } from "../../../method/js/proposals.mjs";
+import { phaseOf, noticeStatement, proposalVersion } from "../../../method/js/proposals.mjs";
 // @ts-ignore — plain module shared with the website
 import { planFor } from "../../../method/js/pile.mjs";
 // @ts-ignore — plain module shared with the chain tests
 import {
-  loadCrowdlock, membershipOf, shortBtc, locksOnRegister, mayCommitTo, rulesOf, rulesChanges,
+  loadCrowdlock, membershipOf, shortBtc, mayCommitTo, rulesOf, rulesChanges,
 } from "../crowdlocks.mjs";
 import { loadSeenRules, saveSeenRules } from "../storage";
 // @ts-ignore — plain module
 import { postCommitment } from "../relays.mjs";
 // @ts-ignore — plain module shared with the command-line tool
-import { pileOf, settleProposal } from "../cosigning.mjs";
+import { pileOf, settleProposal, coinsToCommit } from "../cosigning.mjs";
 import { NETWORK, chain } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
 import { Btn, NavRow, Warning } from "../ui/parts";
@@ -177,7 +177,7 @@ function ProposalDetail({ c, p, account, member, onCommit, paused = false }: { c
       <Text style={s.note}>Gathers from {atUtc(p.opens)} to {atUtc(p.closes)}. Settles by {atUtc(p.settles_by)}.</Text>
 
       {(canSign || canDeclare) && keeps === false && !asCosigner && <Btn kind="link" label="I'm the co-signer" onPress={() => setAsCosigner(true)} />}
-      {canSign && showCosigner && <CoSign c={c} p={p} pile={pile!} onDone={() => setTimeout(refresh, 3000)} />}
+      {canSign && showCosigner && <CoSign key={(c.crowdlock.cosigner_keys ?? []).join()} c={c} p={p} pile={pile!} onDone={() => setTimeout(refresh, 3000)} />}
       {canDeclare && showCosigner && <DeclareDead c={c} p={p} onDone={() => setTimeout(refresh, 3000)} />}
     </View>
   );
@@ -261,27 +261,11 @@ export function CommitFlow({ words, url, hash, go }: { words: string; url: strin
   useEffect(() => {
     if (!c || !c.ok || !p) return;
     (async () => {
-      const out: { lock: any; coin: any }[] = [];
-      const now = Math.floor(Date.now() / 1000);
-      // A coin already committed to this proposal can't be committed to it
-      // again: one coin counts once, and the earlier commitment stands. It
-      // used to be offered again under "Commit more", and the second
-      // commitment was signed, posted, shown as committed, and never counted.
-      const committed = new Set<string>();
-      try { for (const m of (await readPile(c, p, account)).mine) { const k = commitmentCoin(m.record); if (k) committed.add(k); } } catch {}
-      let skipped = 0;
-      for (const l of locksOnRegister(c.register, account.address, c.crowdlock)) {
-        // A lock that opens before this proposal's settling ends, or within a
-        // week after, can't back it: its owner could take the money home first.
-        if (l.locktime <= now || l.locktime <= Date.parse(p.settles_by) / 1000 + settleMargin(c.crowdlock.network)) continue;
-        for (const coin of (await chain.utxos(l.address)).filter((u: any) => u.confirmed)) {
-          if (committed.has(`${coin.txid}:${coin.vout}`)) { skipped++; continue; }
-          out.push({ lock: { ...l, cosignerXpub: xpubForKey(c.crowdlock, l.cosignerPubkey) }, coin });
-        }
-      }
-      out.sort((a, b) => b.coin.value - a.coin.value);
-      setAlready(skipped);
-      setCoins(out);
+      // A coin already committed to this proposal isn't offered again: it
+      // counts once, and the earlier commitment stands (coinsToCommit).
+      const r = await coinsToCommit({ loaded: c, proposal: p, account, chain, network: NETWORK });
+      setAlready(r.already);
+      setCoins(r.coins);
     })().catch(() => setCoins([]));
   }, [c, p, account.address]);
 
@@ -462,13 +446,22 @@ function DeclareDead({ c, p, onDone }: { c: Extract<Loaded, { ok: true }>; p: an
 /** The co-signer's part: complete the commitments, oldest first, up to the target, and send every one. */
 function CoSign({ c, p, pile, onDone }: { c: Extract<Loaded, { ok: true }>; p: any; pile: Pile; onDone: () => void }) {
   const [open, setOpen] = useState(false);
-  const co = useCosignerWords(c.crowdlock.cosigner_keys ?? []);
+  // One set of words for each co-signer key: a lock can only be completed with
+  // the key it names, and older locks name an older key. (This part is mounted
+  // afresh if the keys change, so there is always one hook a key.)
+  const keys: string[] = (c.crowdlock.cosigner_keys ?? []).map((k: string) => k.toLowerCase());
+  const several = keys.length > 1;
+  const nameOf = (k: string) => `${k.slice(0, 10)}…${k.slice(-6)}`;
+  const cos = keys.map((k) => useCosignerWords([k], several ? `The 12 words of co-signer key ${nameOf(k)}` : undefined));
+  const [missing, setMissing] = useState<string[]>([]);
+  const using = missing.length ? keys.filter((k) => !missing.includes(k)) : null;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   // What is already paid, or sent and waiting for a block, counts first; then
   // commitments oldest first, until the target is met and no further. The
   // rest are the reserve.
-  const { settled: settledSoFar, take, sum, low } = planFor(pile, p.target.sats);
+  const { settled: settledSoFar, take, sum, low, without, needs } = planFor(pile, p.target.sats, { keys: using });
+  const wordsReady = needs.every((k: string) => cos[keys.indexOf(k)]?.ready);
   const met = pile.sats + settledSoFar >= p.target.sats;
   // Enough of it would be passed on at the fees the network takes today.
   const enough = sum >= p.target.sats;
@@ -485,11 +478,19 @@ function CoSign({ c, p, pile, onDone }: { c: Extract<Loaded, { ok: true }>; p: a
     setAsking(false); setBusy(true); setMsg(null);
     // Everything is read again before anything is signed (settleProposal).
     const r = await settleProposal({
-      load: () => loadCrowdlock(c.url), proposal: p, take, chain, network: NETWORK, onProgress: setProgress,
-      words: () => co.words("Confirm it's you, to co-sign"),
+      load: () => loadCrowdlock(c.url), proposal: p, take, keys: using, chain, network: NETWORK, onProgress: setProgress,
+      words: async (wanted: string[]) => {
+        const out: string[] = [];
+        for (const k of wanted) {
+          const w = await cos[keys.indexOf(k)].words("Confirm it's you, to co-sign");
+          if (cosignerKeyFromWords(w).publicKey.toLowerCase() !== k) throw new Error(`Nothing was completed: those words don't make the co-signer key ${nameOf(k)}.`);
+          out.push(w);
+        }
+        return out;
+      },
     });
     setProgress(null);
-    if (r.sent > 0) await co.done(r.words as any);
+    if (r.sent > 0) for (const w of (r.words ?? []) as string[]) await cos[keys.indexOf(cosignerKeyFromWords(w).publicKey.toLowerCase())]?.done(w);
     setMsg({ ok: r.ok, text: r.text });
     setBusy(false); onDone();
   };
@@ -501,11 +502,18 @@ function CoSign({ c, p, pile, onDone }: { c: Extract<Loaded, { ok: true }>; p: a
         {!met && <Text style={s.error}>The target isn't met yet: {btc(BigInt(pile.sats))} of {btc(BigInt(p.target.sats))}. Nothing should be completed.</Text>}
         {blocked && <Text style={s.error}>{blocked}</Text>}
         {low > 0 && <Text style={s.note}>{low} commitment{low === 1 ? " pays" : "s pay"} a lower fee than the network takes today, so {low === 1 ? "it is" : "they are"} left out for now.{enough ? "" : " Without them the target isn't reached, so nothing can be sent. Fees may fall before settling ends."}</Text>}
-        {met && enough && take.length > 0 && <Text style={s.note}>The plan: {take.length} commitment{take.length === 1 ? "" : "s"}, oldest first, coming to {btc(BigInt(sum - settledSoFar))}{sum > p.target.sats ? `, ${btc(BigInt(sum - p.target.sats))} over the target because the last can't be split` : ""}. {pile.good.length - low - take.length} more held in reserve.</Text>}
-        {co.view}
+        {met && enough && take.length > 0 && <Text style={s.note}>The plan: {take.length} commitment{take.length === 1 ? "" : "s"}, oldest first, coming to {btc(BigInt(sum - settledSoFar))}{sum > p.target.sats ? `, ${btc(BigInt(sum - p.target.sats))} over the target because the last can't be split` : ""}. {pile.good.length - low - without - take.length} more held in reserve.</Text>}
+        {needs.length > 1 && <Text style={s.note}>These locks name {needs.length} different co-signer keys, because the key has been changed since some were made. It needs the words of each.</Text>}
+        {(needs.length ? needs : [keys[keys.length - 1]]).filter(Boolean).map((k: string) => <View key={k}>
+          {several && <Text style={s.label}>Co-signer key {nameOf(k)}</Text>}
+          {cos[keys.indexOf(k)].view}
+          {needs.length > 1 && <Btn kind="link" label="I don't have this key's words: leave its commitments out" onPress={() => { setMissing([...missing, k]); setAsking(false); }} />}
+        </View>)}
+        {without > 0 && <><Text style={s.note}>{without} commitment{without === 1 ? " is" : "s are"} left out, from locks naming a key you don't have the words for.{enough ? "" : " Without them the target isn't reached, so nothing can be sent."}</Text>
+          <Btn kind="link" label="Put them back" onPress={() => setMissing([])} /></>}
         {msg && <Text style={msg.ok ? s.good : s.error}>{msg.text}</Text>}
         {busy && progress && <Text style={s.note}>{`Sent ${progress.sent} of ${progress.of}. ${progress.waiting ? "Pausing a moment before the next. " : ""}Keep the app open.`}</Text>}
-        {asking ? <Confirm title={askSend[0]} text={askSend[1]} yes="Complete and send" onYes={sendGo} onCancel={() => setAsking(false)} /> : <Btn label={busy ? "Completing…" : `Complete ${take.length} and send`} disabled={busy || !met || !enough || !!blocked || !co.ready || take.length === 0} onPress={() => setAsking(true)} />}
+        {asking ? <Confirm title={askSend[0]} text={askSend[1]} yes="Complete and send" onYes={sendGo} onCancel={() => setAsking(false)} /> : <Btn label={busy ? "Completing…" : `Complete ${take.length} and send`} disabled={busy || !met || !enough || !!blocked || !wordsReady || take.length === 0} onPress={() => setAsking(true)} />}
       </View>}
     </View>
   );

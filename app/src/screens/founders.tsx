@@ -12,8 +12,7 @@ import {
   tidyWords, newCosignerWords, cosignerKeyFromWords, COSIGNER_PATH, isPublicKey, keyFromXpub, xpubForKey, signStatementWith, NETWORKS, buildStamp, signFileWith,
 } from "../wallet/core.mjs";
 import { address as bitcoinAddress } from "bitcoinjs-lib";
-import { nextDestination, attestationStatement, chainIsIntact, attestationsAreValid,
-  attestorsOf, stampScript, stampsFor, stampedAt,
+import { nextDestination, attestationStatement, attestorsOf, stampScript, stampsFor, stampedAt,
 } from "../../../method/js/proposals.mjs";
 import { ledgerAppFor } from "../ledgerDevice";
 // @ts-ignore — plain modules shared with the tests
@@ -24,7 +23,7 @@ import { canonicalise, declarationHash } from "../../../method/js/crowdlock.mjs"
 import { signerOf } from "../../../method/js/rulebook.mjs";
 // @ts-ignore — plain module shared with the chain tests
 import {
-  loadCrowdlock, lineChanges, ANCHORS, DEFAULT_RELAYS as FILE_RELAYS, rulesWithProposal, destinationsOf, rulesWithDestinations, idFor, signedLinksFor, rulesWithCosignerKey, rulesWithAttestorKey, rulesWithDeclarationVersion, rulesWithSettings,
+  loadCrowdlock, lineChanges, ANCHORS, DEFAULT_RELAYS as FILE_RELAYS, rulesWithProposal, destinationsOf, idFor, signedLinksFor, rulesWithCosignerKey, rulesWithAttestorKey, rulesWithDeclarationVersion, rulesWithSettings,
 } from "../crowdlocks.mjs";
 // @ts-ignore — plain module
 import { postSignedFile } from "../relays.mjs";
@@ -33,7 +32,7 @@ import { NETWORK, IS_TEST_MONEY, chain } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
 import { Btn, NavRow, NoScreenshots, Warning } from "../ui/parts";
 // @ts-ignore — plain module shared with the command-line tool
-import { draftProposal, usableDestinations } from "../cosigning.mjs";
+import { draftProposal, usableDestinations, rulesWithAttested, versionProblem } from "../cosigning.mjs";
 import { whileOpen, allLinks, useBack, Input, walletAccount, money, btc, parseBtc, SumRow, Confirm, Changes, s, signingAccount } from "./shared";
 import type { Go, Loaded } from "./shared";
 import { CheckEveryWord, WordsInput } from "./wallet";
@@ -551,7 +550,7 @@ function CosignerKeys({ c, account, onChange }: { c: Extract<Loaded, { ok: true 
           <Text style={[s.note, { flex: 1 }]}>{x.slice(0, 10)}…{x.slice(-8)}{i === keys.length - 1 ? "  · new locks use this one" : "  · kept for locks already made"}{xpubForKey(c.crowdlock, x) ? "  · hardware wallets can lock" : ""}</Text>
           <Btn label="Copy" kind="second" onPress={() => Clipboard.setStringAsync(x)} />
         </View>))}
-    <Text style={s.note}>Adding a key never removes one, so every lock already made keeps counting. Don't have one? Make it from More → "For founders and co-signers", ideally on a phone that holds no money{c.crowdlock.network === "mainnet" ? ", and keep its words on paper only" : ""}.</Text>
+    <Text style={s.note}>Adding a key never removes one, so every lock already made keeps counting. The older key is marked as retired: a lock first paid more than a day after that, naming it, doesn't count. Don't have one? Make it from More → "For founders and co-signers", ideally on a phone that holds no money{c.crowdlock.network === "mainnet" ? ", and keep its words on paper only" : ""}.</Text>
     <Input style={s.input} autoCapitalize="none" autoCorrect={false} value={key} onChangeText={(t) => { setKey(t); setMsg(null); }} placeholder="Paste its xpub, or its key: 02… or 03…" />
     {!!pastedXpub && <Text style={s.note}>That xpub stands for {k.slice(0, 10)}…{k.slice(-8)}.{has ? " This Crowdlock already has that key, so only the xpub will be added." : ""}</Text>}
     {keys.length > 0 && keys.some((x) => !xpubForKey(c.crowdlock, x)) && <Text style={s.note}>Members with a hardware wallet can only lock with a key whose xpub is published. To add one for a key already here, paste its xpub.</Text>}
@@ -712,7 +711,7 @@ function ChangeRules({ c, onChange }: { c: Extract<Loaded, { ok: true }>; onChan
   const days = (t: string) => plainNumber(t);
   const fields: { key: string; label: string; note?: string; lines?: boolean; keys?: "decimal-pad"; show: (v: any) => string; read: (t: string) => any; say: (v: any) => string; hidden?: boolean }[] = [
     { key: "max_commitment_fee", label: "Largest network fee a commitment may leave, in % of it", note: "At most 5%. Too low, and people can't commit when the network is busy.", keys: "decimal-pad", show: (v) => String(+(v * 100).toFixed(4)), read: (t) => +(plainNumber(t) / 100).toFixed(6), say: percent },
-    { key: "minimum_counted_lock_sats", label: "Smallest lock that counts, in BTC", keys: "decimal-pad", show: (v) => btc(BigInt(v)).replace(/ BTC$/, "").replace(/0+$/, "").replace(/\.$/, ""), read: (t) => { const v = parseBtc(t); return v === null ? NaN : Number(v); }, say: satsText },
+    { key: "minimum_counted_lock_sats", label: "Smallest lock that counts, in BTC", note: "It can be lowered but not raised: smaller locks already made would stop counting.", keys: "decimal-pad", show: (v) => btc(BigInt(v)).replace(/ BTC$/, "").replace(/0+$/, "").replace(/\.$/, ""), read: (t) => { const v = parseBtc(t); return v === null ? NaN : Number(v); }, say: satsText },
     { key: "lock_lengths_years", label: "Lock lengths on offer, in years", note: "Whole years, with commas between them. Locks already made keep their dates. The shortest can't be taken away: locks made at that length would stop counting.", hidden: now.network !== "mainnet", show: (v) => v.join(", "), read: (t) => [...new Set(t.split(/[\s,]+/).filter(Boolean).map(plainNumber))].sort((a, b) => a - b), say: yearsText },
     { key: "gathering_window_max_days", label: "Longest a proposal may gather, in days", keys: "decimal-pad", show: String, read: days, say: (v) => `${v} days` },
     { key: "settlement_window_max_days", label: "Longest settling may take after that, in days", keys: "decimal-pad", show: String, read: days, say: (v) => `${v} days` },
@@ -762,6 +761,7 @@ function ChangeRules({ c, onChange }: { c: Extract<Loaded, { ok: true }>; onChan
       <Text style={s.note}>Now: {f.say(now[f.key])}</Text>
       <Text style={[s.p, s.bold]}>New: {f.say(changes[f.key])}</Text>
     </View>)}
+    {(now.cosigner_keys ?? []).slice(0, -1).some((k: string) => !now.cosigner_retired?.[k]) && <Text style={s.note}>It also records that the older co-signer key is retired from now on. Locks already made with it keep counting. New ones naming it won't.</Text>}
     <Text style={s.note}>Nothing else changes. It becomes revision {now.revision + 1}, signed by the co-signer key and posted for every member's phone to pick up.</Text>
     {sign.view}
     {msg && <Text style={msg.ok ? s.good : s.error}>{msg.text}</Text>}
@@ -805,28 +805,20 @@ function Destinations({ c, account, onChange }: { c: Extract<Loaded, { ok: true 
     try {
       const prev0 = (await loadSignedFile(c.crowdlock.declaration.sha256))?.file;
       if (!prev0) throw new Error("This Crowdlock's rules aren't signed on this phone yet. Open it again on a good connection, then try once more.");
-      const { entry, at } = nextDestination(destinationsOf(prev0), { address, text });
+      const { entry } = nextDestination(destinationsOf(prev0), { address, text });
       setStep("Your wallet signs to attest it.");
       await ready();
       setStep(account.kind === "ledger" ? `Waiting for your Ledger — unlock it, open ${ledgerAppFor(NETWORK)}, and approve the message it shows.` : "Signing…");
       const signature = await signStatementWith(await signingAccount(account), attestationStatement(entry));
       const attested = { ...entry, attestations: [{ address: account.address, signature }] };
-      const withEntry = (prev: any, e: any) => {
-        const d = destinationsOf(prev);
-        const next = { ...d, updated: at.slice(0, 10), entries: [...(d.entries ?? []), e] };
-        const ch = chainIsIntact(next.entries, rules.instance);
-        const att = attestationsAreValid(e, { attestors: rules.attestors, threshold: rules.threshold, hrp });
-        if (!ch.ok || !att.ok) throw new Error(`That would break the destinations list: ${[ch.reason, att.reason].filter(Boolean).join("; ")}`);
-        return rulesWithDestinations(prev, next);
-      };
-      withEntry(prev0, attested); // checked before any bitcoin is spent on the stamp
+      rulesWithAttested(prev0, attested); // checked before any bitcoin is spent on the stamp
       // The stamp dates it on the chain; until it is in a block, no proposal can use it.
       setStep(account.kind === "ledger" ? "Stamping it on the chain — approve the payment on your Ledger. It pays a small network fee and sends the rest back to this wallet." : "Stamping it on the chain…");
       const feeRate = await chain.feeRate(whileOpen.feeSpeed);
       const tx = await buildStamp({ account: await signingAccount(account), chain, script: stampScript(attested), feeRate });
       await chain.broadcast(tx.hex);
       setStep("Signing it into its rules…");
-      const r = await sign.signInto((prev: any) => withEntry(prev, { ...attested, stamp: tx.txid }));
+      const r = await sign.signInto((prev: any) => rulesWithAttested(prev, { ...attested, stamp: tx.txid }));
       setAddress(""); setText("");
       setMsg({ ok: true, text: `Added, attested and stamped. ${sign.posting(r)} ${c.crowdlock.destination_wait_days ? `A proposal can use it ${c.crowdlock.destination_wait_days} days after the stamp is in a block.` : "A proposal can use it once the stamp is in a block, usually within half an hour."}` });
       onChange();
@@ -978,13 +970,7 @@ function NewDeclarationVersion({ c, onChange }: { c: Extract<Loaded, { ok: true 
   const canonical = canonicalise(text);
   const sha = declarationHash(text);
   const changes = lineChanges(cur.text ?? "", canonical);
-  const problem =
-    !text.trim() ? "Write the new version." :
-    sha === cur.sha256 || c.versions.some((v: any) => v.sha256 === sha) ? "Change the words first: this is the same as a version already published." :
-    !reason.trim() ? "Say in one line why it is changing. Every member reads this first." :
-    /\n/.test(reason) || reason.trim().length > 300 ? "Keep the reason to one line, up to 300 characters." :
-    cur.text?.includes(NO_RETURNS) && !canonical.includes(NO_RETURNS) ? "The line saying nobody receives anything financial must stay, word for word." :
-    null;
+  const problem = versionProblem(c.versions, text, reason);
   const sign = useSignInto(c);
   const publish = async () => {
     setAsking(false); setBusy(true); setMsg(null);

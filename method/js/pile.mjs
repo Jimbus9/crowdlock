@@ -21,6 +21,7 @@
 import { noticeIsGenuine, plausibleCommitments, phaseOf } from "./proposals.mjs";
 import { memberAddressForOwnerKey } from "./verify.mjs";
 import { hrpFor } from "./lockrecord.mjs";
+import { keyWasInUse } from "./counted.mjs";
 
 /** How many commitments signed by its owner are looked at for one lock. */
 export const PER_LOCK = 100;
@@ -37,8 +38,10 @@ const MOST_NOTICES = 200;
  *                { ok: false }; or { unknown: true } if it couldn't be asked
  *   check        async (record) => the full check's verdict
  *   payment      async (record) => what it became, if it was paid
+ *   history      async (address) => { txs, complete }: asked only for a lock
+ *                naming a retired co-signer key (counted.mjs)
  */
-export async function readPile({ crowdlock, register, proposal: p, relayItems, screen, check, payment, ownerPubkey = /** @type {any} */ (null), now = Date.now() }) {
+export async function readPile({ crowdlock, register, proposal: p, relayItems, screen, check, payment, history, ownerPubkey = /** @type {any} */ (null), now = Date.now() }) {
   const hrp = hrpFor(crowdlock?.network);
   const genuine = (n) => { try { return noticeIsGenuine(n, { crowdlock, hash: p.hash, hrp, addressOf: memberAddressForOwnerKey }).ok === true; } catch { return false; } };
   const { items: found, complete } = await relayItems();
@@ -81,7 +84,13 @@ export async function readPile({ crowdlock, register, proposal: p, relayItems, s
     if (n >= PER_LOCK) continue;
     perLock.set(it.record.lock.address, n + 1);
     let v;
-    try { v = await check(it.record); }
+    try {
+      v = await check(it.record);
+      if (v.valid) {
+        const on = (register?.locks ?? []).find((l) => l.address.toLowerCase() === it.record.lock.address.toLowerCase());
+        if (!(await keyWasInUse(on, { crowdlock, register, hrp, now: Math.floor(now / 1000), history }))) v = { valid: false, reason: "its lock was made with a co-signer key that had already been retired" };
+      }
+    }
     catch (e) { pile.uncertain++; pile.refused.push(`a commitment couldn't be checked just now (${String(e?.message ?? e)})`); continue; }
     if (!v.valid) {
       // One that doesn't count now may still be one the co-signer completed
@@ -125,14 +134,21 @@ export async function readPile({ crowdlock, register, proposal: p, relayItems, s
  * happen. So those are left out of the plan before anything is sent (`low`), and
  * the reserve is used instead. It can't help if fees rise after sending starts.
  *
- * Returns { settled, take, sum, ready, low }: `ready` every one that could be
- * sent today, in order.
+ * `keys`: the co-signer keys there are words for, or null for all. A lock can
+ * only be completed with the key it names, and a Crowdlock whose key has been
+ * changed has locks naming each. Those naming one there are no words for are
+ * left out of the plan too (`without`), before anything is sent.
+ *
+ * Returns { settled, take, sum, ready, low, without, needs }: `ready` every one
+ * that could be sent today, in order; `needs` the co-signer keys `take` names.
  */
-export function planFor(pile, target, floor = pile.floor ?? null) {
+export function planFor(pile, target, { floor = pile.floor ?? null, keys = /** @type {any} */ (null) } = {}) {
   const settled = pile.paid + pile.sent;
-  const ready = floor === null ? pile.good : pile.good.filter((g) => g.rate >= floor);
+  const keyOf = (g) => String(g.record?.lock?.cosigner_pubkey ?? "").toLowerCase();
+  const able = keys === null ? pile.good : pile.good.filter((g) => keys.includes(keyOf(g)));
+  const ready = floor === null ? able : able.filter((g) => g.rate >= floor);
   const take = [];
   let sum = settled;
   for (const g of ready) { if (sum >= target) break; take.push(g); sum += g.sats; }
-  return { settled, take, sum, ready, low: pile.good.length - ready.length };
+  return { settled, take, sum, ready, low: able.length - ready.length, without: pile.good.length - able.length, needs: [...new Set(take.map(keyOf))] };
 }

@@ -3,25 +3,29 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Run a Crowdlock from a computer</title>
+<title>Crowdlock from a computer</title>
 <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../../style.css">
 </head>
 <body>
 <main class="wrap">
   <section class="hero">
-    <h1>Run a Crowdlock from a computer</h1>
-    <p class="lede">For founders and co-signers. Start a Crowdlock, change its rules, publish a proposal, or complete a funded one, without the app.</p>
+    <h1>Crowdlock from a computer</h1>
+    <p class="lede">Everything the app does, without the app. Join, lock, commit and take your bitcoin home, or start and look after a Crowdlock of your own.</p>
     <p><a class="btn" href="crowdlock.mjs" download>Download the tool</a></p>
-    <p class="soft small">One file, about 2 MB. It needs <a href="https://nodejs.org/">Node</a> 22 or newer, and nothing else. Supporters don't need it.</p>
+    <p class="soft small">One file, about 2 MB. It needs <a href="https://nodejs.org/">Node</a> 22 or newer, and nothing else. Most people will find the app easier.</p>
   </section>
   <section>
     <h2>Using it</h2>
     <p>Open a terminal in the folder you saved it to, and type:</p>
     <pre>node crowdlock.mjs</pre>
     <p>That lists what it can do. Every job shows you what is about to happen and waits for you to type yes.</p>
-    <p>It asks for the co-signer key's 12 words when it needs them. They don't show as you type, and they are never saved or sent anywhere. Type them only on a computer you trust, and never put them on the line with the command.</p>
-    <p>Adding a destination, a co-signer key or an attestor key still needs the app.</p>
+    <p>It asks for backup words when it needs them. They don't show as you type, and they are never saved or sent anywhere. Type them only on a computer you trust, and never put them on the line with the command.</p>
+    <p>You can join and lock without typing any words, by signing and paying from your own wallet. Committing to a purchase and taking a lock home need the words, because an ordinary wallet can't open a lock. If your words are on a hardware wallet, use the app instead: never type those into a computer.</p>
+  </section>
+  <section>
+    <h2>If everything else is gone</h2>
+    <p>Once its date has passed, a lock can be opened with three things: your backup words, the lock's address, and the Crowdlock's link. No relay, website or app is needed, only a block explorer to send the payment. Keep a copy of this file, and note the address and the link with your words.</p>
   </section>
   <section>
     <h2>Checking your copy</h2>

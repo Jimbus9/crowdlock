@@ -43,7 +43,7 @@ const now = Math.floor(Date.now() / 1000);
 // --- Start -----------------------------------------------------------------
 const words = newCosignerWords(), key = cosignerKeyFromWords(words).publicKey;
 let r = await run([]);
-check("With nothing after it, it says what it does", r.code === 0 && /start a new one/.test(r.out));
+check("With nothing after it, it says what it does", r.code === 0 && /For members[\s\S]*For founders/.test(r.out));
 const answers = ["test", "The Pub Fund", "Buying the Red Lion so it stays a pub.", "THE RED LION DECLARATION", "red.txt"];
 writeFileSync(join(dir, "red.txt"), declarationSkeleton("THE RED LION DECLARATION").replace(/\[Write it here[^\]]*\]/, "We are buying the Red Lion."));
 r = await run(["start"], [...answers, words, "no"]);
@@ -56,34 +56,56 @@ check("Yes signs its rules, posts them and gives its link", r.code === 0 && !!li
 const fp = /c=([0-9a-f]{64})/.exec(link)[1];
 const newest = () => net().events.map((e) => bundleFromEvent(e, fp)).filter(Boolean).sort((a, b) => b.file.revision - a.file.revision)[0];
 
-// Its first member, so there is a register, an attestor key and a destination:
-// the parts that stay the app's.
-const owner = accountFromWords(newWords(), "testnet4"), seller = accountFromWords(newWords(), "testnet4");
-const first = newest();
-const join_ = post(recordEventTemplate({ type: "join", address: owner.address, signature: signStatement(owner, membershipStatement(first.file, 1)) }, fp, now - 100));
+const revision = () => newest().file.revision;
+const confirm = () => { const n = net(); for (const t of n.txs) t.confirmed = true; writeFileSync(NET, JSON.stringify(n)); };
 const txTo = (script, value, n) => { const t = new Transaction(); t.version = 2; t.addInput(Buffer.alloc(32, 7), n); t.addOutput(script, BigInt(value)); return t; };
-const withAttestor = rulesWithAttestorKey(first.file, owner.publicKey);
-const { entry } = nextDestination(destinationsOf(withAttestor), { address: seller.address, text: "the seller" });
-entry.attestations = [{ address: owner.address, signature: signStatement(owner, attestationStatement(entry)) }];
-const stamp = txTo(Buffer.from(stampScript(entry), "hex"), 0, 1); entry.stamp = stamp.getId();
-const list = destinationsOf(withAttestor);
-const second = signFileWith({ file: rulesWithDestinations(withAttestor, { ...list, entries: [entry] }), previous: first, anchor: key, declarations: first.declarations, words });
-add([join_, post(fileEventTemplate(second, now))], [{ hex: stamp.toHex(), confirmed: true }]);
+let salt = 1000;
+const fund = (address, value) => { const t = txTo(baddress.toOutputScript(address, networks.testnet), value, ++salt); add([], [{ hex: t.toHex(), confirmed: true }]); return t; };
+
+// --- Join ----------------------------------------------------------------------
+const ownerWords = newWords(), secondWords = newWords(), owner = accountFromWords(ownerWords, "testnet4"), second = accountFromWords(secondWords, "testnet4"), seller = accountFromWords(newWords(), "testnet4");
+const statement = membershipStatement(newest().file, 1);
+r = await run(["show", link]);
+check("A Crowdlock nobody has joined yet opens, so somebody can be first", r.code === 0 && /Members: 0/.test(r.out), r.out.slice(-300));
+r = await run(["read", link]);
+check("Read prints the declaration and what a member signs", r.code === 0 && r.out.includes(statement) && /We are buying the Red Lion/.test(r.out));
+r = await run(["join", link], [ownerWords, "yes"]);
+check("Joining with a wallet's words", r.code === 0 && /Joined/.test(r.out), r.out.slice(-300));
+r = await run(["join", link], ["", second.address, signStatement(owner, statement), "yes"]);
+check("A signature from the wrong wallet is refused, and nothing is posted", r.code === 1 && /doesn't check/.test(r.out) && net().events.length === 2, r.out.slice(-300));
+r = await run(["join", link], ["", second.address, signStatement(second, statement), "yes"]);
+check("Joining with another wallet: its address and signature, no words", r.code === 0 && /Joined/.test(r.out) && net().events.length === 3, r.out.slice(-300));
+r = await run(["join", link], [ownerWords, "yes"]);
+check("Joining twice is refused", r.code === 1 && /already joined/.test(r.out));
+
+// --- An attestor and a destination ------------------------------------------------
+r = await run(["destination", link], [seller.address, "the seller"]);
+check("With no attestor there can be no destination", r.code === 1 && /no attestors yet/.test(r.out));
+r = await run(["attestor", link], [key, "yes", words]);
+check("The co-signer's own key can't be an attestor", r.code === 1 && /co-signer key/.test(r.out) && revision() === 1);
+r = await run(["attestor", link], [owner.publicKey, "yes", words]);
+check("An attestor is added", r.code === 0 && newest().file.attestor_keys?.[0] === owner.publicKey, r.out.slice(-300));
+fund(owner.address, 50000);
+r = await run(["destination", link], [seller.address, "the seller", ownerWords, "no"]);
+check("A destination is shown first, and no spends nothing", r.code === 1 && /the seller/.test(r.out) && net().txs.length === 1, r.out.slice(-300));
+r = await run(["destination", link], [seller.address, "the seller", ownerWords, "yes", words]);
+check("Yes attests it, stamps it on the chain and signs it in", r.code === 0 && revision() === 3 && newest().file.destinations?.entries?.length === 1 && net().txs.length === 2, r.out.slice(-500));
+confirm();
 
 // --- Show and rules ----------------------------------------------------------
 r = await run(["show", link]);
-check("Show reads it from the relays: its newest revision, its member, its destination", r.code === 0 && /Revision 2/.test(r.out) && /Members: 1\..*Destinations: 1/.test(r.out), r.out);
+check("Show reads it from the relays: its newest revision, its members, its destination", r.code === 0 && /Revision 3/.test(r.out) && /Members: 2\..*Destinations: 1/.test(r.out), r.out);
 r = await run(["rules", link, "fee=3%", "gather=20"], ["yes", words]);
-check("Rules: two changes, shown now and new, signed as the next revision", r.code === 0 && /now: 2%\s+new: 3%/.test(r.out) && newest().file.revision === 3 && newest().file.max_commitment_fee === 0.03 && newest().file.gathering_window_max_days === 20, r.out.slice(-400));
+check("Rules: two changes, shown now and new, signed as the next revision", r.code === 0 && /now: 2%\s+new: 3%/.test(r.out) && revision() === 4 && newest().file.max_commitment_fee === 0.03 && newest().file.gathering_window_max_days === 20, r.out.slice(-400));
 check("…with its destination still inside", newest().file.destinations.entries.length === 1);
 r = await run(["rules", link, "fee=9%"], ["yes", words]);
-check("A fee over 5% is refused, and nothing is signed", r.code === 1 && newest().file.revision === 3, r.out.slice(-200));
+check("A fee over 5% is refused, and nothing is signed", r.code === 1 && revision() === 4, r.out.slice(-200));
 r = await run(["rules", link, "colour=red"], ["yes", words]);
 check("So is a rule it doesn't know", r.code === 1 && /isn't a change this knows/.test(r.out));
 r = await run(["rules", link, "fee=4%"], ["yes", newCosignerWords(), newCosignerWords(), newCosignerWords()]);
-check("Somebody else's words sign nothing", r.code === 1 && /don't make this Crowdlock's co-signer key/.test(r.out) && newest().file.revision === 3);
+check("Somebody else's words sign nothing", r.code === 1 && /don't make this Crowdlock's co-signer key/.test(r.out) && revision() === 4);
 r = await run(["rules", link, "fee=4%"], ["yes", words], { FAKE_OFFLINE: "1" });
-check("With no relay answering it won't sign, in case there is a newer revision", r.code === 1 && /No relay gave its rules/.test(r.out) && newest().file.revision === 3, r.out.slice(-300));
+check("With no relay answering it won't sign, in case there is a newer revision", r.code === 1 && /No relay gave its rules/.test(r.out) && revision() === 4, r.out.slice(-300));
 r = await run(["rules", "https://thekopfund.org/crowdlocks/x.json", "fee=4%"]);
 check("A link to a website's file is refused", r.code === 1 && /can't say what a Crowdlock's rules are/.test(r.out));
 r = await run(["complete", link, ...words.split(" ")]);
@@ -92,10 +114,10 @@ check("Words put after the command are refused, and it says why", r.code === 1 &
 // --- Propose -------------------------------------------------------------------
 const typed = ["1", "The freehold", "The whole pub, from its owner.", "1000", "GBP", "0.0170", "10", "5"];
 r = await run(["propose", link], [...typed, "no"]);
-check("A proposal is shown in full, and no means no", r.code === 1 && /Pays: the seller/.test(r.out) && /1000\.00 GBP/.test(r.out) && newest().file.revision === 3, r.out.slice(-500));
+check("A proposal is shown in full, and no means no", r.code === 1 && /Pays: the seller/.test(r.out) && /1000\.00 GBP/.test(r.out) && revision() === 4, r.out.slice(-500));
 r = await run(["propose", link], [...typed, "yes", words]);
 const p = newest().file.proposals?.proposals?.[0];
-check("Yes signs it into the rules", r.code === 0 && newest().file.revision === 4 && p?.title === "The freehold" && p.destination === seller.address, r.out.slice(-400));
+check("Yes signs it into the rules", r.code === 0 && revision() === 5 && p?.title === "The freehold" && p.destination === seller.address, r.out.slice(-400));
 
 // --- Complete ----------------------------------------------------------------------
 r = await run(["complete", link], ["yes", words]);
@@ -123,8 +145,109 @@ check("…and tells the relays of each", net().events.filter((e) => e.content.in
 r = await run(["complete", link], ["yes", words]);
 check("Run again, there is nothing left to pay", r.code === 1 && /nothing to complete/.test(r.out) && paid() === sent, r.out.slice(-300));
 
+// --- Lock ------------------------------------------------------------------------
+const kinds = (type) => net().events.map((e) => { try { return JSON.parse(e.content); } catch { return {}; } }).filter((x) => x.type === type);
+const holds = (address) => net().txs.map((t) => Transaction.fromHex(t.hex)).flatMap((t) => t.outs).filter((o) => { try { return baddress.fromOutputScript(o.script, networks.testnet) === address; } catch { return false; } }).reduce((n, o) => n + Number(o.value), 0);
+fund(second.address, 900000);
+const longest = String(crowdlock.lock_lengths_years.length);
+r = await run(["lock", link], [longest, newWords()]);
+check("A wallet that hasn't joined can't lock", r.code === 1 && /hasn't joined/.test(r.out), r.out.slice(-300));
+r = await run(["lock", link], [longest, secondWords, "0.00005"]);
+check("Less than the smallest that counts is refused", r.code === 1 && /wouldn't count/.test(r.out), r.out.slice(-300));
+const before = kinds("lock").length;
+r = await run(["lock", link], [longest, secondWords, "0.004", "no"]);
+check("A lock is shown first, and no locks nothing", r.code === 1 && /Network fee/.test(r.out) && kinds("lock").length === before, r.out.slice(-300));
+r = await run(["lock", link], [longest, secondWords, "0.004", "yes"]);
+const locked = kinds("lock").at(-1);
+check("Locking with a wallet's words pays the lock and posts its record, signed", r.code === 0 && locked.owner_pubkey === second.publicKey && !!locked.owner_signature && holds(locked.address) === 400000, r.out.slice(-400));
+check("…and this computer keeps its terms", JSON.parse(readFileSync(STORE, "utf8")).locks?.some((l) => l.address === locked.address));
+confirm();
+{
+  // With another wallet: what to sign and what to pay, no words.
+  const { planLock } = await import("../../method/js/lockplan.mjs"), { lockLine } = await import("../../method/js/lockrecord.mjs");
+  const middle = crowdlock.lock_lengths_years.at(-1);
+  const plan = planLock({ crowdlock, register: { members: [{ n: 1, address: owner.address, signature: signStatement(owner, statement) }], locks: [] }, member: owner.address, years: middle, now });
+  const line = lockLine(fp, { address: plan.address, owner_pubkey: owner.publicKey, cosigner_pubkey: key, locktime: plan.locktime });
+  r = await run(["lock", link], [longest, "", owner.address, signStatement(second, line), "yes"]);
+  check("With another wallet, a signature that doesn't check stops it", r.code === 1 && /doesn't check/.test(r.out), r.out.slice(-300));
+  r = await run(["lock", link], [longest, "", owner.address, signStatement(owner, line), "yes"]);
+  check("With another wallet, it gives the address to pay once the record is posted", r.code === 0 && r.out.includes(plan.address) && kinds("lock").at(-1).address === plan.address && !!kinds("lock").at(-1).owner_signature, r.out.slice(-500));
+}
+r = await run(["record", link], [secondWords]);
+check("Every lock's record already signed: nothing to post again", r.code === 1 && /already has a signed record/.test(r.out), r.out.slice(-300));
+
+// --- Change the co-signer key, then a purchase from locks naming both ---------------
+const nextWords = newCosignerWords(), next = cosignerKeyFromWords(nextWords);
+r = await run(["cosigner", link], [next.xpub, "yes", words, words, words, words]);
+check("Changing the co-signer key needs the new key's words too", r.code === 1 && newest().file.cosigner_keys.length === 1, r.out.slice(-300));
+r = await run(["cosigner", link], [next.xpub, "yes", words, nextWords]);
+check("With both, the old key hands over and is recorded as retired", r.code === 0 && newest().file.cosigner_keys.at(-1) === next.publicKey && Number.isInteger(newest().file.cosigner_retired?.[key]), r.out.slice(-400));
+r = await run(["lock", link], [longest, secondWords, "0.004", "yes"]);
+check("A new lock names the new key", r.code === 0 && kinds("lock").at(-1).cosigner_pubkey === next.publicKey, r.out.slice(-300));
+confirm();
+r = await run(["propose", link], ["1", "The garden", "The garden behind the pub.", "500", "GBP", "0.0075", "10", "5", "yes", nextWords]);
+check("The new key signs a proposal", r.code === 0 && newest().file.proposals.proposals.length === 2, r.out.slice(-400));
+r = await run(["commit", link], ["2", ownerWords, "", "no"]);
+check("A commitment is shown first, and no posts nothing", r.code === 1 && !kinds("commitment").some((x) => x.proposal === newest().file.proposals.proposals[1].hash), r.out.slice(-400));
+r = await run(["commit", link], ["2", secondWords, "1", "", "yes"]);
+check("A member commits a lock", r.code === 0 && /Committed/.test(r.out), r.out.slice(-600));
+r = await run(["commit", link], ["2", secondWords, "", "yes"]);
+check("…and another, the first no longer offered", r.code === 0 && /Committed/.test(r.out), r.out.slice(-600));
+r = await run(["commit", link], ["2", secondWords]);
+check("…and then there is nothing left to commit", r.code === 1 && /already committed/.test(r.out), r.out.slice(-300));
+r = await run(["complete", link], ["yes", "no"]);
+check("Without one key's words, the target isn't reached and nothing is sent", r.code === 1 && /need.* the other key/.test(r.out), r.out.slice(-400));
+const paidBefore = paid();
+r = await run(["complete", link, "--pause", "0"], ["yes", "yes", "yes", words, nextWords, words]);
+check("A purchase from locks naming two co-signer keys is completed, with both keys' words", r.code === 0 && paid() === paidBefore + 2, r.out.slice(-600));
+confirm();
+
+// --- Take it home --------------------------------------------------------------------
+{
+  const co = next.publicKey, past = Math.ceil(now / 86400) * 86400 - 5 * 86400;
+  const l = lockFor({ account: second, cosignerPubkey: co, locktime: past }), to = accountFromWords(newWords(), "testnet4").address;
+  fund(l.address, 250000);
+  r = await run(["home", link], [secondWords, l.address, to, "no"]);
+  check("A lock nobody posted is found from its address alone, its date worked out", r.code === 1 && /0\.00250000 BTC can come home/.test(r.out) && holds(to) === 0, r.out.slice(-500));
+  r = await run(["home", link], ["test", secondWords, l.address, co, to, "no"], { FAKE_OFFLINE: "1", CROWDLOCK_STORE: join(dir, "empty.json") });
+  check("With no relay answering, and a link naming an older co-signer key, it asks for the key the lock names", r.code === 1 && /another co-signer key/.test(r.out) && /0\.00250000 BTC can come home/.test(r.out), r.out.slice(-500));
+  r = await run(["home", `https://crowdlock.org/open/#c=${fp}&k=${co}`], ["test", secondWords, l.address, to, "yes"], { FAKE_OFFLINE: "1", CROWDLOCK_STORE: join(dir, "empty2.json") });
+  check("RELAYS GONE: words, the lock's address and the link are enough to bring it home", r.code === 0 && holds(to) > 240000, r.out.slice(-600));
+  r = await run(["home", link], [secondWords, "", ""]);
+  check("Locks still shut are listed with their dates, and can't be opened", r.code === 1, r.out.slice(-400));
+}
+
+// --- A new version, and a proposal that fell short --------------------------------------
+writeFileSync(join(dir, "v2.txt"), newest().declarations[fp].replace("We are buying the Red Lion.", "We are buying the Red Lion and its garden."));
+r = await run(["version", link, "v2.txt"], ["The garden came up for sale too.", "yes", nextWords]);
+check("A new version of the declaration is published, with what changes shown", r.code === 0 && /\+ .*and its garden/.test(r.out) && newest().file.declaration_versions?.length === 1, r.out.slice(-500));
+r = await run(["read", link]);
+check("…and it is what a new member reads and signs", /and its garden/.test(r.out) && /v2 \(sha256:/.test(r.out), r.out.slice(-300));
+r = await run(["join", link], [secondWords, "yes"]);
+check("A member signs the new version with the same command", r.code === 0 && kinds("join").length === 3, r.out.slice(-300));
+r = await run(["dead", link], ["yes", nextWords]);
+check("Nothing has fallen short, so nothing can be declared dead", r.code === 1 && /nothing to declare dead/.test(r.out), r.out.slice(-300));
+{
+  const { draftProposal } = await import("../src/cosigning.mjs"), { rulesWithProposal } = await import("../src/crowdlocks.mjs");
+  const old = draftProposal(newest().file, { title: "The car park", text: "Behind the pub.", destination: seller.address, price: "100", currency: "GBP", target: "0.5", gatherDays: "2", settleDays: "1" }, Date.now() - 9 * 86400000);
+  const was = newest(), b = signFileWith({ file: rulesWithProposal(was.file, old.p), previous: was, anchor: key, declarations: was.declarations, words: nextWords });
+  add([post(fileEventTemplate(b, Math.floor(Date.now() / 1000)))]);
+  r = await run(["dead", link], ["yes", words, nextWords]);
+  check("One that fell short is, and only the newest key can say so", r.code === 0 && /Those words don't make/.test(r.out) && kinds("notice").length === 1, r.out.slice(-400));
+  r = await run(["show", link]);
+  check("Show then says it, with the total and the co-signer's record", /The car park: declared dead/.test(r.out) && /Locked: [\d.]+ BTC in/.test(r.out) && /Released early by the co-signer: none/.test(r.out), r.out.slice(-700));
+}
+
+// --- Make a key: the one job that shows words. Kept out of what is searched below ---------
+{
+  const kept = everything;
+  r = await run(["key"], ["yes", "", newCosignerWords()]);
+  check("Making a key: words typed back wrongly are caught", r.code === 1 && /aren't the words that were shown/.test(r.out) && (r.out.match(/^ +\d+\. [a-z]+$/gm) ?? []).length === 12, r.out.slice(-200));
+  everything = kept;
+}
+
 // --- The words ------------------------------------------------------------------------
-const run3 = (t) => { const w = words.split(" "); return w.slice(0, 10).some((_, i) => t.includes(w.slice(i, i + 3).join(" "))); };
+const run3 = (t) => [words, ownerWords, secondWords, nextWords].some((x) => { const w = x.split(" "); return w.slice(0, 10).some((_, i) => t.includes(w.slice(i, i + 3).join(" "))); });
 check("The words are never printed, kept or posted", !run3(everything) && !run3(readFileSync(STORE, "utf8")) && !run3(readFileSync(NET, "utf8")));
 
 console.log("-".repeat(84));

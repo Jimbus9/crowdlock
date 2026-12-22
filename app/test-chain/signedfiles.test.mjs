@@ -250,7 +250,8 @@ reset(); onRelays = [born];
 check("With no link and no anchor, a Crowdlock with no website doesn't open", !(await loadCrowdlock(idFor(fp), async () => new Response("", { status: 404 }))).ok);
 
 // --- Look after jobs with no GitHub ---------------------------------------
-const withKeyB2 = rulesWithCosignerKey(born.file, keyB);
+const withKeyB2 = rulesWithCosignerKey(born.file, keyB, null, 1790000000);
+check("Adding a co-signer key records when the older one was retired", withKeyB2.cosigner_retired[keyA] === 1790000000 && !(keyB in withKeyB2.cosigner_retired));
 check("Adding a co-signer key puts it last, keeping the others", withKeyB2.cosigner_keys.at(-1) === keyB && withKeyB2.cosigner_keys.length === born.file.cosigner_keys.length + 1);
 let dupKey = ""; try { rulesWithCosignerKey(born.file, keyA); } catch (e) { dupKey = e.message; }
 check("…and the same key twice is refused", /already/.test(dupKey));
@@ -301,12 +302,31 @@ check("…and its text travels with the signed rules, so members see it", afterV
   const years = { ...at, network: "testnet4", lock_lengths_years: [1, 3, 5] };
   check("A long lock length can be dropped, and a shorter one added", no(years, { lock_lengths_years: [1, 3] }) === "" && no(years, { lock_lengths_years: [0.5, 1, 3] }) === "", no(years, { lock_lengths_years: [1, 3] }));
   check("…but the shortest can't be taken away: locks made at it would stop counting", /can't be taken away/.test(no(years, { lock_lengths_years: [3, 5] })));
+  check("The smallest amount that counts can be lowered, never raised", no(at, { minimum_counted_lock_sats: at.minimum_counted_lock_sats - 1 }) === "" && /can't be raised/.test(no(at, { minimum_counted_lock_sats: at.minimum_counted_lock_sats + 1 })));
+  {
+    const { cosigner_retired: _had, ...older } = at, once = rulesWithSettings(older, { max_commitment_fee: 0.05 }, 1790000000);
+    check("Changing any rule gives an older key with no retirement on record one…", once.cosigner_retired[keyA] === 1790000000 && !(keyB in once.cosigner_retired));
+    check("…and never moves one already written", rulesWithSettings({ ...once, revision: 9 }, { name: "Another name" }, 1890000000).cosigner_retired[keyA] === 1790000000);
+  }
   check("Swapping every relay at once is refused", /Keep at least one/.test(no(at, { relays: ["wss://new.example"] })));
   const spare = at.spare_relays?.[0];
   const moved = rulesWithSettings(at, { relays: [at.relays[0], spare] });
   check("A spare made live is no longer listed as spare", moved.relays.includes(spare) && !moved.spare_relays.includes(spare));
 }
 ANCHORS[fp] = savedAnchor;
+
+// --- Just started: no member yet (found 22 December 2026) -------------------
+{
+  const saved = ANCHORS[fp]; ANCHORS[fp] = keyA;
+  const nobody = async () => new Response("", { status: 404 });
+  const with_ = async (r) => { reset(); onRelays = [born]; records = r; linked[fp] = keyA; return loadCrowdlock(idFor(fp), nobody); };
+  const first = await with_(Object.assign([], { answered: 5, asked: 8 }));
+  check("A Crowdlock nobody has joined yet opens, with an empty register", first.ok && first.register.members.length === 0 && first.statement.length > 20, first.problems?.[0] ?? "");
+  check("…and that empty register isn't kept", !savedRegisters[fp]);
+  const few = await with_(Object.assign([], { answered: 3, asked: 8 }));
+  check("With fewer than half its relays answering, none found proves nothing", !few.ok && /no copy of its register/.test(few.problems[0]), few.problems?.[0] ?? "OPENED");
+  ANCHORS[fp] = saved; if (saved === undefined) delete ANCHORS[fp];
+}
 
 // --- Find: Crowdlocks read from their signed rules ------------------------
 {

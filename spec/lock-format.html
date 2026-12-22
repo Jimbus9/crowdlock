@@ -224,7 +224,7 @@ than earlier, not expect the register to keep their secret.</p>
 <tr><td><code>address</code></td><td>The lock address</td></tr>
 <tr><td><code>member</code></td><td>The address the owner key hashes to — the member who owns it</td></tr>
 <tr><td><code>owner_pubkey</code></td><td>The owner&#39;s compressed public key, hex</td></tr>
-<tr><td><code>cosigner_pubkey</code></td><td>The co-signer key the lock names, hex. Must be one of this Crowdlock&#39;s <code>cosigner_keys</code>; a new lock must name the newest (the last), and older keys only keep counting the locks already made with them</td></tr>
+<tr><td><code>cosigner_pubkey</code></td><td>The co-signer key the lock names, hex. Must be one of this Crowdlock&#39;s <code>cosigner_keys</code>; a new lock should name the newest (the last). One naming an older key counts only if it was first paid before that key was retired (counting rule, &quot;Locks under a retired key&quot;)</td></tr>
 <tr><td><code>locktime</code></td><td>The locktime as a number</td></tr>
 <tr><td><code>unlocks</code></td><td>The same date written as <code>YYYY-MM-DD</code>, for reading at a glance</td></tr>
 <tr><td><code>submitted</code></td><td>When it was published</td></tr>

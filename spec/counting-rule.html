@@ -37,7 +37,7 @@
 <p><strong>Version 1 · 24 October 2026</strong></p>
 <p><strong>11 November 2026:</strong> no total of lapsed money is published (it was to be published separately). The counted total is unchanged.</p>
 <p><strong>17 November 2026:</strong> says what had been assumed: a record on the register is counted only if it really is a lock of this Crowdlock, and a lock&#39;s member is worked out from its owner key, never read from the record.</p>
-<p><strong>22 December 2026:</strong> a lock counts only if it was made to run for at least the shortest length its Crowdlock offers (&quot;The shortest lock that counts&quot;).</p>
+<p><strong>22 December 2026:</strong> a lock counts only if it was made to run for at least the shortest length its Crowdlock offers (&quot;The shortest lock that counts&quot;), and not if it was made with a co-signer key already retired (&quot;Locks under a retired key&quot;).</p>
 <p>How every number this movement publishes is computed. Two people applying this
 document to the same public data must reach the same answer. If they do not,
 this document is at fault and should be corrected.</p>
@@ -79,7 +79,8 @@ chase renewals can compute it for itself.</p>
 <h2 id="the-committed-total">The committed total</h2>
 <pre><code>committed = Σ (confirmed balance of every lock address in state &quot;locked&quot;
                whose balance is at least the minimum, and which was made
-               to run for at least the shortest length on offer)
+               to run for at least the shortest length on offer,
+               with a co-signer key not yet retired)
 </code></pre>
 <ul>
 <li>Balances are read from the blockchain at a stated moment, and the moment is
@@ -148,6 +149,16 @@ lock and add a large one in its last week. They would have to have planned it
 most of a year ahead, and the chain shows it.</p>
 <p><strong>The shortest length can&#39;t be raised later.</strong> Locks already made at it would
 stop counting. Software should refuse to sign rules that do it.</p>
+<h2 id="locks-under-a-retired-key">Locks under a retired key</h2>
+<p>A Crowdlock can change its co-signer key. The older key stays listed, so locks
+already made with it go on counting. The signed rules record when each older key
+was retired (<code>cosigner_retired</code>), and <strong>a lock naming one counts only if its first
+bitcoin arrived before that</strong>, or within a day after, for a payment already on its
+way. Otherwise whoever came by a retired key could make locks that count and open
+them early. Such a lock can&#39;t back a purchase either.</p>
+<p>It is measured from the chain, with the same allowances as the shortest lock:
+top-ups, what a purchase leaves over, and a history too long to read don&#39;t
+disqualify one. A key with no time against it has no limit.</p>
 <h2 id="the-member-count">The member count</h2>
 <p>Two different numbers, and they must never be conflated.</p>
 <p><strong>Signatories</strong> — registrations that verify. Costs nothing to obtain, so it is

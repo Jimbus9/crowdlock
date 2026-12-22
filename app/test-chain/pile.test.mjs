@@ -119,6 +119,41 @@ check("…and they cost the explorer one question about the lock's coins, not 40
   check("A payment sent is still seen among the junk, once the coin has left the lock", p.sentCount === 1 && p.count === 0 && p.sent > 59000 && p.uncertain === 0, JSON.stringify([p.sentCount, p.count, p.uncertain]));
 }
 
+// A purchase backed by locks under two co-signer keys, because the key was
+// changed after some were made. (Found 22 December 2026: with one key's words
+// the other's commitments were skipped, the plan then differed from the one
+// confirmed, and it could never be completed.)
+{
+  const newWords_ = newCosignerWords(), newKey = cosignerKeyFromWords(newWords_).publicKey;
+  const retired = now - 20 * day;
+  const changed = { ...crowdlock, cosigner_keys: [coKey, newKey], cosigner_retired: { [coKey]: retired } };
+  const a = lockOf(501), b = lockFor({ account: owner, cosignerPubkey: newKey, locktime: now + 300 * day + 502 });
+  register.locks.push(regLock(a), regLock(b));
+  const commitWith = async (l, v) => (await buildCommitment({ account: owner, chain, lock: l, coin: fund(l.address, v), proposalHash: proposal.hash, destination: proposal.destination, amount: "all", feeRate: 1, maxFee: 0.02 })).record;
+  const ra = await commitWith(a, 60000), rb = await commitWith(b, 60000);
+  // The older lock's first bitcoin arrived 5 days ago on this chain; 30 days ago when `early`.
+  const pileWith = (early) => readPile({
+    crowdlock: changed, register, proposal, relayItems: async () => ({ items: [post(ra, T0), post(rb, T0 + 1)], complete: true }),
+    screen: (records) => signedByOwners({ records, chain, network: NET, known: new Map() }),
+    check: (record) => checkCommitment({ record, crowdlock: changed, proposal, destinations, chain, network: NET }),
+    payment: (record) => commitmentPayment({ record, chain, crowdlock: changed, proposal, network: NET }),
+    history: async (x) => ({ txs: (await chain.txs(x)).map((t) => (early ? { ...t, status: { ...t.status, block_time: now - 30 * day } } : t)), complete: true }),
+  });
+  const late = await pileWith(false), p2 = await pileWith(true);
+  check("A commitment from a lock made after its co-signer key was retired isn't counted", late.count === 1 && late.good[0].record.tx === rb.tx && /already been retired/.test(late.refused.join()), late.refused.join("; "));
+  check("One from a lock made before is, beside those under the new key", p2.count === 2);
+  const plan = planFor(p2, 100000);
+  check("The plan says which keys' words it needs", plan.needs.length === 2 && plan.needs.includes(coKey) && plan.needs.includes(newKey));
+  const only = planFor(p2, 100000, { keys: [newKey] });
+  check("Without one key's words, its commitments are left out before anything is sent", only.without === 1 && only.needs.join() === newKey && only.sum < 100000);
+  const ask = (words) => commitmentsToComplete({ words, records: plan.ready.map((g) => g.record), crowdlock: changed, register, proposal, destinations, chain, network: NET });
+  check("With one key's words alone it falls short, and nothing is done", (await ask(newWords_)).ok === false);
+  const both = await ask([newWords_, coWords]);
+  check("With both, the plan is exactly the one confirmed", both.ok && both.still.length === 2 && both.still.every((x) => plan.take.some((g) => g.record.tx === x.tx)), both.problems.join("; "));
+  const r = await completeAndSend({ words: [newWords_, coWords], records: both.still, chain, sleep: async () => {} });
+  check("…and every one is completed, each with its own lock's key", r.sent === 2 && r.stopped === null, r.stopped ?? "");
+}
+
 // A big purchase: more commitments than used to be sent at once.
 {
   const records = [];

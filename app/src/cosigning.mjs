@@ -4,14 +4,17 @@
 // Keys are only ever touched by the wallet module, which this calls.
 
 import {
-  checkCommitment, commitmentPayment, signedByOwners, commitmentsToComplete, completeAndSend,
+  checkCommitment, commitmentPayment, signedByOwners, commitmentsToComplete, completeAndSend, commitmentCoin, xpubForKey,
 } from "./wallet/core.mjs";
 import { readPile, planFor } from "../../method/js/pile.mjs";
+import { readHistory } from "../../method/js/release.mjs";
 import { canonicalAddress } from "../../method/js/verify.mjs";
-import { currentVersion } from "../../method/js/crowdlock.mjs";
-import { proposalHash, fieldsOf, destinationIsPermitted, attestorsOf } from "../../method/js/proposals.mjs";
+import { currentVersion, declarationHash, canonicalise } from "../../method/js/crowdlock.mjs";
+import { proposalHash, fieldsOf, destinationIsPermitted, attestorsOf, chainIsIntact, attestationsAreValid, settleMargin } from "../../method/js/proposals.mjs";
 import { hrpFor } from "../../method/js/lockrecord.mjs";
 import { fetchCommitments, postCommitment } from "./relays.mjs";
+import { destinationsOf, rulesWithDestinations, locksOnRegister } from "./crowdlocks.mjs";
+import { NO_RETURNS } from "./start.mjs";
 
 /** How many decimal places a currency is written with. */
 export function minorDigits(currency) {
@@ -85,11 +88,63 @@ export async function pileOf({ loaded, proposal, chain, network, ownerPubkey = /
     screen: (records) => signedByOwners({ records, chain, network }),
     check: (record) => checkCommitment({ record, crowdlock, proposal, destinations, chain, network }),
     payment: (record) => commitmentPayment({ record, chain, crowdlock, proposal, network }),
+    history: (a) => readHistory(() => chain.txs(a), (last) => chain.txsAfter(a, last)),
     ownerPubkey,
   });
   // What the network takes today matters only once there is enough to send.
   const met = pile.sats + pile.paid + pile.sent >= proposal.target.sats;
   return { ...pile, floor: met ? await chain.feeFloor().catch(() => null) : null };
+}
+
+/**
+ * The rules with an attested destination added to the list, every check made
+ * first: the list still chains, and enough of this Crowdlock's own attestors
+ * have signed. Throws, saying why, if not.
+ */
+export function rulesWithAttested(previousFile, entry) {
+  const hrp = hrpFor(previousFile.network), rules = attestorsOf(previousFile, hrp), list = destinationsOf(previousFile);
+  const next = { ...list, updated: entry.added.slice(0, 10), entries: [...(list.entries ?? []), entry] };
+  const chained = chainIsIntact(next.entries, rules.instance);
+  const attested = attestationsAreValid(entry, { attestors: rules.attestors, threshold: rules.threshold, hrp });
+  if (!chained.ok || !attested.ok) throw new Error(`That would break the destinations list: ${[chained.reason, attested.reason].filter(Boolean).join("; ")}`);
+  return rulesWithDestinations(previousFile, next);
+}
+
+/** Why this can't be published as the next version of a declaration, or null. `versions`: those there are, as loadCrowdlock gives them. */
+export function versionProblem(versions, text, reason) {
+  const current = versions[versions.length - 1], sha = declarationHash(text);
+  return !text.trim() ? "Write the new version."
+    : versions.some((v) => v.sha256 === sha) ? "Change the words first: this is the same as a version already published."
+    : !reason.trim() ? "Say in one line why it is changing. Every member reads this first."
+    : /\n/.test(reason) || reason.trim().length > 300 ? "Keep the reason to one line, up to 300 characters."
+    : current.text?.includes(NO_RETURNS) && !canonicalise(text).includes(NO_RETURNS) ? "The line saying nobody receives anything financial must stay, word for word."
+    : null;
+}
+
+/**
+ * The coins in a member's locks that can be committed to a proposal, largest
+ * first: { coins: [{ lock, coin }], already }. A lock that opens before the
+ * proposal's settling ends, or within a week after, can't back it: its owner
+ * could take the money home first. A coin already committed to it can't be
+ * committed to it again (`already` counts those).
+ */
+export async function coinsToCommit({ loaded, proposal: p, account, chain, network }) {
+  const committed = new Set();
+  try {
+    const pile = await pileOf({ loaded, proposal: p, chain, network, ownerPubkey: account.publicKey });
+    for (const m of pile.mine) { const k = commitmentCoin(m.record); if (k) committed.add(k); }
+  } catch {}
+  const coins = [], now = Math.floor(Date.now() / 1000);
+  let already = 0;
+  for (const l of locksOnRegister(loaded.register, account.address, loaded.crowdlock)) {
+    if (l.locktime <= now || l.locktime <= Date.parse(p.settles_by) / 1000 + settleMargin(loaded.crowdlock.network)) continue;
+    for (const coin of (await chain.utxos(l.address)).filter((u) => u.confirmed)) {
+      if (committed.has(`${coin.txid}:${coin.vout}`)) { already++; continue; }
+      coins.push({ lock: { ...l, cosignerXpub: xpubForKey(loaded.crowdlock, l.cosignerPubkey) }, coin });
+    }
+  }
+  coins.sort((a, b) => b.coin.value - a.coin.value);
+  return { coins, already };
 }
 
 const btc = (sats) => `${(Number(sats) / 1e8).toFixed(8)} BTC`;
@@ -105,12 +160,14 @@ const btc = (sats) => `${(Number(sats) / 1e8).toFixed(8)} BTC`;
  *   load        async () => the Crowdlock, loaded afresh
  *   proposal    the proposal as it was shown
  *   take        the commitments confirmed (planFor(...).take)
- *   words       async () => the co-signer key's words, asked for only once
- *               everything else has checked
+ *   words       async (keys) => a list: the words of each of these co-signer
+ *               keys, asked for only once everything else has checked
+ *   keys        the co-signer keys there are words for, as the plan was made
+ *               with (planFor), or null for all
  *
  * Returns { ok, sent, words, text }: `text` says what happened, in plain words.
  */
-export async function settleProposal({ load, proposal: p, take, words: askWords, chain, network, fetch = fetchCommitments, post = postCommitment, onProgress = /** @type {any} */ (undefined), options = {} }) {
+export async function settleProposal({ load, proposal: p, take, keys = /** @type {any} */ (null), words: askWords, chain, network, fetch = fetchCommitments, post = postCommitment, onProgress = /** @type {any} */ (undefined), options = {} }) {
   const stop = (text) => ({ ok: false, sent: 0, words: null, text });
   let fresh, fp, pile;
   try {
@@ -126,10 +183,11 @@ export async function settleProposal({ load, proposal: p, take, words: askWords,
   if (pile.unreadable) return stop(`Nothing was completed: ${pile.unreadable}.`);
   if (pile.uncertain) return stop("Nothing was completed: some commitments or payments couldn't be checked just now. Check again and try once more.");
   if (pile.floor === null && pile.sats + pile.paid + pile.sent >= fp.target.sats) return stop("Nothing was completed: the lowest fee the network takes today couldn't be read. Try again in a few minutes.");
-  const { settled, ready, low } = planFor(pile, fp.target.sats);
-  // The words now, once, for every signature below.
+  const { settled, ready, low } = planFor(pile, fp.target.sats, { keys });
+  // The words now, once, for every signature below: those of each key the
+  // confirmed plan needs.
   let words;
-  try { words = await askWords(); } catch (e) { return stop(String(e?.message ?? e)); }
+  try { words = await askWords([...new Set(take.map((g) => String(g.record.lock.cosigner_pubkey).toLowerCase()))]); } catch (e) { return stop(String(e?.message ?? e)); }
   // Every commitment checked again, with these words, in order; the total added
   // up again. Short of the target, nothing is done.
   let again;

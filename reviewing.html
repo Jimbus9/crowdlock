@@ -304,6 +304,14 @@ the lock opens, even after its proposal closes or fails.</li>
 <li><strong>A register put together from posts can&#39;t be &quot;rewritten&quot;.</strong> Readers warned that it had been when an earlier lock appeared or went. One junk post dated early set that off on every phone, for good. The warning is gone; every lock a reader has seen holding bitcoin is still checked for early release, listed or not (<code>locksToWatch</code> in <code>method/js/release.mjs</code>).</li>
 </ul>
 </li>
+<li><strong>A co-signer key can be retired for good.</strong> The signed rules record when, and a lock first paid after it, naming that key, neither counts nor backs a purchase (<code>keyWasInUse</code> in <code>method/js/counted.mjs</code>). The inbox used to refuse new ones.</li>
+<li><strong>The smallest amount that counts can&#39;t be raised, nor the shortest length,</strong> by the app or the tool: locks already made would stop counting.</li>
+<li><strong>The command-line tool now does every job the app does</strong> (<code>method/tool/</code>), a member&#39;s included.</li>
+</ul>
+<p>Two more mistakes, found by its author on 22 December 2026 while giving the tool those jobs, and fixed:</p>
+<ul>
+<li><strong>A purchase from locks naming two co-signer keys could never be completed.</strong> After a key is changed, older locks name the old one. The co-signer gave one key&#39;s words, the other key&#39;s commitments were skipped, and the plan then never matched the one confirmed. Each key&#39;s words are now asked for, or its commitments left out before anything is planned.</li>
+<li><strong>A Crowdlock nobody had joined yet couldn&#39;t be opened,</strong> so nobody could be first. No records found was taken for no answer. When at least half its relays answer and none has a record, it opens empty.</li>
 </ul>
 <p>Three mistakes in this code, found by its author on 21 December 2026, reproduced, and fixed with tests that fail on the old code:</p>
 <ul>
@@ -333,7 +341,7 @@ the lock opens, even after its proposal closes or fails.</li>
 </li>
 <li><p><strong>Tiny coins left at an address stay there.</strong> The app leaves out coins that cost more to spend than they hold. Sending part of a balance at a very low fee rate can still be refused when hundreds of small coins are present; sending all of it, or a higher fee rate, works.</p>
 </li>
-<li><p><strong>The total can still be made to jump by somebody who plans it.</strong> A lock counts only if it was made to run for at least the shortest length on offer, measured from its first payment (<code>method/js/counted.mjs</code>). Somebody could put a small amount into a one-year lock, add a large one in its last week, and take it all home days later. A lock whose history is too long to read in full (more than 1,000 payments) is counted without this check, because anybody can send payments to somebody else&#39;s lock.</p>
+<li><p><strong>The total can still be made to jump by somebody who plans it.</strong> A lock counts only if it was made to run for at least the shortest length on offer, measured from its first payment (<code>method/js/counted.mjs</code>). Somebody could put a small amount into a one-year lock, add a large one in its last week, and take it all home days later. A lock whose history is too long to read in full (more than 1,000 payments) is counted without this check, and without the one on retired co-signer keys, because anybody can send payments to somebody else&#39;s lock.</p>
 </li>
 <li><p><strong>A lock dated from 19 January 2038 cannot be taken home by the app.</strong> Its key module cannot build one. The app and the website offer nothing that long: a three-year lock would reach that date from early 2035. One made by hand can be, and it is counted.</p>
 </li>

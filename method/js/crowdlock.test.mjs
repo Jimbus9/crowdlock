@@ -110,6 +110,10 @@ refuses("More xpubs than co-signer keys",
   checkCrowdlock({ ...kop, cosigner_keys: [], cosigner_xpubs: [X] }), "more xpubs");
 refuses("The same xpub twice",
   checkCrowdlock({ ...kop, cosigner_keys: [K("ab"), K("cd")], cosigner_xpubs: [X, X] }), "same xpub twice");
+const two = { ...kop, cosigner_keys: [K("ab"), K("cd")] };
+check("An older co-signer key may carry the time it was retired", checkCrowdlock({ ...two, cosigner_retired: { [K("ab")]: 1790000000 } }).ok);
+refuses("…but not the one new locks use", checkCrowdlock({ ...two, cosigner_retired: { [K("cd")]: 1790000000 } }), "not one of its older");
+refuses("…nor a time that isn't one", checkCrowdlock({ ...two, cosigner_retired: { [K("ab")]: "2026-12-22" } }), "whole seconds");
 { const { relays, spare_relays, ...noRelays } = kop;
   refuses("One with no relays: its rules would have nowhere to live", checkCrowdlock(noRelays, { declarationText: decl }), "relays must be"); }
 refuses("A threshold larger than the number of attestors",

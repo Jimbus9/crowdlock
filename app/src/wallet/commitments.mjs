@@ -491,10 +491,11 @@ export function commitmentCoin(record) {
 }
 
 /**
- * Which of these commitments the co-signer key these words make can
+ * Which of these commitments the co-signer keys these words make can
  * complete, and what they add up to. A Crowdlock may list more than one
  * co-signer key, and a commitment can only be completed with the key its own
- * lock names. Those the typed words cannot complete are left out of the sum
+ * lock names: `words` is one key's, or a list, one entry for each key.
+ * Those the typed words cannot complete are left out of the sum
  * BEFORE anything is signed: counted, then skipped, they would leave honest
  * members' money paid towards a purchase that stays short.
  *
@@ -502,7 +503,7 @@ export function commitmentCoin(record) {
  * already paid plus what `still` commits) reaches the proposal's target.
  */
 export async function commitmentsToComplete({ words, records, crowdlock, register = null, proposal, destinations, chain, network, alreadyPaid = 0 }) {
-  const key = cosignerKeyFromWords(words).publicKey;
+  const keys = [words].flat().map((w) => cosignerKeyFromWords(w).publicKey);
   // `records` come in the order they were submitted. They are taken in that
   // order until the target is met, and no further: anything past it is held
   // in reserve, and a reserve one is used only if one ahead of it no longer
@@ -511,7 +512,7 @@ export async function commitmentsToComplete({ words, records, crowdlock, registe
   let total = alreadyPaid;
   for (const record of records) {
     if (total >= proposal.target.sats) break;
-    if (String(record?.lock?.cosigner_pubkey ?? "").toLowerCase() !== key) {
+    if (!keys.includes(String(record?.lock?.cosigner_pubkey ?? "").toLowerCase())) {
       problems.push("A commitment's lock names a co-signer key these words don't make, so they can't complete it and it isn't counted.");
       continue;
     }
@@ -631,14 +632,19 @@ export async function commitmentPayment({ record, chain, crowdlock = null, propo
  * The co-signer's half, at settlement: complete a checked commitment with the
  * co-signer key these words make (m/84'/0'/0'/0/0, as everywhere). The
  * signature is the library's, over the library's sighash; the witness is laid
- * out in the commitment format's fixed shape. Returns the finished
+ * out in the commitment format's fixed shape. `words` may be a list, one entry
+ * for each co-signer key: the one this lock names is used. Returns the finished
  * transaction's hex, ready to broadcast. The words are not kept.
  */
 export async function completeCommitmentWith({ words, record, chain }) {
-  const tidy = tidyWords(words);
-  if (!wordsAreValid(tidy)) throw new Error("those are not valid backup words — check the spelling and the order");
-  const node = BIP32.fromSeed(mnemonicToSeedSync(tidy), networks.bitcoin).derivePath(COSIGNER_PATH);
-  if (toHex(node.publicKey) !== String(record.lock.cosigner_pubkey).toLowerCase()) {
+  let node = null;
+  for (const w of [words].flat()) {
+    const tidy = tidyWords(w);
+    if (!wordsAreValid(tidy)) throw new Error("those are not valid backup words — check the spelling and the order");
+    const n = BIP32.fromSeed(mnemonicToSeedSync(tidy), networks.bitcoin).derivePath(COSIGNER_PATH);
+    if (toHex(n.publicKey) === String(record.lock.cosigner_pubkey).toLowerCase()) { node = n; break; }
+  }
+  if (!node) {
     throw new Error("these words don't make this lock's co-signer key");
   }
   const L = record.lock;

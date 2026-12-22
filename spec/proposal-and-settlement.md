@@ -356,12 +356,13 @@ which is why this risk is stated in "Fees" below and is not closed by it.
 ### What the co-signer adds up before signing
 
 Before completing anything the co-signer checks every commitment again and
-adds the total up again, from those that still pass **and that the key in
-hand can complete**. A lock names one co-signer key, and a Crowdlock may list
-more than one (an older key stays listed so its locks keep counting). A
-commitment whose lock names another key cannot be completed with this one. It
-is left out of the sum, and if what is left falls short of the target, nothing
-is completed. Completing the ones that can be and skipping the rest would send
+adds the total up again, from those that still pass **and that the keys in
+hand can complete**. A lock names one co-signer key, and a Crowdlock whose key has
+been changed has locks naming each. So one purchase may need more than one key,
+and the co-signer needs the words of every key the plan's locks name. A
+commitment whose lock names a key there are no words for is left out of the sum
+and the reserve used in its place. If what is left falls short of the target,
+nothing is completed. Completing the ones that can be and skipping the rest would send
 members' money to a purchase that stays short.
 
 ### The target is outside the hash, so it is watched

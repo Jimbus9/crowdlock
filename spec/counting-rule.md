@@ -6,7 +6,7 @@
 
 **17 November 2026:** says what had been assumed: a record on the register is counted only if it really is a lock of this Crowdlock, and a lock's member is worked out from its owner key, never read from the record.
 
-**22 December 2026:** a lock counts only if it was made to run for at least the shortest length its Crowdlock offers ("The shortest lock that counts").
+**22 December 2026:** a lock counts only if it was made to run for at least the shortest length its Crowdlock offers ("The shortest lock that counts"), and not if it was made with a co-signer key already retired ("Locks under a retired key").
 
 How every number this movement publishes is computed. Two people applying this
 document to the same public data must reach the same answer. If they do not,
@@ -60,7 +60,8 @@ chase renewals can compute it for itself.
 ```
 committed = Σ (confirmed balance of every lock address in state "locked"
                whose balance is at least the minimum, and which was made
-               to run for at least the shortest length on offer)
+               to run for at least the shortest length on offer,
+               with a co-signer key not yet retired)
 ```
 
 - Balances are read from the blockchain at a stated moment, and the moment is
@@ -138,6 +139,19 @@ most of a year ahead, and the chain shows it.
 
 **The shortest length can't be raised later.** Locks already made at it would
 stop counting. Software should refuse to sign rules that do it.
+
+## Locks under a retired key
+
+A Crowdlock can change its co-signer key. The older key stays listed, so locks
+already made with it go on counting. The signed rules record when each older key
+was retired (`cosigner_retired`), and **a lock naming one counts only if its first
+bitcoin arrived before that**, or within a day after, for a payment already on its
+way. Otherwise whoever came by a retired key could make locks that count and open
+them early. Such a lock can't back a purchase either.
+
+It is measured from the chain, with the same allowances as the shortest lock:
+top-ups, what a purchase leaves over, and a history too long to read don't
+disqualify one. A key with no time against it has no limit.
 
 ## The member count
 

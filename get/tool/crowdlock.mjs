@@ -24,9 +24,9 @@ var __export = (target, all) => {
 };
 var __copyProps = (to, from, except, desc) => {
   if (from && typeof from === "object" || typeof from === "function") {
-    for (let key of __getOwnPropNames(from))
-      if (!__hasOwnProp.call(to, key) && key !== except)
-        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+    for (let key2 of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key2) && key2 !== except)
+        __defProp(to, key2, { get: () => from[key2], enumerable: !(desc = __getOwnPropDesc(from, key2)) || desc.enumerable });
   }
   return to;
 };
@@ -51,13 +51,13 @@ function anumber2(n, title = "") {
     throw new RangeError(atitle(title) + "expected integer >= 0, got " + n);
   return n;
 }
-function abytes2(value2, length2, title = "") {
-  if (isBytes3(value2) && (length2 === void 0 || value2.length === length2))
+function abytes2(value2, length3, title = "") {
+  if (isBytes3(value2) && (length3 === void 0 || value2.length === length3))
     return value2;
-  if (length2 !== void 0)
-    anumber2(length2, "length");
+  if (length3 !== void 0)
+    anumber2(length3, "length");
   const bytes2 = isBytes3(value2);
-  const ofLen = length2 !== void 0 ? ` of length ${length2}` : "";
+  const ofLen = length3 !== void 0 ? ` of length ${length3}` : "";
   const got = bytes2 ? `length=${value2.length}` : `type=${typeof value2}`;
   const message = atitle(title) + "expected Uint8Array" + ofLen + ", got " + got;
   if (!bytes2)
@@ -238,9 +238,9 @@ var init_hmac = __esm({
       canXOF = false;
       finished = false;
       destroyed = false;
-      constructor(hash, key) {
+      constructor(hash, key2) {
         ahash(hash);
-        abytes2(key, void 0, "key");
+        abytes2(key2, void 0, "key");
         this.iHash = hash.create();
         if (typeof this.iHash.update !== "function")
           throw new Error("expected Hash instance");
@@ -248,7 +248,7 @@ var init_hmac = __esm({
         this.outputLen = this.iHash.outputLen;
         const blockLen = this.blockLen;
         const pad = new Uint8Array(blockLen);
-        pad.set(key.length > blockLen ? hash.create().update(key).digest() : key);
+        pad.set(key2.length > blockLen ? hash.create().update(key2).digest() : key2);
         for (let i3 = 0; i3 < pad.length; i3++)
           pad[i3] ^= 54;
         this.iHash.update(pad);
@@ -301,8 +301,8 @@ var init_hmac = __esm({
       }
     };
     hmac = /* @__PURE__ */ (() => {
-      const hmac_ = ((hash, key, message) => new _HMAC(hash, key).update(message).digest());
-      hmac_.create = (hash, key) => new _HMAC(hash, key);
+      const hmac_ = ((hash, key2, message) => new _HMAC(hash, key2).update(message).digest());
+      hmac_.create = (hash, key2) => new _HMAC(hash, key2);
       return hmac_;
     })();
   }
@@ -450,10 +450,10 @@ var init_md = __esm({
         return res;
       }
       _cloneIntoMeta(to) {
-        const { buffer, length: length2, finished, destroyed, pos } = this;
+        const { buffer, length: length3, finished, destroyed, pos } = this;
         to.destroyed = destroyed;
         to.finished = finished;
-        to.length = length2;
+        to.length = length3;
         to.pos = pos;
         if (pos)
           to.buffer.set(buffer);
@@ -946,8 +946,8 @@ var require_lodash = __commonJS({
     var freeGlobal = typeof global == "object" && global && global.Object === Object && global;
     var freeSelf = typeof self == "object" && self && self.Object === Object && self;
     var root = freeGlobal || freeSelf || Function("return this")();
-    function getValue(object2, key) {
-      return object2 == null ? void 0 : object2[key];
+    function getValue(object2, key2) {
+      return object2 == null ? void 0 : object2[key2];
     }
     function isHostObject(value2) {
       var result = false;
@@ -977,9 +977,9 @@ var require_lodash = __commonJS({
     var Map2 = getNative(root, "Map");
     var nativeCreate = getNative(Object, "create");
     function Hash4(entries) {
-      var index = -1, length2 = entries ? entries.length : 0;
+      var index = -1, length3 = entries ? entries.length : 0;
       this.clear();
-      while (++index < length2) {
+      while (++index < length3) {
         var entry = entries[index];
         this.set(entry[0], entry[1]);
       }
@@ -987,24 +987,24 @@ var require_lodash = __commonJS({
     function hashClear() {
       this.__data__ = nativeCreate ? nativeCreate(null) : {};
     }
-    function hashDelete(key) {
-      return this.has(key) && delete this.__data__[key];
+    function hashDelete(key2) {
+      return this.has(key2) && delete this.__data__[key2];
     }
-    function hashGet(key) {
+    function hashGet(key2) {
       var data = this.__data__;
       if (nativeCreate) {
-        var result = data[key];
+        var result = data[key2];
         return result === HASH_UNDEFINED ? void 0 : result;
       }
-      return hasOwnProperty.call(data, key) ? data[key] : void 0;
+      return hasOwnProperty.call(data, key2) ? data[key2] : void 0;
     }
-    function hashHas(key) {
+    function hashHas(key2) {
       var data = this.__data__;
-      return nativeCreate ? data[key] !== void 0 : hasOwnProperty.call(data, key);
+      return nativeCreate ? data[key2] !== void 0 : hasOwnProperty.call(data, key2);
     }
-    function hashSet(key, value2) {
+    function hashSet(key2, value2) {
       var data = this.__data__;
-      data[key] = nativeCreate && value2 === void 0 ? HASH_UNDEFINED : value2;
+      data[key2] = nativeCreate && value2 === void 0 ? HASH_UNDEFINED : value2;
       return this;
     }
     Hash4.prototype.clear = hashClear;
@@ -1013,9 +1013,9 @@ var require_lodash = __commonJS({
     Hash4.prototype.has = hashHas;
     Hash4.prototype.set = hashSet;
     function ListCache(entries) {
-      var index = -1, length2 = entries ? entries.length : 0;
+      var index = -1, length3 = entries ? entries.length : 0;
       this.clear();
-      while (++index < length2) {
+      while (++index < length3) {
         var entry = entries[index];
         this.set(entry[0], entry[1]);
       }
@@ -1023,8 +1023,8 @@ var require_lodash = __commonJS({
     function listCacheClear() {
       this.__data__ = [];
     }
-    function listCacheDelete(key) {
-      var data = this.__data__, index = assocIndexOf(data, key);
+    function listCacheDelete(key2) {
+      var data = this.__data__, index = assocIndexOf(data, key2);
       if (index < 0) {
         return false;
       }
@@ -1036,17 +1036,17 @@ var require_lodash = __commonJS({
       }
       return true;
     }
-    function listCacheGet(key) {
-      var data = this.__data__, index = assocIndexOf(data, key);
+    function listCacheGet(key2) {
+      var data = this.__data__, index = assocIndexOf(data, key2);
       return index < 0 ? void 0 : data[index][1];
     }
-    function listCacheHas(key) {
-      return assocIndexOf(this.__data__, key) > -1;
+    function listCacheHas(key2) {
+      return assocIndexOf(this.__data__, key2) > -1;
     }
-    function listCacheSet(key, value2) {
-      var data = this.__data__, index = assocIndexOf(data, key);
+    function listCacheSet(key2, value2) {
+      var data = this.__data__, index = assocIndexOf(data, key2);
       if (index < 0) {
-        data.push([key, value2]);
+        data.push([key2, value2]);
       } else {
         data[index][1] = value2;
       }
@@ -1058,9 +1058,9 @@ var require_lodash = __commonJS({
     ListCache.prototype.has = listCacheHas;
     ListCache.prototype.set = listCacheSet;
     function MapCache(entries) {
-      var index = -1, length2 = entries ? entries.length : 0;
+      var index = -1, length3 = entries ? entries.length : 0;
       this.clear();
-      while (++index < length2) {
+      while (++index < length3) {
         var entry = entries[index];
         this.set(entry[0], entry[1]);
       }
@@ -1072,17 +1072,17 @@ var require_lodash = __commonJS({
         "string": new Hash4()
       };
     }
-    function mapCacheDelete(key) {
-      return getMapData(this, key)["delete"](key);
+    function mapCacheDelete(key2) {
+      return getMapData(this, key2)["delete"](key2);
     }
-    function mapCacheGet(key) {
-      return getMapData(this, key).get(key);
+    function mapCacheGet(key2) {
+      return getMapData(this, key2).get(key2);
     }
-    function mapCacheHas(key) {
-      return getMapData(this, key).has(key);
+    function mapCacheHas(key2) {
+      return getMapData(this, key2).has(key2);
     }
-    function mapCacheSet(key, value2) {
-      getMapData(this, key).set(key, value2);
+    function mapCacheSet(key2, value2) {
+      getMapData(this, key2).set(key2, value2);
       return this;
     }
     MapCache.prototype.clear = mapCacheClear;
@@ -1090,11 +1090,11 @@ var require_lodash = __commonJS({
     MapCache.prototype.get = mapCacheGet;
     MapCache.prototype.has = mapCacheHas;
     MapCache.prototype.set = mapCacheSet;
-    function assocIndexOf(array2, key) {
-      var length2 = array2.length;
-      while (length2--) {
-        if (eq(array2[length2][0], key)) {
-          return length2;
+    function assocIndexOf(array2, key2) {
+      var length3 = array2.length;
+      while (length3--) {
+        if (eq(array2[length3][0], key2)) {
+          return length3;
         }
       }
       return -1;
@@ -1106,12 +1106,12 @@ var require_lodash = __commonJS({
       var pattern = isFunction(value2) || isHostObject(value2) ? reIsNative : reIsHostCtor;
       return pattern.test(toSource(value2));
     }
-    function getMapData(map, key) {
+    function getMapData(map, key2) {
       var data = map.__data__;
-      return isKeyable(key) ? data[typeof key == "string" ? "string" : "hash"] : data.map;
+      return isKeyable(key2) ? data[typeof key2 == "string" ? "string" : "hash"] : data.map;
     }
-    function getNative(object2, key) {
-      var value2 = getValue(object2, key);
+    function getNative(object2, key2) {
+      var value2 = getValue(object2, key2);
       return baseIsNative(value2) ? value2 : void 0;
     }
     function isKeyable(value2) {
@@ -1139,12 +1139,12 @@ var require_lodash = __commonJS({
         throw new TypeError(FUNC_ERROR_TEXT);
       }
       var memoized2 = function() {
-        var args = arguments, key = resolver ? resolver.apply(this, args) : args[0], cache = memoized2.cache;
-        if (cache.has(key)) {
-          return cache.get(key);
+        var args = arguments, key2 = resolver ? resolver.apply(this, args) : args[0], cache = memoized2.cache;
+        if (cache.has(key2)) {
+          return cache.get(key2);
         }
         var result = func.apply(this, args);
-        memoized2.cache = cache.set(key, result);
+        memoized2.cache = cache.set(key2, result);
         return result;
       };
       memoized2.cache = new (memoize.Cache || MapCache)();
@@ -1811,8 +1811,8 @@ var require_bitcoinjs_lib_internals = __commonJS({
       return script instanceof Uint8Array && script.length === 34 && script[0] === OP_1 && script[1] === PUSH_DATA_32;
     }
     function tapleafHash2(leaf) {
-      const version = leaf.version || TAPROOT_LEAF_VERSION_TAPSCRIPT;
-      return (0, bitcoinLib_1.getBitcoinLibOrThrow)().crypto.taggedHash("TapLeaf", (0, uint8array_tools_1.concat)([Uint8Array.from([version]), serializeScript2(leaf.output)]));
+      const version2 = leaf.version || TAPROOT_LEAF_VERSION_TAPSCRIPT;
+      return (0, bitcoinLib_1.getBitcoinLibOrThrow)().crypto.taggedHash("TapLeaf", (0, uint8array_tools_1.concat)([Uint8Array.from([version2]), serializeScript2(leaf.output)]));
     }
     function tapTweakHash2(pubKey, h) {
       return (0, bitcoinLib_1.getBitcoinLibOrThrow)().crypto.taggedHash("TapTweak", (0, uint8array_tools_1.concat)(h ? [pubKey, h] : [pubKey]));
@@ -2481,10 +2481,10 @@ var require_satisfactions = __commonJS({
         return;
       }
       for (let i3 = start2; i3 <= keys.length - k; i3++) {
-        const key = keys[i3];
-        if (!key)
+        const key2 = keys[i3];
+        if (!key2)
           throw new Error("Missing key");
-        currentKeyCombination.push(key);
+        currentKeyCombination.push(key2);
         forEachKeyCombination(keys, k - 1, i3 + 1, currentKeyCombination, onKeyCombination);
         currentKeyCombination.pop();
       }
@@ -2568,13 +2568,13 @@ var require_satisfactions = __commonJS({
         1: () => ({
           sats: filterSolutions([{ asm: `` }])
         }),
-        pk_k: (key) => ({
+        pk_k: (key2) => ({
           dsats: filterSolutions([{ asm: `0` }]),
-          sats: filterSolutions([{ asm: `<sig(${key})>` }])
+          sats: filterSolutions([{ asm: `<sig(${key2})>` }])
         }),
-        pk_h: (key) => ({
-          dsats: filterSolutions([{ asm: `0 <${key}>` }]),
-          sats: filterSolutions([{ asm: `<sig(${key})> <${key}>` }])
+        pk_h: (key2) => ({
+          dsats: filterSolutions([{ asm: `0 <${key2}>` }]),
+          sats: filterSolutions([{ asm: `<sig(${key2})> <${key2}>` }])
         }),
         older: (n) => ({
           sats: filterSolutions([{ asm: ``, nSequence: Number(n) }])
@@ -2711,8 +2711,8 @@ var require_satisfactions = __commonJS({
           const sats = [];
           forEachKeyCombination(candidateKeys, k, 0, [], (keyCombination) => {
             let asm = "0";
-            keyCombination.forEach((key) => {
-              asm += ` <sig(${key})>`;
+            keyCombination.forEach((key2) => {
+              asm += ` <sig(${key2})>`;
             });
             pushAllowedSolution(sats, { asm }, isSolutionAllowed, solutionCounter);
           });
@@ -2732,7 +2732,7 @@ var require_satisfactions = __commonJS({
           const sats = [];
           forEachKeyCombination(candidateKeys, k, 0, [], (keyCombination) => {
             const selectedKeys = new Set(keyCombination);
-            const parts = keys.map((key) => selectedKeys.has(key) ? `<sig(${key})>` : "0");
+            const parts = keys.map((key2) => selectedKeys.has(key2) ? `<sig(${key2})>` : "0");
             pushAllowedSolution(sats, { asm: parts.reverse().join(" ") }, isSolutionAllowed, solutionCounter);
           });
           return { sats, dsats };
@@ -2894,14 +2894,14 @@ var require_parse = __commonJS({
         case "pk": {
           if (args.length !== 1)
             throw new Error(`Invalid pk() args: ${expression}`);
-          const key = getArg(args, 0);
-          return wrapNode("c", { type: "pk_k", key });
+          const key2 = getArg(args, 0);
+          return wrapNode("c", { type: "pk_k", key: key2 });
         }
         case "pkh": {
           if (args.length !== 1)
             throw new Error(`Invalid pkh() args: ${expression}`);
-          const key = getArg(args, 0);
-          return wrapNode("c", { type: "pk_h", key });
+          const key2 = getArg(args, 0);
+          return wrapNode("c", { type: "pk_h", key: key2 });
         }
         case "and_n": {
           if (args.length !== 2)
@@ -2917,8 +2917,8 @@ var require_parse = __commonJS({
         case "pk_h": {
           if (args.length !== 1)
             throw new Error(`Invalid ${name}() args: ${expression}`);
-          const key = getArg(args, 0);
-          return { type: name, key };
+          const key2 = getArg(args, 0);
+          return { type: name, key: key2 };
         }
         case "older":
         case "after":
@@ -3231,8 +3231,8 @@ var require_compile = __commonJS({
         }
         case "multi": {
           const script = [formatNumber(node.k)];
-          node.keys.forEach((key) => {
-            script.push(`<${key}>`);
+          node.keys.forEach((key2) => {
+            script.push(`<${key2}>`);
           });
           script.push(formatNumber(node.keys.length));
           script.push(verify2 ? "OP_CHECKMULTISIGVERIFY" : "OP_CHECKMULTISIG");
@@ -3927,10 +3927,10 @@ var require_analyze = __commonJS({
     var mergeKeySets = (left, right) => {
       const keys = new Set(left.keys);
       let hasDuplicateKeys = left.hasDuplicateKeys || right.hasDuplicateKeys;
-      for (const key of right.keys) {
-        if (keys.has(key))
+      for (const key2 of right.keys) {
+        if (keys.has(key2))
           hasDuplicateKeys = true;
-        keys.add(key);
+        keys.add(key2);
       }
       return { keys, hasDuplicateKeys };
     };
@@ -4061,10 +4061,10 @@ var require_analyze = __commonJS({
           }
           const keys = /* @__PURE__ */ new Set();
           let hasDuplicateKeys = false;
-          node.keys.forEach((key) => {
-            if (keys.has(key))
+          node.keys.forEach((key2) => {
+            if (keys.has(key2))
               hasDuplicateKeys = true;
-            keys.add(key);
+            keys.add(key2);
           });
           const correctnessResult = (0, correctness_1.multiCorrectness)();
           if (!correctnessResult.ok)
@@ -4088,10 +4088,10 @@ var require_analyze = __commonJS({
           }
           const keys = /* @__PURE__ */ new Set();
           let hasDuplicateKeys = false;
-          node.keys.forEach((key) => {
-            if (keys.has(key))
+          node.keys.forEach((key2) => {
+            if (keys.has(key2))
               hasDuplicateKeys = true;
-            keys.add(key);
+            keys.add(key2);
           });
           const correctnessResult = (0, correctness_1.multiACorrectness)();
           if (!correctnessResult.ok)
@@ -4647,8 +4647,8 @@ var require_satisfier = __commonJS({
         return !signaturePattern.test(delKnowns);
       };
       const isSolutionAllowed = computeUnknowns ? void 0 : (solution) => isKnownSolution(solution.asm);
-      const isSignatureKnown = computeUnknowns ? void 0 : (key) => {
-        const token = `<sig(${key})>`;
+      const isSignatureKnown = computeUnknowns ? void 0 : (key2) => {
+        const token = `<sig(${key2})>`;
         if (unknowns) {
           return !unknownList.includes(token);
         }
@@ -4771,9 +4771,9 @@ var require_miniscript = __commonJS({
           throw new Error(`Error: expected a keyExpression but got ${keyExpression2}`);
         if (!keyExpressionRegex.test(trimmed))
           throw new Error(`Error: expected a keyExpression but got ${trimmed}`);
-        const key = `@${keyIndex}`;
+        const key2 = `@${keyIndex}`;
         keyIndex += 1;
-        expansionMap[key] = (0, keyExpressions_1.parseKeyExpression)({
+        expansionMap[key2] = (0, keyExpressions_1.parseKeyExpression)({
           keyExpression: trimmed,
           isSegwit,
           isTaproot,
@@ -4781,7 +4781,7 @@ var require_miniscript = __commonJS({
           ECPair,
           BIP32: BIP326
         });
-        return key;
+        return key2;
       };
       const keyBearingFragmentRegex = /\b(pk|pkh|multi_a|multi)\(([^()]*)\)/g;
       const expandedMiniscript = miniscript.replace(keyBearingFragmentRegex, (_, name, inner) => {
@@ -4808,12 +4808,12 @@ var require_miniscript = __commonJS({
     }
     function substituteAsm({ expandedAsm, expansionMap }) {
       const { crypto: crypto3 } = (0, bitcoinLib_1.getBitcoinLibOrThrow)();
-      let asm = Object.keys(expansionMap).reduce((accAsm, key) => {
-        const pubkey = expansionMap[key]?.pubkey;
+      let asm = Object.keys(expansionMap).reduce((accAsm, key2) => {
+        const pubkey = expansionMap[key2]?.pubkey;
         if (!pubkey) {
-          throw new Error(`Error: invalid expansionMap for ${key}`);
+          throw new Error(`Error: invalid expansionMap for ${key2}`);
         }
-        return accAsm.replaceAll(`<${key}>`, `<${(0, uint8array_tools_1.toHex)(pubkey)}>`).replaceAll(`<HASH160(${key})>`, `<${(0, uint8array_tools_1.toHex)(crypto3.hash160(pubkey))}>`);
+        return accAsm.replaceAll(`<${key2}>`, `<${(0, uint8array_tools_1.toHex)(pubkey)}>`).replaceAll(`<HASH160(${key2})>`, `<${(0, uint8array_tools_1.toHex)(crypto3.hash160(pubkey))}>`);
       }, expandedAsm);
       asm = asm.trim().replace(/\s+/g, " ").replace(/(<\d+>)|\b\d+\b/g, (match) => match.startsWith("<") ? match : numberEncodeAsm(Number(match))).replace(/[<>]/g, "");
       return asm;
@@ -5289,12 +5289,12 @@ var require_tapMiniscript = __commonJS({
       }));
     }
     function varSliceSize2(someScript) {
-      const length2 = someScript.length;
-      return (0, varuint_bitcoin_1.encodingLength)(length2) + length2;
+      const length3 = someScript.length;
+      return (0, varuint_bitcoin_1.encodingLength)(length3) + length3;
     }
     function vectorSize2(someVector) {
-      const length2 = someVector.length;
-      return (0, varuint_bitcoin_1.encodingLength)(length2) + someVector.reduce((sum, witness) => sum + varSliceSize2(witness), 0);
+      const length3 = someVector.length;
+      return (0, varuint_bitcoin_1.encodingLength)(length3) + someVector.reduce((sum, witness) => sum + varSliceSize2(witness), 0);
     }
     function witnessStackSize(witness) {
       return vectorSize2(witness);
@@ -5645,14 +5645,14 @@ var require_descriptors = __commonJS({
       });
     }
     function vectorSize2(someVector) {
-      const length2 = someVector.length;
-      return (0, varuint_bitcoin_1.encodingLength)(length2) + someVector.reduce((sum, witness) => {
+      const length3 = someVector.length;
+      return (0, varuint_bitcoin_1.encodingLength)(length3) + someVector.reduce((sum, witness) => {
         return sum + varSliceSize2(witness);
       }, 0);
     }
     function varSliceSize2(someScript) {
-      const length2 = someScript.length;
-      return (0, varuint_bitcoin_1.encodingLength)(length2) + length2;
+      const length3 = someScript.length;
+      return (0, varuint_bitcoin_1.encodingLength)(length3) + length3;
     }
     function evaluate({ descriptor, checksumRequired, index, change }) {
       if (!descriptor)
@@ -6546,8 +6546,8 @@ var require_descriptors = __commonJS({
             const singleSignature = signatures[0];
             if (!singleSignature)
               throw new Error("Signatures not present");
-            const length2 = singleSignature.signature.length;
-            return (0, varuint_bitcoin_1.encodingLength)(length2) + length2;
+            const length3 = singleSignature.signature.length;
+            return (0, varuint_bitcoin_1.encodingLength)(length3) + length3;
           };
           const resolveMiniscriptSignatures = () => {
             const signerPubKeys = __classPrivateFieldGet(this, _Output_instances, "m", _Output_resolveMiniscriptSignersPubKeys).call(this);
@@ -6596,9 +6596,9 @@ var require_descriptors = __commonJS({
             return normalizedSignatures.filter((sig) => plannedRequiredPubKeysSet.has((0, uint8array_tools_1.toHex)(sig.pubkey)));
           };
           const resolveTaprootSignatureSize = () => {
-            let length2;
+            let length3;
             if (signatures === "DANGEROUSLY_USE_FAKE_SIGNATURES") {
-              length2 = taprootFakeSignatureSize;
+              length3 = taprootFakeSignatureSize;
             } else {
               const normalizedSignatures = signatures.map((sig) => ({
                 pubkey: (0, tapMiniscript_1.normalizeTaprootPubkey)(sig.pubkey),
@@ -6611,8 +6611,8 @@ var require_descriptors = __commonJS({
                 const singleSignature2 = normalizedSignatures[0];
                 if (!singleSignature2)
                   throw new Error("Signatures not present");
-                length2 = singleSignature2.signature.length;
-                return (0, varuint_bitcoin_1.encodingLength)(length2) + length2;
+                length3 = singleSignature2.signature.length;
+                return (0, varuint_bitcoin_1.encodingLength)(length3) + length3;
               }
               const normalizedInternalPubkey = (0, tapMiniscript_1.normalizeTaprootPubkey)(internalPubkey);
               const keyPathSignatures = normalizedSignatures.filter((sig) => (0, uint8array_tools_1.compare)(sig.pubkey, normalizedInternalPubkey) === 0);
@@ -6621,9 +6621,9 @@ var require_descriptors = __commonJS({
               const singleSignature = keyPathSignatures[0];
               if (!singleSignature)
                 throw new Error("Signatures not present");
-              length2 = singleSignature.signature.length;
+              length3 = singleSignature.signature.length;
             }
-            return (0, varuint_bitcoin_1.encodingLength)(length2) + length2;
+            return (0, varuint_bitcoin_1.encodingLength)(length3) + length3;
           };
           const taprootSpendPath = __classPrivateFieldGet(this, _Output_taprootSpendPath, "f");
           if (expansion ? expansion.startsWith("pkh(") : isPKH) {
@@ -8092,27 +8092,27 @@ var require_script_number = __commonJS({
     function decode19(buffer, maxLength, minimal) {
       maxLength = maxLength || 4;
       minimal = minimal === void 0 ? true : minimal;
-      const length2 = buffer.length;
-      if (length2 === 0) return 0;
-      if (length2 > maxLength) throw new TypeError("Script number overflow");
+      const length3 = buffer.length;
+      if (length3 === 0) return 0;
+      if (length3 > maxLength) throw new TypeError("Script number overflow");
       if (minimal) {
-        if ((buffer[length2 - 1] & 127) === 0) {
-          if (length2 <= 1 || (buffer[length2 - 2] & 128) === 0)
+        if ((buffer[length3 - 1] & 127) === 0) {
+          if (length3 <= 1 || (buffer[length3 - 2] & 128) === 0)
             throw new Error("Non-minimally encoded script number");
         }
       }
-      if (length2 === 5) {
+      if (length3 === 5) {
         const a = tools.readUInt32(buffer, 0, "LE");
         const b = tools.readUInt8(buffer, 4);
         if (b & 128) return -((b & ~128) * 4294967296 + a);
         return b * 4294967296 + a;
       }
       let result = 0;
-      for (let i3 = 0; i3 < length2; ++i3) {
+      for (let i3 = 0; i3 < length3; ++i3) {
         result |= buffer[i3] << 8 * i3;
       }
-      if (buffer[length2 - 1] & 128)
-        return -(result & ~(128 << 8 * (length2 - 1)));
+      if (buffer[length3 - 1] & 128)
+        return -(result & ~(128 << 8 * (length3 - 1)));
       return result;
     }
     function scriptNumSize2(i3) {
@@ -8340,11 +8340,11 @@ var require_dist3 = __commonJS({
     // @__NO_SIDE_EFFECTS__
     function _getWordCount(locales, input) {
       if (!store2) store2 = /* @__PURE__ */ new Map();
-      const key = String(locales);
-      let segmenter$1 = store2.get(key);
+      const key2 = String(locales);
+      let segmenter$1 = store2.get(key2);
       if (!segmenter$1) {
         segmenter$1 = new Intl.Segmenter(locales, { granularity: "word" });
-        store2.set(key, segmenter$1);
+        store2.set(key2, segmenter$1);
       }
       const segments = segmenter$1.segment(input);
       let count = 0;
@@ -8381,8 +8381,8 @@ var require_dist3 = __commonJS({
       return value1 === value22 || Number.isNaN(value1) && Number.isNaN(value22);
     }
     // @__NO_SIDE_EFFECTS__
-    function _isValidObjectKey(object$1, key) {
-      return Object.prototype.hasOwnProperty.call(object$1, key) && key !== "__proto__" && key !== "prototype" && key !== "constructor";
+    function _isValidObjectKey(object$1, key2) {
+      return Object.prototype.hasOwnProperty.call(object$1, key2) && key2 !== "__proto__" && key2 !== "prototype" && key2 !== "constructor";
     }
     // @__NO_SIDE_EFFECTS__
     function _isValueMatch(requirement, value$1) {
@@ -8405,7 +8405,7 @@ var require_dist3 = __commonJS({
     // @__NO_SIDE_EFFECTS__
     function entriesFromList(list, schema) {
       const entries$1 = {};
-      for (const key of list) entries$1[key] = schema;
+      for (const key2 of list) entries$1[key2] = schema;
       return entries$1;
     }
     // @__NO_SIDE_EFFECTS__
@@ -8417,11 +8417,11 @@ var require_dist3 = __commonJS({
     // @__NO_SIDE_EFFECTS__
     function getDotPath(issue) {
       if (issue.path) {
-        let key = "";
-        for (const item of issue.path) if (typeof item.key === "string" || typeof item.key === "number") if (key) key += `.${item.key}`;
-        else key += item.key;
+        let key2 = "";
+        for (const item of issue.path) if (typeof item.key === "string" || typeof item.key === "number") if (key2) key2 += `.${item.key}`;
+        else key2 += item.key;
         else return null;
-        return key;
+        return key2;
       }
       return null;
     }
@@ -9403,11 +9403,11 @@ var require_dist3 = __commonJS({
       };
     }
     // @__NO_SIDE_EFFECTS__
-    function length2(requirement, message$1) {
+    function length3(requirement, message$1) {
       return {
         kind: "validation",
         type: "length",
-        reference: length2,
+        reference: length3,
         async: false,
         expects: `${requirement}`,
         requirement,
@@ -10895,16 +10895,16 @@ var require_dist3 = __commonJS({
       *
       * @returns The cached value.
       */
-      get(key) {
+      get(key2) {
         if (!this.store) return void 0;
-        const entry = this.store.get(key);
+        const entry = this.store.get(key2);
         if (!entry) return void 0;
         if (this.hasMaxAge && Date.now() - entry[1] > this.maxAge) {
-          this.store.delete(key);
+          this.store.delete(key2);
           return;
         }
-        this.store.delete(key);
-        this.store.set(key, entry);
+        this.store.delete(key2);
+        this.store.set(key2, entry);
         return entry[0];
       }
       /**
@@ -10913,11 +10913,11 @@ var require_dist3 = __commonJS({
       * @param key The cache key.
       * @param value The cached value.
       */
-      set(key, value$1) {
+      set(key2, value$1) {
         this.store ?? (this.store = /* @__PURE__ */ new Map());
-        this.store.delete(key);
+        this.store.delete(key2);
         const timestamp = this.hasMaxAge ? Date.now() : 0;
-        this.store.set(key, [value$1, timestamp]);
+        this.store.set(key2, [value$1, timestamp]);
         if (this.store.size > this.maxSize) this.store.delete(this.store.keys().next().value);
       }
       /**
@@ -10934,9 +10934,9 @@ var require_dist3 = __commonJS({
         cacheConfig: config$1,
         cache: new _LruCache(config$1),
         "~run"(dataset, runConfig) {
-          const key = this.cache.key(dataset.value, runConfig);
-          let outputDataset = this.cache.get(key);
-          if (!outputDataset) this.cache.set(key, outputDataset = schema["~run"](dataset, runConfig));
+          const key2 = this.cache.key(dataset.value, runConfig);
+          let outputDataset = this.cache.get(key2);
+          if (!outputDataset) this.cache.set(key2, outputDataset = schema["~run"](dataset, runConfig));
           return /* @__PURE__ */ _cloneDataset(outputDataset);
         }
       });
@@ -10950,21 +10950,21 @@ var require_dist3 = __commonJS({
         cacheConfig: config$1,
         cache: new _LruCache(config$1),
         async "~run"(dataset, runConfig) {
-          const key = this.cache.key(dataset.value, runConfig);
-          const cached = this.cache.get(key);
+          const key2 = this.cache.key(dataset.value, runConfig);
+          const cached = this.cache.get(key2);
           if (cached) return /* @__PURE__ */ _cloneDataset(cached);
-          let promise$1 = activeRuns?.get(key);
+          let promise$1 = activeRuns?.get(key2);
           if (!promise$1) {
             activeRuns ?? (activeRuns = /* @__PURE__ */ new Map());
             promise$1 = Promise.resolve(schema["~run"](dataset, runConfig));
-            activeRuns.set(key, promise$1);
+            activeRuns.set(key2, promise$1);
           }
           try {
             const outputDataset = await promise$1;
-            this.cache.set(key, outputDataset);
+            this.cache.set(key2, outputDataset);
             return /* @__PURE__ */ _cloneDataset(outputDataset);
           } finally {
-            activeRuns?.delete(key);
+            activeRuns?.delete(key2);
           }
         }
       });
@@ -11039,13 +11039,13 @@ var require_dist3 = __commonJS({
           if (dataset.issues) {
             for (const issue of dataset.issues) if (!prevIssues?.includes(issue)) {
               let pathInput = dataset.value;
-              for (const key of path) {
-                const pathValue = pathInput[key];
+              for (const key2 of path) {
+                const pathValue = pathInput[key2];
                 const pathItem = {
                   type: "unknown",
                   origin: "value",
                   input: pathInput,
-                  key,
+                  key: key2,
                   value: pathValue
                 };
                 if (issue.path) issue.path.push(pathItem);
@@ -11070,13 +11070,13 @@ var require_dist3 = __commonJS({
           if (dataset.issues) {
             for (const issue of dataset.issues) if (!prevIssues?.includes(issue)) {
               let pathInput = dataset.value;
-              for (const key of path) {
-                const pathValue = pathInput[key];
+              for (const key2 of path) {
+                const pathValue = pathInput[key2];
                 const pathItem = {
                   type: "unknown",
                   origin: "value",
                   input: pathInput,
-                  key,
+                  key: key2,
                   value: pathValue
                 };
                 if (issue.path) issue.path.push(pathItem);
@@ -11098,7 +11098,7 @@ var require_dist3 = __commonJS({
     function getDefaults(schema) {
       if ("entries" in schema) {
         const object$1 = {};
-        for (const key in schema.entries) object$1[key] = /* @__PURE__ */ getDefaults(schema.entries[key]);
+        for (const key2 in schema.entries) object$1[key2] = /* @__PURE__ */ getDefaults(schema.entries[key2]);
         return object$1;
       }
       if ("items" in schema) return schema.items.map(getDefaults);
@@ -11106,7 +11106,7 @@ var require_dist3 = __commonJS({
     }
     // @__NO_SIDE_EFFECTS__
     async function getDefaultsAsync(schema) {
-      if ("entries" in schema) return Object.fromEntries(await Promise.all(Object.entries(schema.entries).map(async ([key, value$1]) => [key, await /* @__PURE__ */ getDefaultsAsync(value$1)])));
+      if ("entries" in schema) return Object.fromEntries(await Promise.all(Object.entries(schema.entries).map(async ([key2, value$1]) => [key2, await /* @__PURE__ */ getDefaultsAsync(value$1)])));
       if ("items" in schema) return Promise.all(schema.items.map(getDefaultsAsync));
       return /* @__PURE__ */ getDefault2(schema);
     }
@@ -11130,7 +11130,7 @@ var require_dist3 = __commonJS({
     function getFallbacks(schema) {
       if ("entries" in schema) {
         const object$1 = {};
-        for (const key in schema.entries) object$1[key] = /* @__PURE__ */ getFallbacks(schema.entries[key]);
+        for (const key2 in schema.entries) object$1[key2] = /* @__PURE__ */ getFallbacks(schema.entries[key2]);
         return object$1;
       }
       if ("items" in schema) return schema.items.map(getFallbacks);
@@ -11138,7 +11138,7 @@ var require_dist3 = __commonJS({
     }
     // @__NO_SIDE_EFFECTS__
     async function getFallbacksAsync(schema) {
-      if ("entries" in schema) return Object.fromEntries(await Promise.all(Object.entries(schema.entries).map(async ([key, value$1]) => [key, await /* @__PURE__ */ getFallbacksAsync(value$1)])));
+      if ("entries" in schema) return Object.fromEntries(await Promise.all(Object.entries(schema.entries).map(async ([key2, value$1]) => [key2, await /* @__PURE__ */ getFallbacksAsync(value$1)])));
       if ("items" in schema) return Promise.all(schema.items.map(getFallbacksAsync));
       return /* @__PURE__ */ getFallback2(schema);
     }
@@ -11191,15 +11191,15 @@ var require_dist3 = __commonJS({
           if (Array.isArray(input)) {
             dataset.typed = true;
             dataset.value = [];
-            for (let key = 0; key < input.length; key++) {
-              const value$1 = input[key];
+            for (let key2 = 0; key2 < input.length; key2++) {
+              const value$1 = input[key2];
               const itemDataset = this.item["~run"]({ value: value$1 }, config$1);
               if (itemDataset.issues) {
                 const pathItem = {
                   type: "array",
                   origin: "value",
                   input,
-                  key,
+                  key: key2,
                   value: value$1
                 };
                 for (const issue of itemDataset.issues) {
@@ -11237,15 +11237,15 @@ var require_dist3 = __commonJS({
             dataset.typed = true;
             dataset.value = [];
             const itemDatasets = await Promise.all(input.map((value$1) => this.item["~run"]({ value: value$1 }, config$1)));
-            for (let key = 0; key < itemDatasets.length; key++) {
-              const itemDataset = itemDatasets[key];
+            for (let key2 = 0; key2 < itemDatasets.length; key2++) {
+              const itemDataset = itemDatasets[key2];
               if (itemDataset.issues) {
                 const pathItem = {
                   type: "array",
                   origin: "value",
                   input,
-                  key,
-                  value: input[key]
+                  key: key2,
+                  value: input[key2]
                 };
                 for (const issue of itemDataset.issues) {
                   if (issue.path) issue.path.unshift(pathItem);
@@ -11349,11 +11349,11 @@ var require_dist3 = __commonJS({
       });
     }
     // @__NO_SIDE_EFFECTS__
-    function date(message$1) {
+    function date2(message$1) {
       return _standardSchema2({
         kind: "schema",
         type: "date",
-        reference: date,
+        reference: date2,
         expects: "Date",
         async: false,
         message: message$1,
@@ -11368,7 +11368,7 @@ var require_dist3 = __commonJS({
     // @__NO_SIDE_EFFECTS__
     function enum_(enum__, message$1) {
       const options = [];
-      for (const key in enum__) if (`${+key}` !== key || typeof enum__[key] !== "string" || !Object.is(enum__[enum__[key]], +key)) options.push(enum__[key]);
+      for (const key2 in enum__) if (`${+key2}` !== key2 || typeof enum__[key2] !== "string" || !Object.is(enum__[enum__[key2]], +key2)) options.push(enum__[key2]);
       return _standardSchema2({
         kind: "schema",
         type: "enum",
@@ -11473,10 +11473,10 @@ var require_dist3 = __commonJS({
             ...value1,
             ...value22
           };
-          for (const key in value22) if (Object.prototype.hasOwnProperty.call(value1, key) && Object.prototype.hasOwnProperty.call(value22, key)) {
-            const dataset = /* @__PURE__ */ _merge(value1[key], value22[key]);
+          for (const key2 in value22) if (Object.prototype.hasOwnProperty.call(value1, key2) && Object.prototype.hasOwnProperty.call(value22, key2)) {
+            const dataset = /* @__PURE__ */ _merge(value1[key2], value22[key2]);
             if (dataset.issue) return dataset;
-            nextValue[key] = dataset.value;
+            nextValue[key2] = dataset.value;
           }
           return { value: nextValue };
         }
@@ -11644,17 +11644,17 @@ var require_dist3 = __commonJS({
           if (input && typeof input === "object") {
             dataset.typed = true;
             dataset.value = {};
-            for (const key in this.entries) {
-              const valueSchema = this.entries[key];
-              if (key in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
-                const value$1 = key in input ? input[key] : /* @__PURE__ */ getDefault2(valueSchema);
+            for (const key2 in this.entries) {
+              const valueSchema = this.entries[key2];
+              if (key2 in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
+                const value$1 = key2 in input ? input[key2] : /* @__PURE__ */ getDefault2(valueSchema);
                 const valueDataset = valueSchema["~run"]({ value: value$1 }, config$1);
                 if (valueDataset.issues) {
                   const pathItem = {
                     type: "object",
                     origin: "value",
                     input,
-                    key,
+                    key: key2,
                     value: value$1
                   };
                   for (const issue of valueDataset.issues) {
@@ -11669,25 +11669,25 @@ var require_dist3 = __commonJS({
                   }
                 }
                 if (!valueDataset.typed) dataset.typed = false;
-                dataset.value[key] = valueDataset.value;
-              } else if (valueSchema.fallback !== void 0) dataset.value[key] = /* @__PURE__ */ getFallback2(valueSchema);
+                dataset.value[key2] = valueDataset.value;
+              } else if (valueSchema.fallback !== void 0) dataset.value[key2] = /* @__PURE__ */ getFallback2(valueSchema);
               else if (valueSchema.type !== "exact_optional" && valueSchema.type !== "optional" && valueSchema.type !== "nullish") {
                 _addIssue2(this, "key", dataset, config$1, {
                   input: void 0,
-                  expected: `"${key}"`,
+                  expected: `"${key2}"`,
                   path: [{
                     type: "object",
                     origin: "key",
                     input,
-                    key,
-                    value: input[key]
+                    key: key2,
+                    value: input[key2]
                   }]
                 });
                 if (config$1.abortEarly) break;
               }
             }
             if (!dataset.issues || !config$1.abortEarly) {
-              for (const key in input) if (/* @__PURE__ */ _isValidObjectKey(input, key) && !Object.prototype.hasOwnProperty.call(this.entries, key)) dataset.value[key] = input[key];
+              for (const key2 in input) if (/* @__PURE__ */ _isValidObjectKey(input, key2) && !Object.prototype.hasOwnProperty.call(this.entries, key2)) dataset.value[key2] = input[key2];
             }
           } else _addIssue2(this, "type", dataset, config$1);
           return dataset;
@@ -11709,30 +11709,30 @@ var require_dist3 = __commonJS({
           if (input && typeof input === "object") {
             dataset.typed = true;
             dataset.value = {};
-            const valueDatasets = await Promise.all(Object.entries(this.entries).map(async ([key, valueSchema]) => {
-              if (key in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
-                const value$1 = key in input ? input[key] : await /* @__PURE__ */ getDefault2(valueSchema);
+            const valueDatasets = await Promise.all(Object.entries(this.entries).map(async ([key2, valueSchema]) => {
+              if (key2 in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
+                const value$1 = key2 in input ? input[key2] : await /* @__PURE__ */ getDefault2(valueSchema);
                 return [
-                  key,
+                  key2,
                   value$1,
                   valueSchema,
                   await valueSchema["~run"]({ value: value$1 }, config$1)
                 ];
               }
               return [
-                key,
-                input[key],
+                key2,
+                input[key2],
                 valueSchema,
                 null
               ];
             }));
-            for (const [key, value$1, valueSchema, valueDataset] of valueDatasets) if (valueDataset) {
+            for (const [key2, value$1, valueSchema, valueDataset] of valueDatasets) if (valueDataset) {
               if (valueDataset.issues) {
                 const pathItem = {
                   type: "object",
                   origin: "value",
                   input,
-                  key,
+                  key: key2,
                   value: value$1
                 };
                 for (const issue of valueDataset.issues) {
@@ -11747,24 +11747,24 @@ var require_dist3 = __commonJS({
                 }
               }
               if (!valueDataset.typed) dataset.typed = false;
-              dataset.value[key] = valueDataset.value;
-            } else if (valueSchema.fallback !== void 0) dataset.value[key] = await /* @__PURE__ */ getFallback2(valueSchema);
+              dataset.value[key2] = valueDataset.value;
+            } else if (valueSchema.fallback !== void 0) dataset.value[key2] = await /* @__PURE__ */ getFallback2(valueSchema);
             else if (valueSchema.type !== "exact_optional" && valueSchema.type !== "optional" && valueSchema.type !== "nullish") {
               _addIssue2(this, "key", dataset, config$1, {
                 input: void 0,
-                expected: `"${key}"`,
+                expected: `"${key2}"`,
                 path: [{
                   type: "object",
                   origin: "key",
                   input,
-                  key,
+                  key: key2,
                   value: value$1
                 }]
               });
               if (config$1.abortEarly) break;
             }
             if (!dataset.issues || !config$1.abortEarly) {
-              for (const key in input) if (/* @__PURE__ */ _isValidObjectKey(input, key) && !Object.prototype.hasOwnProperty.call(this.entries, key)) dataset.value[key] = input[key];
+              for (const key2 in input) if (/* @__PURE__ */ _isValidObjectKey(input, key2) && !Object.prototype.hasOwnProperty.call(this.entries, key2)) dataset.value[key2] = input[key2];
             }
           } else _addIssue2(this, "type", dataset, config$1);
           return dataset;
@@ -11786,15 +11786,15 @@ var require_dist3 = __commonJS({
           if (Array.isArray(input)) {
             dataset.typed = true;
             dataset.value = [];
-            for (let key = 0; key < this.items.length; key++) {
-              const value$1 = input[key];
-              const itemDataset = this.items[key]["~run"]({ value: value$1 }, config$1);
+            for (let key2 = 0; key2 < this.items.length; key2++) {
+              const value$1 = input[key2];
+              const itemDataset = this.items[key2]["~run"]({ value: value$1 }, config$1);
               if (itemDataset.issues) {
                 const pathItem = {
                   type: "array",
                   origin: "value",
                   input,
-                  key,
+                  key: key2,
                   value: value$1
                 };
                 for (const issue of itemDataset.issues) {
@@ -11811,7 +11811,7 @@ var require_dist3 = __commonJS({
               if (!itemDataset.typed) dataset.typed = false;
               dataset.value.push(itemDataset.value);
             }
-            if (!dataset.issues || !config$1.abortEarly) for (let key = this.items.length; key < input.length; key++) dataset.value.push(input[key]);
+            if (!dataset.issues || !config$1.abortEarly) for (let key2 = this.items.length; key2 < input.length; key2++) dataset.value.push(input[key2]);
           } else _addIssue2(this, "type", dataset, config$1);
           return dataset;
         }
@@ -11832,21 +11832,21 @@ var require_dist3 = __commonJS({
           if (Array.isArray(input)) {
             dataset.typed = true;
             dataset.value = [];
-            const itemDatasets = await Promise.all(this.items.map(async (item, key) => {
-              const value$1 = input[key];
+            const itemDatasets = await Promise.all(this.items.map(async (item, key2) => {
+              const value$1 = input[key2];
               return [
-                key,
+                key2,
                 value$1,
                 await item["~run"]({ value: value$1 }, config$1)
               ];
             }));
-            for (const [key, value$1, itemDataset] of itemDatasets) {
+            for (const [key2, value$1, itemDataset] of itemDatasets) {
               if (itemDataset.issues) {
                 const pathItem = {
                   type: "array",
                   origin: "value",
                   input,
-                  key,
+                  key: key2,
                   value: value$1
                 };
                 for (const issue of itemDataset.issues) {
@@ -11863,21 +11863,21 @@ var require_dist3 = __commonJS({
               if (!itemDataset.typed) dataset.typed = false;
               dataset.value.push(itemDataset.value);
             }
-            if (!dataset.issues || !config$1.abortEarly) for (let key = this.items.length; key < input.length; key++) dataset.value.push(input[key]);
+            if (!dataset.issues || !config$1.abortEarly) for (let key2 = this.items.length; key2 < input.length; key2++) dataset.value.push(input[key2]);
           } else _addIssue2(this, "type", dataset, config$1);
           return dataset;
         }
       });
     }
     // @__NO_SIDE_EFFECTS__
-    function map(key, value$1, message$1) {
+    function map(key2, value$1, message$1) {
       return _standardSchema2({
         kind: "schema",
         type: "map",
         reference: map,
         expects: "Map",
         async: false,
-        key,
+        key: key2,
         value: value$1,
         message: message$1,
         "~run"(dataset, config$1) {
@@ -11935,14 +11935,14 @@ var require_dist3 = __commonJS({
       });
     }
     // @__NO_SIDE_EFFECTS__
-    function mapAsync(key, value$1, message$1) {
+    function mapAsync(key2, value$1, message$1) {
       return _standardSchema2({
         kind: "schema",
         type: "map",
         reference: mapAsync,
         expects: "Map",
         async: true,
-        key,
+        key: key2,
         value: value$1,
         message: message$1,
         async "~run"(dataset, config$1) {
@@ -12271,17 +12271,17 @@ var require_dist3 = __commonJS({
           if (input && typeof input === "object") {
             dataset.typed = true;
             dataset.value = {};
-            for (const key in this.entries) {
-              const valueSchema = this.entries[key];
-              if (key in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
-                const value$1 = key in input ? input[key] : /* @__PURE__ */ getDefault2(valueSchema);
+            for (const key2 in this.entries) {
+              const valueSchema = this.entries[key2];
+              if (key2 in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
+                const value$1 = key2 in input ? input[key2] : /* @__PURE__ */ getDefault2(valueSchema);
                 const valueDataset = valueSchema["~run"]({ value: value$1 }, config$1);
                 if (valueDataset.issues) {
                   const pathItem = {
                     type: "object",
                     origin: "value",
                     input,
-                    key,
+                    key: key2,
                     value: value$1
                   };
                   for (const issue of valueDataset.issues) {
@@ -12296,18 +12296,18 @@ var require_dist3 = __commonJS({
                   }
                 }
                 if (!valueDataset.typed) dataset.typed = false;
-                dataset.value[key] = valueDataset.value;
-              } else if (valueSchema.fallback !== void 0) dataset.value[key] = /* @__PURE__ */ getFallback2(valueSchema);
+                dataset.value[key2] = valueDataset.value;
+              } else if (valueSchema.fallback !== void 0) dataset.value[key2] = /* @__PURE__ */ getFallback2(valueSchema);
               else if (valueSchema.type !== "exact_optional" && valueSchema.type !== "optional" && valueSchema.type !== "nullish") {
                 _addIssue2(this, "key", dataset, config$1, {
                   input: void 0,
-                  expected: `"${key}"`,
+                  expected: `"${key2}"`,
                   path: [{
                     type: "object",
                     origin: "key",
                     input,
-                    key,
-                    value: input[key]
+                    key: key2,
+                    value: input[key2]
                   }]
                 });
                 if (config$1.abortEarly) break;
@@ -12333,30 +12333,30 @@ var require_dist3 = __commonJS({
           if (input && typeof input === "object") {
             dataset.typed = true;
             dataset.value = {};
-            const valueDatasets = await Promise.all(Object.entries(this.entries).map(async ([key, valueSchema]) => {
-              if (key in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
-                const value$1 = key in input ? input[key] : await /* @__PURE__ */ getDefault2(valueSchema);
+            const valueDatasets = await Promise.all(Object.entries(this.entries).map(async ([key2, valueSchema]) => {
+              if (key2 in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
+                const value$1 = key2 in input ? input[key2] : await /* @__PURE__ */ getDefault2(valueSchema);
                 return [
-                  key,
+                  key2,
                   value$1,
                   valueSchema,
                   await valueSchema["~run"]({ value: value$1 }, config$1)
                 ];
               }
               return [
-                key,
-                input[key],
+                key2,
+                input[key2],
                 valueSchema,
                 null
               ];
             }));
-            for (const [key, value$1, valueSchema, valueDataset] of valueDatasets) if (valueDataset) {
+            for (const [key2, value$1, valueSchema, valueDataset] of valueDatasets) if (valueDataset) {
               if (valueDataset.issues) {
                 const pathItem = {
                   type: "object",
                   origin: "value",
                   input,
-                  key,
+                  key: key2,
                   value: value$1
                 };
                 for (const issue of valueDataset.issues) {
@@ -12371,17 +12371,17 @@ var require_dist3 = __commonJS({
                 }
               }
               if (!valueDataset.typed) dataset.typed = false;
-              dataset.value[key] = valueDataset.value;
-            } else if (valueSchema.fallback !== void 0) dataset.value[key] = await /* @__PURE__ */ getFallback2(valueSchema);
+              dataset.value[key2] = valueDataset.value;
+            } else if (valueSchema.fallback !== void 0) dataset.value[key2] = await /* @__PURE__ */ getFallback2(valueSchema);
             else if (valueSchema.type !== "exact_optional" && valueSchema.type !== "optional" && valueSchema.type !== "nullish") {
               _addIssue2(this, "key", dataset, config$1, {
                 input: void 0,
-                expected: `"${key}"`,
+                expected: `"${key2}"`,
                 path: [{
                   type: "object",
                   origin: "key",
                   input,
-                  key,
+                  key: key2,
                   value: value$1
                 }]
               });
@@ -12408,17 +12408,17 @@ var require_dist3 = __commonJS({
           if (input && typeof input === "object") {
             dataset.typed = true;
             dataset.value = {};
-            for (const key in this.entries) {
-              const valueSchema = this.entries[key];
-              if (key in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
-                const value$1 = key in input ? input[key] : /* @__PURE__ */ getDefault2(valueSchema);
+            for (const key2 in this.entries) {
+              const valueSchema = this.entries[key2];
+              if (key2 in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
+                const value$1 = key2 in input ? input[key2] : /* @__PURE__ */ getDefault2(valueSchema);
                 const valueDataset = valueSchema["~run"]({ value: value$1 }, config$1);
                 if (valueDataset.issues) {
                   const pathItem = {
                     type: "object",
                     origin: "value",
                     input,
-                    key,
+                    key: key2,
                     value: value$1
                   };
                   for (const issue of valueDataset.issues) {
@@ -12433,33 +12433,33 @@ var require_dist3 = __commonJS({
                   }
                 }
                 if (!valueDataset.typed) dataset.typed = false;
-                dataset.value[key] = valueDataset.value;
-              } else if (valueSchema.fallback !== void 0) dataset.value[key] = /* @__PURE__ */ getFallback2(valueSchema);
+                dataset.value[key2] = valueDataset.value;
+              } else if (valueSchema.fallback !== void 0) dataset.value[key2] = /* @__PURE__ */ getFallback2(valueSchema);
               else if (valueSchema.type !== "exact_optional" && valueSchema.type !== "optional" && valueSchema.type !== "nullish") {
                 _addIssue2(this, "key", dataset, config$1, {
                   input: void 0,
-                  expected: `"${key}"`,
+                  expected: `"${key2}"`,
                   path: [{
                     type: "object",
                     origin: "key",
                     input,
-                    key,
-                    value: input[key]
+                    key: key2,
+                    value: input[key2]
                   }]
                 });
                 if (config$1.abortEarly) break;
               }
             }
             if (!dataset.issues || !config$1.abortEarly) {
-              for (const key in input) if (/* @__PURE__ */ _isValidObjectKey(input, key) && !Object.prototype.hasOwnProperty.call(this.entries, key)) {
-                const valueDataset = this.rest["~run"]({ value: input[key] }, config$1);
+              for (const key2 in input) if (/* @__PURE__ */ _isValidObjectKey(input, key2) && !Object.prototype.hasOwnProperty.call(this.entries, key2)) {
+                const valueDataset = this.rest["~run"]({ value: input[key2] }, config$1);
                 if (valueDataset.issues) {
                   const pathItem = {
                     type: "object",
                     origin: "value",
                     input,
-                    key,
-                    value: input[key]
+                    key: key2,
+                    value: input[key2]
                   };
                   for (const issue of valueDataset.issues) {
                     if (issue.path) issue.path.unshift(pathItem);
@@ -12473,7 +12473,7 @@ var require_dist3 = __commonJS({
                   }
                 }
                 if (!valueDataset.typed) dataset.typed = false;
-                dataset.value[key] = valueDataset.value;
+                dataset.value[key2] = valueDataset.value;
               }
             }
           } else _addIssue2(this, "type", dataset, config$1);
@@ -12497,34 +12497,34 @@ var require_dist3 = __commonJS({
           if (input && typeof input === "object") {
             dataset.typed = true;
             dataset.value = {};
-            const [normalDatasets, restDatasets] = await Promise.all([Promise.all(Object.entries(this.entries).map(async ([key, valueSchema]) => {
-              if (key in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
-                const value$1 = key in input ? input[key] : await /* @__PURE__ */ getDefault2(valueSchema);
+            const [normalDatasets, restDatasets] = await Promise.all([Promise.all(Object.entries(this.entries).map(async ([key2, valueSchema]) => {
+              if (key2 in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
+                const value$1 = key2 in input ? input[key2] : await /* @__PURE__ */ getDefault2(valueSchema);
                 return [
-                  key,
+                  key2,
                   value$1,
                   valueSchema,
                   await valueSchema["~run"]({ value: value$1 }, config$1)
                 ];
               }
               return [
-                key,
-                input[key],
+                key2,
+                input[key2],
                 valueSchema,
                 null
               ];
-            })), Promise.all(Object.entries(input).filter(([key]) => /* @__PURE__ */ _isValidObjectKey(input, key) && !Object.prototype.hasOwnProperty.call(this.entries, key)).map(async ([key, value$1]) => [
-              key,
+            })), Promise.all(Object.entries(input).filter(([key2]) => /* @__PURE__ */ _isValidObjectKey(input, key2) && !Object.prototype.hasOwnProperty.call(this.entries, key2)).map(async ([key2, value$1]) => [
+              key2,
               value$1,
               await this.rest["~run"]({ value: value$1 }, config$1)
             ]))]);
-            for (const [key, value$1, valueSchema, valueDataset] of normalDatasets) if (valueDataset) {
+            for (const [key2, value$1, valueSchema, valueDataset] of normalDatasets) if (valueDataset) {
               if (valueDataset.issues) {
                 const pathItem = {
                   type: "object",
                   origin: "value",
                   input,
-                  key,
+                  key: key2,
                   value: value$1
                 };
                 for (const issue of valueDataset.issues) {
@@ -12539,29 +12539,29 @@ var require_dist3 = __commonJS({
                 }
               }
               if (!valueDataset.typed) dataset.typed = false;
-              dataset.value[key] = valueDataset.value;
-            } else if (valueSchema.fallback !== void 0) dataset.value[key] = await /* @__PURE__ */ getFallback2(valueSchema);
+              dataset.value[key2] = valueDataset.value;
+            } else if (valueSchema.fallback !== void 0) dataset.value[key2] = await /* @__PURE__ */ getFallback2(valueSchema);
             else if (valueSchema.type !== "exact_optional" && valueSchema.type !== "optional" && valueSchema.type !== "nullish") {
               _addIssue2(this, "key", dataset, config$1, {
                 input: void 0,
-                expected: `"${key}"`,
+                expected: `"${key2}"`,
                 path: [{
                   type: "object",
                   origin: "key",
                   input,
-                  key,
+                  key: key2,
                   value: value$1
                 }]
               });
               if (config$1.abortEarly) break;
             }
-            if (!dataset.issues || !config$1.abortEarly) for (const [key, value$1, valueDataset] of restDatasets) {
+            if (!dataset.issues || !config$1.abortEarly) for (const [key2, value$1, valueDataset] of restDatasets) {
               if (valueDataset.issues) {
                 const pathItem = {
                   type: "object",
                   origin: "value",
                   input,
-                  key,
+                  key: key2,
                   value: value$1
                 };
                 for (const issue of valueDataset.issues) {
@@ -12576,7 +12576,7 @@ var require_dist3 = __commonJS({
                 }
               }
               if (!valueDataset.typed) dataset.typed = false;
-              dataset.value[key] = valueDataset.value;
+              dataset.value[key2] = valueDataset.value;
             }
           } else _addIssue2(this, "type", dataset, config$1);
           return dataset;
@@ -12661,14 +12661,14 @@ var require_dist3 = __commonJS({
       });
     }
     // @__NO_SIDE_EFFECTS__
-    function record(key, value$1, message$1) {
+    function record2(key2, value$1, message$1) {
       return _standardSchema2({
         kind: "schema",
         type: "record",
-        reference: record,
+        reference: record2,
         expects: "Object",
         async: false,
-        key,
+        key: key2,
         value: value$1,
         message: message$1,
         "~run"(dataset, config$1) {
@@ -12726,14 +12726,14 @@ var require_dist3 = __commonJS({
       });
     }
     // @__NO_SIDE_EFFECTS__
-    function recordAsync(key, value$1, message$1) {
+    function recordAsync(key2, value$1, message$1) {
       return _standardSchema2({
         kind: "schema",
         type: "record",
         reference: recordAsync,
         expects: "Object",
         async: true,
-        key,
+        key: key2,
         value: value$1,
         message: message$1,
         async "~run"(dataset, config$1) {
@@ -12896,17 +12896,17 @@ var require_dist3 = __commonJS({
           if (input && typeof input === "object") {
             dataset.typed = true;
             dataset.value = {};
-            for (const key in this.entries) {
-              const valueSchema = this.entries[key];
-              if (key in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
-                const value$1 = key in input ? input[key] : /* @__PURE__ */ getDefault2(valueSchema);
+            for (const key2 in this.entries) {
+              const valueSchema = this.entries[key2];
+              if (key2 in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
+                const value$1 = key2 in input ? input[key2] : /* @__PURE__ */ getDefault2(valueSchema);
                 const valueDataset = valueSchema["~run"]({ value: value$1 }, config$1);
                 if (valueDataset.issues) {
                   const pathItem = {
                     type: "object",
                     origin: "value",
                     input,
-                    key,
+                    key: key2,
                     value: value$1
                   };
                   for (const issue of valueDataset.issues) {
@@ -12921,34 +12921,34 @@ var require_dist3 = __commonJS({
                   }
                 }
                 if (!valueDataset.typed) dataset.typed = false;
-                dataset.value[key] = valueDataset.value;
-              } else if (valueSchema.fallback !== void 0) dataset.value[key] = /* @__PURE__ */ getFallback2(valueSchema);
+                dataset.value[key2] = valueDataset.value;
+              } else if (valueSchema.fallback !== void 0) dataset.value[key2] = /* @__PURE__ */ getFallback2(valueSchema);
               else if (valueSchema.type !== "exact_optional" && valueSchema.type !== "optional" && valueSchema.type !== "nullish") {
                 _addIssue2(this, "key", dataset, config$1, {
                   input: void 0,
-                  expected: `"${key}"`,
+                  expected: `"${key2}"`,
                   path: [{
                     type: "object",
                     origin: "key",
                     input,
-                    key,
-                    value: input[key]
+                    key: key2,
+                    value: input[key2]
                   }]
                 });
                 if (config$1.abortEarly) break;
               }
             }
             if (!dataset.issues || !config$1.abortEarly) {
-              for (const key in input) if (!Object.prototype.hasOwnProperty.call(this.entries, key)) {
+              for (const key2 in input) if (!Object.prototype.hasOwnProperty.call(this.entries, key2)) {
                 _addIssue2(this, "key", dataset, config$1, {
-                  input: key,
+                  input: key2,
                   expected: "never",
                   path: [{
                     type: "object",
                     origin: "key",
                     input,
-                    key,
-                    value: input[key]
+                    key: key2,
+                    value: input[key2]
                   }]
                 });
                 break;
@@ -12974,30 +12974,30 @@ var require_dist3 = __commonJS({
           if (input && typeof input === "object") {
             dataset.typed = true;
             dataset.value = {};
-            const valueDatasets = await Promise.all(Object.entries(this.entries).map(async ([key, valueSchema]) => {
-              if (key in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
-                const value$1 = key in input ? input[key] : await /* @__PURE__ */ getDefault2(valueSchema);
+            const valueDatasets = await Promise.all(Object.entries(this.entries).map(async ([key2, valueSchema]) => {
+              if (key2 in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
+                const value$1 = key2 in input ? input[key2] : await /* @__PURE__ */ getDefault2(valueSchema);
                 return [
-                  key,
+                  key2,
                   value$1,
                   valueSchema,
                   await valueSchema["~run"]({ value: value$1 }, config$1)
                 ];
               }
               return [
-                key,
-                input[key],
+                key2,
+                input[key2],
                 valueSchema,
                 null
               ];
             }));
-            for (const [key, value$1, valueSchema, valueDataset] of valueDatasets) if (valueDataset) {
+            for (const [key2, value$1, valueSchema, valueDataset] of valueDatasets) if (valueDataset) {
               if (valueDataset.issues) {
                 const pathItem = {
                   type: "object",
                   origin: "value",
                   input,
-                  key,
+                  key: key2,
                   value: value$1
                 };
                 for (const issue of valueDataset.issues) {
@@ -13012,33 +13012,33 @@ var require_dist3 = __commonJS({
                 }
               }
               if (!valueDataset.typed) dataset.typed = false;
-              dataset.value[key] = valueDataset.value;
-            } else if (valueSchema.fallback !== void 0) dataset.value[key] = await /* @__PURE__ */ getFallback2(valueSchema);
+              dataset.value[key2] = valueDataset.value;
+            } else if (valueSchema.fallback !== void 0) dataset.value[key2] = await /* @__PURE__ */ getFallback2(valueSchema);
             else if (valueSchema.type !== "exact_optional" && valueSchema.type !== "optional" && valueSchema.type !== "nullish") {
               _addIssue2(this, "key", dataset, config$1, {
                 input: void 0,
-                expected: `"${key}"`,
+                expected: `"${key2}"`,
                 path: [{
                   type: "object",
                   origin: "key",
                   input,
-                  key,
+                  key: key2,
                   value: value$1
                 }]
               });
               if (config$1.abortEarly) break;
             }
             if (!dataset.issues || !config$1.abortEarly) {
-              for (const key in input) if (!Object.prototype.hasOwnProperty.call(this.entries, key)) {
+              for (const key2 in input) if (!Object.prototype.hasOwnProperty.call(this.entries, key2)) {
                 _addIssue2(this, "key", dataset, config$1, {
-                  input: key,
+                  input: key2,
                   expected: "never",
                   path: [{
                     type: "object",
                     origin: "key",
                     input,
-                    key,
-                    value: input[key]
+                    key: key2,
+                    value: input[key2]
                   }]
                 });
                 break;
@@ -13064,15 +13064,15 @@ var require_dist3 = __commonJS({
           if (Array.isArray(input)) {
             dataset.typed = true;
             dataset.value = [];
-            for (let key = 0; key < this.items.length; key++) {
-              const value$1 = input[key];
-              const itemDataset = this.items[key]["~run"]({ value: value$1 }, config$1);
+            for (let key2 = 0; key2 < this.items.length; key2++) {
+              const value$1 = input[key2];
+              const itemDataset = this.items[key2]["~run"]({ value: value$1 }, config$1);
               if (itemDataset.issues) {
                 const pathItem = {
                   type: "array",
                   origin: "value",
                   input,
-                  key,
+                  key: key2,
                   value: value$1
                 };
                 for (const issue of itemDataset.issues) {
@@ -13120,21 +13120,21 @@ var require_dist3 = __commonJS({
           if (Array.isArray(input)) {
             dataset.typed = true;
             dataset.value = [];
-            const itemDatasets = await Promise.all(this.items.map(async (item, key) => {
-              const value$1 = input[key];
+            const itemDatasets = await Promise.all(this.items.map(async (item, key2) => {
+              const value$1 = input[key2];
               return [
-                key,
+                key2,
                 value$1,
                 await item["~run"]({ value: value$1 }, config$1)
               ];
             }));
-            for (const [key, value$1, itemDataset] of itemDatasets) {
+            for (const [key2, value$1, itemDataset] of itemDatasets) {
               if (itemDataset.issues) {
                 const pathItem = {
                   type: "array",
                   origin: "value",
                   input,
-                  key,
+                  key: key2,
                   value: value$1
                 };
                 for (const issue of itemDataset.issues) {
@@ -13214,15 +13214,15 @@ var require_dist3 = __commonJS({
           if (Array.isArray(input)) {
             dataset.typed = true;
             dataset.value = [];
-            for (let key = 0; key < this.items.length; key++) {
-              const value$1 = input[key];
-              const itemDataset = this.items[key]["~run"]({ value: value$1 }, config$1);
+            for (let key2 = 0; key2 < this.items.length; key2++) {
+              const value$1 = input[key2];
+              const itemDataset = this.items[key2]["~run"]({ value: value$1 }, config$1);
               if (itemDataset.issues) {
                 const pathItem = {
                   type: "array",
                   origin: "value",
                   input,
-                  key,
+                  key: key2,
                   value: value$1
                 };
                 for (const issue of itemDataset.issues) {
@@ -13259,21 +13259,21 @@ var require_dist3 = __commonJS({
           if (Array.isArray(input)) {
             dataset.typed = true;
             dataset.value = [];
-            const itemDatasets = await Promise.all(this.items.map(async (item, key) => {
-              const value$1 = input[key];
+            const itemDatasets = await Promise.all(this.items.map(async (item, key2) => {
+              const value$1 = input[key2];
               return [
-                key,
+                key2,
                 value$1,
                 await item["~run"]({ value: value$1 }, config$1)
               ];
             }));
-            for (const [key, value$1, itemDataset] of itemDatasets) {
+            for (const [key2, value$1, itemDataset] of itemDatasets) {
               if (itemDataset.issues) {
                 const pathItem = {
                   type: "array",
                   origin: "value",
                   input,
-                  key,
+                  key: key2,
                   value: value$1
                 };
                 for (const issue of itemDataset.issues) {
@@ -13311,15 +13311,15 @@ var require_dist3 = __commonJS({
           if (Array.isArray(input)) {
             dataset.typed = true;
             dataset.value = [];
-            for (let key = 0; key < this.items.length; key++) {
-              const value$1 = input[key];
-              const itemDataset = this.items[key]["~run"]({ value: value$1 }, config$1);
+            for (let key2 = 0; key2 < this.items.length; key2++) {
+              const value$1 = input[key2];
+              const itemDataset = this.items[key2]["~run"]({ value: value$1 }, config$1);
               if (itemDataset.issues) {
                 const pathItem = {
                   type: "array",
                   origin: "value",
                   input,
-                  key,
+                  key: key2,
                   value: value$1
                 };
                 for (const issue of itemDataset.issues) {
@@ -13336,15 +13336,15 @@ var require_dist3 = __commonJS({
               if (!itemDataset.typed) dataset.typed = false;
               dataset.value.push(itemDataset.value);
             }
-            if (!dataset.issues || !config$1.abortEarly) for (let key = this.items.length; key < input.length; key++) {
-              const value$1 = input[key];
+            if (!dataset.issues || !config$1.abortEarly) for (let key2 = this.items.length; key2 < input.length; key2++) {
+              const value$1 = input[key2];
               const itemDataset = this.rest["~run"]({ value: value$1 }, config$1);
               if (itemDataset.issues) {
                 const pathItem = {
                   type: "array",
                   origin: "value",
                   input,
-                  key,
+                  key: key2,
                   value: value$1
                 };
                 for (const issue of itemDataset.issues) {
@@ -13382,27 +13382,27 @@ var require_dist3 = __commonJS({
           if (Array.isArray(input)) {
             dataset.typed = true;
             dataset.value = [];
-            const [normalDatasets, restDatasets] = await Promise.all([Promise.all(this.items.map(async (item, key) => {
-              const value$1 = input[key];
+            const [normalDatasets, restDatasets] = await Promise.all([Promise.all(this.items.map(async (item, key2) => {
+              const value$1 = input[key2];
               return [
-                key,
+                key2,
                 value$1,
                 await item["~run"]({ value: value$1 }, config$1)
               ];
-            })), Promise.all(input.slice(this.items.length).map(async (value$1, key) => {
+            })), Promise.all(input.slice(this.items.length).map(async (value$1, key2) => {
               return [
-                key + this.items.length,
+                key2 + this.items.length,
                 value$1,
                 await this.rest["~run"]({ value: value$1 }, config$1)
               ];
             }))]);
-            for (const [key, value$1, itemDataset] of normalDatasets) {
+            for (const [key2, value$1, itemDataset] of normalDatasets) {
               if (itemDataset.issues) {
                 const pathItem = {
                   type: "array",
                   origin: "value",
                   input,
-                  key,
+                  key: key2,
                   value: value$1
                 };
                 for (const issue of itemDataset.issues) {
@@ -13419,13 +13419,13 @@ var require_dist3 = __commonJS({
               if (!itemDataset.typed) dataset.typed = false;
               dataset.value.push(itemDataset.value);
             }
-            if (!dataset.issues || !config$1.abortEarly) for (const [key, value$1, itemDataset] of restDatasets) {
+            if (!dataset.issues || !config$1.abortEarly) for (const [key2, value$1, itemDataset] of restDatasets) {
               if (itemDataset.issues) {
                 const pathItem = {
                   type: "array",
                   origin: "value",
                   input,
-                  key,
+                  key: key2,
                   value: value$1
                 };
                 for (const issue of itemDataset.issues) {
@@ -13601,14 +13601,14 @@ var require_dist3 = __commonJS({
       });
     }
     // @__NO_SIDE_EFFECTS__
-    function variant(key, options, message$1) {
+    function variant(key2, options, message$1) {
       return _standardSchema2({
         kind: "schema",
         type: "variant",
         reference: variant,
         expects: "Object",
         async: false,
-        key,
+        key: key2,
         options,
         message: message$1,
         "~run"(dataset, config$1) {
@@ -13668,14 +13668,14 @@ var require_dist3 = __commonJS({
       });
     }
     // @__NO_SIDE_EFFECTS__
-    function variantAsync(key, options, message$1) {
+    function variantAsync(key2, options, message$1) {
       return _standardSchema2({
         kind: "schema",
         type: "variant",
         reference: variantAsync,
         expects: "Object",
         async: true,
-        key,
+        key: key2,
         options,
         message: message$1,
         async "~run"(dataset, config$1) {
@@ -13769,7 +13769,7 @@ var require_dist3 = __commonJS({
     // @__NO_SIDE_EFFECTS__
     function omit(schema, keys) {
       const entries$1 = { ...schema.entries };
-      for (const key of keys) delete entries$1[key];
+      for (const key2 of keys) delete entries$1[key2];
       return _standardSchema2({
         ...schema,
         entries: entries$1
@@ -13802,7 +13802,7 @@ var require_dist3 = __commonJS({
     // @__NO_SIDE_EFFECTS__
     function partial2(schema, keys) {
       const entries$1 = {};
-      for (const key in schema.entries) entries$1[key] = !keys || keys.includes(key) ? /* @__PURE__ */ optional2(schema.entries[key]) : schema.entries[key];
+      for (const key2 in schema.entries) entries$1[key2] = !keys || keys.includes(key2) ? /* @__PURE__ */ optional2(schema.entries[key2]) : schema.entries[key2];
       return _standardSchema2({
         ...schema,
         entries: entries$1
@@ -13811,7 +13811,7 @@ var require_dist3 = __commonJS({
     // @__NO_SIDE_EFFECTS__
     function partialAsync(schema, keys) {
       const entries$1 = {};
-      for (const key in schema.entries) entries$1[key] = !keys || keys.includes(key) ? /* @__PURE__ */ optionalAsync(schema.entries[key]) : schema.entries[key];
+      for (const key2 in schema.entries) entries$1[key2] = !keys || keys.includes(key2) ? /* @__PURE__ */ optionalAsync(schema.entries[key2]) : schema.entries[key2];
       return _standardSchema2({
         ...schema,
         entries: entries$1
@@ -13820,7 +13820,7 @@ var require_dist3 = __commonJS({
     // @__NO_SIDE_EFFECTS__
     function pick(schema, keys) {
       const entries$1 = {};
-      for (const key of keys) entries$1[key] = schema.entries[key];
+      for (const key2 of keys) entries$1[key2] = schema.entries[key2];
       return _standardSchema2({
         ...schema,
         entries: entries$1
@@ -13866,7 +13866,7 @@ var require_dist3 = __commonJS({
       const keys = Array.isArray(arg2) ? arg2 : void 0;
       const message$1 = Array.isArray(arg2) ? arg3 : arg2;
       const entries$1 = {};
-      for (const key in schema.entries) entries$1[key] = !keys || keys.includes(key) ? /* @__PURE__ */ nonOptional(schema.entries[key], message$1) : schema.entries[key];
+      for (const key2 in schema.entries) entries$1[key2] = !keys || keys.includes(key2) ? /* @__PURE__ */ nonOptional(schema.entries[key2], message$1) : schema.entries[key2];
       return _standardSchema2({
         ...schema,
         entries: entries$1
@@ -13877,7 +13877,7 @@ var require_dist3 = __commonJS({
       const keys = Array.isArray(arg2) ? arg2 : void 0;
       const message$1 = Array.isArray(arg2) ? arg3 : arg2;
       const entries$1 = {};
-      for (const key in schema.entries) entries$1[key] = !keys || keys.includes(key) ? /* @__PURE__ */ nonOptionalAsync(schema.entries[key], message$1) : schema.entries[key];
+      for (const key2 in schema.entries) entries$1[key2] = !keys || keys.includes(key2) ? /* @__PURE__ */ nonOptionalAsync(schema.entries[key2], message$1) : schema.entries[key2];
       return _standardSchema2({
         ...schema,
         entries: entries$1
@@ -14008,7 +14008,7 @@ var require_dist3 = __commonJS({
     exports.cuid2 = cuid2;
     exports.custom = custom2;
     exports.customAsync = customAsync;
-    exports.date = date;
+    exports.date = date2;
     exports.decimal = decimal;
     exports.deleteGlobalConfig = deleteGlobalConfig;
     exports.deleteGlobalMessage = deleteGlobalMessage;
@@ -14091,7 +14091,7 @@ var require_dist3 = __commonJS({
     exports.ksuid = ksuid;
     exports.lazy = lazy;
     exports.lazyAsync = lazyAsync;
-    exports.length = length2;
+    exports.length = length3;
     exports.literal = literal;
     exports.looseObject = looseObject;
     exports.looseObjectAsync = looseObjectAsync;
@@ -14179,7 +14179,7 @@ var require_dist3 = __commonJS({
     exports.rawTransform = rawTransform;
     exports.rawTransformAsync = rawTransformAsync;
     exports.readonly = readonly;
-    exports.record = record;
+    exports.record = record2;
     exports.recordAsync = recordAsync;
     exports.reduceItems = reduceItems;
     exports.regex = regex2;
@@ -15450,12 +15450,12 @@ var require_md = __commonJS({
       _cloneInto(to) {
         to || (to = new this.constructor());
         to.set(...this.get());
-        const { blockLen, buffer, length: length2, finished, destroyed, pos } = this;
+        const { blockLen, buffer, length: length3, finished, destroyed, pos } = this;
         to.destroyed = destroyed;
         to.finished = finished;
-        to.length = length2;
+        to.length = length3;
         to.pos = pos;
-        if (length2 % blockLen)
+        if (length3 % blockLen)
           to.buffer.set(buffer);
         return to;
       }
@@ -17438,12 +17438,12 @@ var require_md2 = __commonJS({
       _cloneInto(to) {
         to || (to = new this.constructor());
         to.set(...this.get());
-        const { blockLen, buffer, length: length2, finished, destroyed, pos } = this;
+        const { blockLen, buffer, length: length3, finished, destroyed, pos } = this;
         to.destroyed = destroyed;
         to.finished = finished;
-        to.length = length2;
+        to.length = length3;
         to.pos = pos;
-        if (length2 % blockLen)
+        if (length3 % blockLen)
           to.buffer.set(buffer);
         return to;
       }
@@ -18130,7 +18130,7 @@ var require_cjs2 = __commonJS({
           return "";
         }
         let zeroes = 0;
-        let length2 = 0;
+        let length3 = 0;
         let pbegin = 0;
         const pend = source.length;
         while (pbegin !== pend && source[pbegin] === 0) {
@@ -18142,7 +18142,7 @@ var require_cjs2 = __commonJS({
         while (pbegin !== pend) {
           let carry = source[pbegin];
           let i3 = 0;
-          for (let it1 = size - 1; (carry !== 0 || i3 < length2) && it1 !== -1; it1--, i3++) {
+          for (let it1 = size - 1; (carry !== 0 || i3 < length3) && it1 !== -1; it1--, i3++) {
             carry += 256 * b58[it1] >>> 0;
             b58[it1] = carry % BASE >>> 0;
             carry = carry / BASE >>> 0;
@@ -18150,10 +18150,10 @@ var require_cjs2 = __commonJS({
           if (carry !== 0) {
             throw new Error("Non-zero carry");
           }
-          length2 = i3;
+          length3 = i3;
           pbegin++;
         }
-        let it2 = size - length2;
+        let it2 = size - length3;
         while (it2 !== size && b58[it2] === 0) {
           it2++;
         }
@@ -18172,7 +18172,7 @@ var require_cjs2 = __commonJS({
         }
         let psz = 0;
         let zeroes = 0;
-        let length2 = 0;
+        let length3 = 0;
         while (source[psz] === LEADER) {
           zeroes++;
           psz++;
@@ -18189,7 +18189,7 @@ var require_cjs2 = __commonJS({
             return;
           }
           let i3 = 0;
-          for (let it3 = size - 1; (carry !== 0 || i3 < length2) && it3 !== -1; it3--, i3++) {
+          for (let it3 = size - 1; (carry !== 0 || i3 < length3) && it3 !== -1; it3--, i3++) {
             carry += BASE * b256[it3] >>> 0;
             b256[it3] = carry % 256 >>> 0;
             carry = carry / 256 >>> 0;
@@ -18197,10 +18197,10 @@ var require_cjs2 = __commonJS({
           if (carry !== 0) {
             throw new Error("Non-zero carry");
           }
-          length2 = i3;
+          length3 = i3;
           psz++;
         }
-        let it4 = size - length2;
+        let it4 = size - length3;
         while (it4 !== size && b256[it4] === 0) {
           it4++;
         }
@@ -18256,8 +18256,8 @@ var require_base = __commonJS({
       function encode20(payload) {
         var payloadU8 = Uint8Array.from(payload);
         var checksum = checksumFn(payloadU8);
-        var length2 = payloadU8.length + 4;
-        var both = new Uint8Array(length2);
+        var length3 = payloadU8.length + 4;
+        var both = new Uint8Array(length3);
         both.set(payloadU8, 0);
         both.set(checksum.subarray(0, 4), payloadU8.length);
         return bs58_1.default.encode(both);
@@ -18379,9 +18379,9 @@ var require_p2pkh = __commonJS({
       );
       const _address = lazy.value(() => {
         const payload = bs58check_1.default.decode(a.address);
-        const version = tools.readUInt8(payload, 0);
+        const version2 = tools.readUInt8(payload, 0);
         const hash = payload.slice(1);
-        return { version, hash };
+        return { version: version2, hash };
       });
       const _chunks = lazy.value(() => {
         return bscript.decompile(a.input);
@@ -18557,9 +18557,9 @@ var require_p2sh = __commonJS({
       const o = { network };
       const _address = lazy.value(() => {
         const payload = bs58check_1.default.decode(a.address);
-        const version = tools.readUInt8(payload, 0);
+        const version2 = tools.readUInt8(payload, 0);
         const hash = payload.slice(1);
-        return { version, hash };
+        return { version: version2, hash };
       });
       const _chunks = lazy.value(() => {
         return bscript.decompile(a.input);
@@ -18926,10 +18926,10 @@ var require_p2wpkh = __commonJS({
       );
       const _address = lazy.value(() => {
         const result = bech32_1.bech32.decode(a.address);
-        const version = result.words.shift();
+        const version2 = result.words.shift();
         const data = bech32_1.bech32.fromWords(result.words);
         return {
-          version,
+          version: version2,
           prefix: result.prefix,
           data: Uint8Array.from(data)
         };
@@ -19098,10 +19098,10 @@ var require_p2wsh = __commonJS({
       );
       const _address = lazy.value(() => {
         const result = bech32_1.bech32.decode(a.address);
-        const version = result.words.shift();
+        const version2 = result.words.shift();
         const data = bech32_1.bech32.fromWords(result.words);
         return {
-          version,
+          version: version2,
           prefix: result.prefix,
           data: Uint8Array.from(data)
         };
@@ -19641,10 +19641,10 @@ var require_bip341 = __commonJS({
       return void 0;
     }
     function tapleafHash2(leaf) {
-      const version = leaf.version || exports.LEAF_VERSION_TAPSCRIPT;
+      const version2 = leaf.version || exports.LEAF_VERSION_TAPSCRIPT;
       return bcrypto.taggedHash(
         "TapLeaf",
-        tools.concat([Uint8Array.from([version]), serializeScript2(leaf.output)])
+        tools.concat([Uint8Array.from([version2]), serializeScript2(leaf.output)])
       );
     }
     function tapTweakHash2(pubKey, h) {
@@ -20114,8 +20114,8 @@ var require_address = __commonJS({
       const data = output2.slice(2);
       if (data.length < FUTURE_SEGWIT_MIN_SIZE2 || data.length > FUTURE_SEGWIT_MAX_SIZE2)
         throw new TypeError("Invalid program length for segwit address");
-      const version = output2[0] - FUTURE_SEGWIT_VERSION_DIFF2;
-      if (version < FUTURE_SEGWIT_MIN_VERSION2 || version > FUTURE_SEGWIT_MAX_VERSION2)
+      const version2 = output2[0] - FUTURE_SEGWIT_VERSION_DIFF2;
+      if (version2 < FUTURE_SEGWIT_MIN_VERSION2 || version2 > FUTURE_SEGWIT_MAX_VERSION2)
         throw new TypeError("Invalid version for segwit address");
       if (output2[1] !== data.length)
         throw new TypeError("Invalid script for segwit address");
@@ -20123,52 +20123,52 @@ var require_address = __commonJS({
         console.warn(FUTURE_SEGWIT_VERSION_WARNING2);
         WARNING_STATES2[0] = true;
       }
-      return toBech322(data, version, network.bech32);
+      return toBech322(data, version2, network.bech32);
     }
     function fromBase58Check2(address) {
       const payload = bs58check_1.default.decode(address);
       if (payload.length < 21) throw new TypeError(address + " is too short");
       if (payload.length > 21) throw new TypeError(address + " is too long");
-      const version = tools.readUInt8(payload, 0);
+      const version2 = tools.readUInt8(payload, 0);
       const hash = payload.slice(1);
-      return { version, hash };
+      return { version: version2, hash };
     }
     function fromBech322(address) {
       let result;
-      let version;
+      let version2;
       try {
         result = bech32_1.bech32.decode(address);
       } catch (e) {
       }
       if (result) {
-        version = result.words[0];
-        if (version !== 0) throw new TypeError(address + " uses wrong encoding");
+        version2 = result.words[0];
+        if (version2 !== 0) throw new TypeError(address + " uses wrong encoding");
       } else {
         result = bech32_1.bech32m.decode(address);
-        version = result.words[0];
-        if (version === 0) throw new TypeError(address + " uses wrong encoding");
+        version2 = result.words[0];
+        if (version2 === 0) throw new TypeError(address + " uses wrong encoding");
       }
       const data = bech32_1.bech32.fromWords(result.words.slice(1));
       return {
-        version,
+        version: version2,
         prefix: result.prefix,
         data: Uint8Array.from(data)
       };
     }
-    function toBase58Check2(hash, version) {
+    function toBase58Check2(hash, version2) {
       v.parse(v.tuple([types_js_1.Hash160bitSchema, types_js_1.UInt8Schema]), [
         hash,
-        version
+        version2
       ]);
       const payload = new Uint8Array(21);
-      tools.writeUInt8(payload, 0, version);
+      tools.writeUInt8(payload, 0, version2);
       payload.set(hash, 1);
       return bs58check_1.default.encode(payload);
     }
-    function toBech322(data, version, prefix) {
+    function toBech322(data, version2, prefix) {
       const words = bech32_1.bech32.toWords(data);
-      words.unshift(version);
-      return version === 0 ? bech32_1.bech32.encode(prefix, words) : bech32_1.bech32m.encode(prefix, words);
+      words.unshift(version2);
+      return version2 === 0 ? bech32_1.bech32.encode(prefix, words) : bech32_1.bech32m.encode(prefix, words);
     }
     function fromOutputScript2(output2, network) {
       network = network || networks6.bitcoin;
@@ -20287,20 +20287,20 @@ var require_merkle = __commonJS({
       if (!Array.isArray(values)) throw TypeError("Expected values Array");
       if (typeof digestFn !== "function")
         throw TypeError("Expected digest Function");
-      let length2 = values.length;
+      let length3 = values.length;
       const results = values.concat();
       if (mutated) mutated.value = false;
-      while (length2 > 1) {
+      while (length3 > 1) {
         let j = 0;
-        for (let i3 = 0; i3 < length2; i3 += 2, ++j) {
+        for (let i3 = 0; i3 < length3; i3 += 2, ++j) {
           const left = results[i3];
-          const right = i3 + 1 === length2 ? left : results[i3 + 1];
-          if (mutated && i3 + 1 < length2 && tools.compare(left, right) === 0)
+          const right = i3 + 1 === length3 ? left : results[i3 + 1];
+          if (mutated && i3 + 1 < length3 && tools.compare(left, right) === 0)
             mutated.value = true;
           const data = tools.concat([left, right]);
           results[j] = digestFn(data);
         }
-        length2 = j;
+        length3 = j;
       }
       return results[0];
     }
@@ -20354,12 +20354,12 @@ var require_transaction = __commonJS({
     var tools = __importStar((init_mjs3(), __toCommonJS(mjs_exports3)));
     var v = __importStar(require_dist3());
     function varSliceSize2(someScript) {
-      const length2 = someScript.length;
-      return bufferutils_js_1.varuint.encodingLength(length2) + length2;
+      const length3 = someScript.length;
+      return bufferutils_js_1.varuint.encodingLength(length3) + length3;
     }
     function vectorSize2(someVector) {
-      const length2 = someVector.length;
-      return bufferutils_js_1.varuint.encodingLength(length2) + someVector.reduce((sum, witness) => {
+      const length3 = someVector.length;
+      return bufferutils_js_1.varuint.encodingLength(length3) + someVector.reduce((sum, witness) => {
         return sum + varSliceSize2(witness);
       }, 0);
     }
@@ -20985,9 +20985,9 @@ var require_block = __commonJS({
         return tools.toHex((0, bufferutils_js_1.reverseBuffer)(this.getHash()));
       }
       getUTCDate() {
-        const date = /* @__PURE__ */ new Date(0);
-        date.setUTCSeconds(this.timestamp);
-        return date;
+        const date2 = /* @__PURE__ */ new Date(0);
+        date2.setUTCSeconds(this.timestamp);
+        return date2;
       }
       // TODO: buffer, offset compatibility
       toBuffer(headersOnly) {
@@ -21416,7 +21416,7 @@ var require_globalXpub = __commonJS({
     exports.decode = decode19;
     function encode20(data) {
       const head = new Uint8Array([typeFields_js_1.GlobalTypes.GLOBAL_XPUB]);
-      const key = tools.concat([head, data.extendedPubkey]);
+      const key2 = tools.concat([head, data.extendedPubkey]);
       const splitPath = data.path.split("/");
       const value2 = new Uint8Array(splitPath.length * 4);
       value2.set(data.masterFingerprint, 0);
@@ -21429,7 +21429,7 @@ var require_globalXpub = __commonJS({
         offset += 4;
       });
       return {
-        key,
+        key: key2,
         value: value2
       };
     }
@@ -21495,9 +21495,9 @@ var require_finalScriptSig = __commonJS({
     }
     exports.decode = decode19;
     function encode20(data) {
-      const key = new Uint8Array([typeFields_js_1.InputTypes.FINAL_SCRIPTSIG]);
+      const key2 = new Uint8Array([typeFields_js_1.InputTypes.FINAL_SCRIPTSIG]);
       return {
-        key,
+        key: key2,
         value: data
       };
     }
@@ -21541,9 +21541,9 @@ var require_finalScriptWitness = __commonJS({
     }
     exports.decode = decode19;
     function encode20(data) {
-      const key = new Uint8Array([typeFields_js_1.InputTypes.FINAL_SCRIPTWITNESS]);
+      const key2 = new Uint8Array([typeFields_js_1.InputTypes.FINAL_SCRIPTWITNESS]);
       return {
-        key,
+        key: key2,
         value: data
       };
     }
@@ -21703,9 +21703,9 @@ var require_porCommitment = __commonJS({
     }
     exports.decode = decode19;
     function encode20(data) {
-      const key = new Uint8Array([typeFields_js_1.InputTypes.POR_COMMITMENT]);
+      const key2 = new Uint8Array([typeFields_js_1.InputTypes.POR_COMMITMENT]);
       return {
-        key,
+        key: key2,
         value: tools.fromUtf8(data)
       };
     }
@@ -21749,11 +21749,11 @@ var require_sighashType = __commonJS({
     }
     exports.decode = decode19;
     function encode20(data) {
-      const key = Uint8Array.from([typeFields_js_1.InputTypes.SIGHASH_TYPE]);
+      const key2 = Uint8Array.from([typeFields_js_1.InputTypes.SIGHASH_TYPE]);
       const value2 = new Uint8Array(4);
       tools.writeUInt32(value2, 0, data, "LE");
       return {
-        key,
+        key: key2,
         value: value2
       };
     }
@@ -21802,8 +21802,8 @@ var require_tapKeySig = __commonJS({
     }
     exports.decode = decode19;
     function encode20(value2) {
-      const key = Uint8Array.from([typeFields_js_1.InputTypes.TAP_KEY_SIG]);
-      return { key, value: value2 };
+      const key2 = Uint8Array.from([typeFields_js_1.InputTypes.TAP_KEY_SIG]);
+      return { key: key2, value: value2 };
     }
     exports.encode = encode20;
     exports.expected = "Uint8Array";
@@ -21911,8 +21911,8 @@ var require_tapMerkleRoot = __commonJS({
     }
     exports.decode = decode19;
     function encode20(value2) {
-      const key = Uint8Array.from([typeFields_js_1.InputTypes.TAP_MERKLE_ROOT]);
-      return { key, value: value2 };
+      const key2 = Uint8Array.from([typeFields_js_1.InputTypes.TAP_MERKLE_ROOT]);
+      return { key: key2, value: value2 };
     }
     exports.encode = encode20;
     exports.expected = "Uint8Array";
@@ -22105,7 +22105,7 @@ var require_tapTree2 = __commonJS({
     }
     exports.decode = decode19;
     function encode20(tree) {
-      const key = Uint8Array.from([typeFields_js_1.OutputTypes.TAP_TREE]);
+      const key2 = Uint8Array.from([typeFields_js_1.OutputTypes.TAP_TREE]);
       const bufs = [].concat(
         ...tree.leaves.map((tapLeaf) => [
           Uint8Array.of(tapLeaf.depth, tapLeaf.leafVersion),
@@ -22114,7 +22114,7 @@ var require_tapTree2 = __commonJS({
         ])
       );
       return {
-        key,
+        key: key2,
         value: tools.concat(bufs)
       };
     }
@@ -22184,7 +22184,7 @@ var require_bip32Derivation = __commonJS({
       }
       function encode20(data) {
         const head = Uint8Array.from([TYPE_BYTE]);
-        const key = tools.concat([head, data.pubkey]);
+        const key2 = tools.concat([head, data.pubkey]);
         const splitPath = data.path.split("/");
         const value2 = new Uint8Array(splitPath.length * 4);
         value2.set(data.masterFingerprint, 0);
@@ -22197,7 +22197,7 @@ var require_bip32Derivation = __commonJS({
           offset += 4;
         });
         return {
-          key,
+          key: key2,
           value: value2
         };
       }
@@ -22284,9 +22284,9 @@ var require_redeemScript = __commonJS({
         return keyVal.value;
       }
       function encode20(data) {
-        const key = Uint8Array.from([TYPE_BYTE]);
+        const key2 = Uint8Array.from([TYPE_BYTE]);
         return {
-          key,
+          key: key2,
           value: data
         };
       }
@@ -22401,8 +22401,8 @@ var require_tapInternalKey = __commonJS({
         return keyVal.value;
       }
       function encode20(value2) {
-        const key = Uint8Array.from([TYPE_BYTE]);
-        return { key, value: value2 };
+        const key2 = Uint8Array.from([TYPE_BYTE]);
+        return { key: key2, value: value2 };
       }
       const expected14 = "Uint8Array";
       function check15(data) {
@@ -22449,9 +22449,9 @@ var require_witnessScript = __commonJS({
         return keyVal.value;
       }
       function encode20(data) {
-        const key = Uint8Array.from([TYPE_BYTE]);
+        const key2 = Uint8Array.from([TYPE_BYTE]);
         return {
-          key,
+          key: key2,
           value: data
         };
       }
@@ -22657,9 +22657,9 @@ var require_fromBuffer = __commonJS({
       function varSlice() {
         const { numberValue: keyLen, bytes: bytes2 } = varuint.decode(buffer, offset);
         offset += bytes2;
-        const key = buffer.slice(offset, offset + Number(keyLen));
+        const key2 = buffer.slice(offset, offset + Number(keyLen));
         offset += Number(keyLen);
-        return key;
+        return key2;
       }
       function readUInt32BE() {
         const num3 = tools.readUInt32(buffer, offset, "BE");
@@ -22672,10 +22672,10 @@ var require_fromBuffer = __commonJS({
         return num3;
       }
       function getKeyValue() {
-        const key = varSlice();
+        const key2 = varSlice();
         const value2 = varSlice();
         return {
-          key,
+          key: key2,
           value: value2
         };
       }
@@ -23066,9 +23066,9 @@ var require_toBuffer = __commonJS({
     };
     function keyValsFromMap(keyValMap, converterFactory) {
       const keyHexSet = /* @__PURE__ */ new Set();
-      const keyVals = Object.entries(keyValMap).reduce((result, [key, value2]) => {
-        if (key === "unknownKeyVals") return result;
-        const converter = converterFactory[key];
+      const keyVals = Object.entries(keyValMap).reduce((result, [key2, value2]) => {
+        if (key2 === "unknownKeyVals") return result;
+        const converter = converterFactory[key2];
         if (converter === void 0) return result;
         const encodedKeyVals = (Array.isArray(value2) ? value2 : [value2]).map(
           converter.encode
@@ -23184,11 +23184,11 @@ var require_combiner = __commonJS({
     }
     exports.combine = combine2;
     function keyPusher(selfSet, selfKeyVals, otherKeyVals) {
-      return (key) => {
-        if (selfSet.has(key)) return;
-        const newKv = otherKeyVals.filter((kv) => tools.toHex(kv.key) === key)[0];
+      return (key2) => {
+        if (selfSet.has(key2)) return;
+        const newKv = otherKeyVals.filter((kv) => tools.toHex(kv.key) === key2)[0];
         selfKeyVals.push(newKv);
-        selfSet.add(key);
+        selfSet.add(key2);
       };
     }
     function getTx(psbt) {
@@ -23331,11 +23331,11 @@ var require_utils3 = __commonJS({
       exports.updateOutput(data, output2);
     }
     exports.addOutputAttributes = addOutputAttributes2;
-    function defaultVersionSetter(version, txBuf) {
+    function defaultVersionSetter(version2, txBuf) {
       if (!(txBuf instanceof Uint8Array) || txBuf.length < 4) {
         throw new Error("Set Version: Invalid Transaction");
       }
-      tools.writeUInt32(txBuf, 0, version, "LE");
+      tools.writeUInt32(txBuf, 0, version2, "LE");
       return txBuf;
     }
     exports.defaultVersionSetter = defaultVersionSetter;
@@ -23484,15 +23484,15 @@ var require_psbt2 = __commonJS({
       clearFinalizedInput(inputIndex) {
         const input = utils_js_1.checkForInput(this.inputs, inputIndex);
         utils_js_1.inputCheckUncleanFinalized(inputIndex, input);
-        for (const key of Object.keys(input)) {
+        for (const key2 of Object.keys(input)) {
           if (![
             "witnessUtxo",
             "nonWitnessUtxo",
             "finalScriptSig",
             "finalScriptWitness",
             "unknownKeyVals"
-          ].includes(key)) {
-            delete input[key];
+          ].includes(key2)) {
+            delete input[key2];
           }
         }
         return this;
@@ -24089,8 +24089,8 @@ var require_psbt3 = __commonJS({
       get version() {
         return this.__CACHE.__TX.version;
       }
-      set version(version) {
-        this.setVersion(version);
+      set version(version2) {
+        this.setVersion(version2);
       }
       get locktime() {
         return this.__CACHE.__TX.locktime;
@@ -24139,11 +24139,11 @@ var require_psbt3 = __commonJS({
         check32Bit(satoshiPerByte);
         this.opts.maximumFeeRate = satoshiPerByte;
       }
-      setVersion(version) {
-        check32Bit(version);
+      setVersion(version2) {
+        check32Bit(version2);
         checkInputsForPartialSig(this.data.inputs, "setVersion");
         const c = this.__CACHE;
-        c.__TX.version = version;
+        c.__TX.version = version2;
         c.__EXTRACTED_TX = void 0;
         return this;
       }
@@ -24950,11 +24950,11 @@ var require_psbt3 = __commonJS({
       });
     }
     function checkTxInputCache(cache, input) {
-      const key = tools.toHex(
+      const key2 = tools.toHex(
         (0, bufferutils_js_1.reverseBuffer)(Uint8Array.from(input.hash))
       ) + ":" + input.index;
-      if (cache.__TX_IN_CACHE[key]) throw new Error("Duplicate input detected.");
-      cache.__TX_IN_CACHE[key] = 1;
+      if (cache.__TX_IN_CACHE[key2]) throw new Error("Duplicate input detected.");
+      cache.__TX_IN_CACHE[key2] = 1;
     }
     function scriptCheckerFactory2(payment, paymentScriptName) {
       return (inputIndex, scriptPubKey, redeemScript, ioType) => {
@@ -24973,11 +24973,11 @@ var require_psbt3 = __commonJS({
       payments.p2wsh,
       "Witness script"
     );
-    function getTxCacheValue(key, name, inputs2, c) {
+    function getTxCacheValue(key2, name, inputs2, c) {
       if (!inputs2.every(isFinalized))
         throw new Error(`PSBT must be finalized to calculate ${name}`);
-      if (key === "__FEE_RATE" && c.__FEE_RATE) return c.__FEE_RATE;
-      if (key === "__FEE" && c.__FEE) return c.__FEE;
+      if (key2 === "__FEE_RATE" && c.__FEE_RATE) return c.__FEE_RATE;
+      if (key2 === "__FEE" && c.__FEE) return c.__FEE;
       let tx;
       let mustFinalize = true;
       if (c.__EXTRACTED_TX) {
@@ -24987,8 +24987,8 @@ var require_psbt3 = __commonJS({
         tx = c.__TX.clone();
       }
       inputFinalizeGetAmts(inputs2, tx, c, mustFinalize);
-      if (key === "__FEE_RATE") return c.__FEE_RATE;
-      else if (key === "__FEE") return c.__FEE;
+      if (key2 === "__FEE_RATE") return c.__FEE_RATE;
+      else if (key2 === "__FEE") return c.__FEE;
     }
     function getFinalScripts(inputIndex, input, script, isSegwit, isP2SH, isP2WSH) {
       const scriptType = classifyScript(script);
@@ -25104,9 +25104,9 @@ var require_psbt3 = __commonJS({
     function getAllTaprootHashesForSigValidation(inputIndex, input, inputs2, cache) {
       const allPublicKeys = [];
       if (input.tapInternalKey) {
-        const key = getPrevoutTaprootKey(inputIndex, input, cache);
-        if (key) {
-          allPublicKeys.push(key);
+        const key2 = getPrevoutTaprootKey(inputIndex, input, cache);
+        if (key2) {
+          allPublicKeys.push(key2);
         }
       }
       if (input.tapScriptSig) {
@@ -25898,7 +25898,7 @@ var require_hmac = __commonJS({
         this.finished = false;
         this.destroyed = false;
         (0, utils_ts_1.ahash)(hash);
-        const key = (0, utils_ts_1.toBytes)(_key);
+        const key2 = (0, utils_ts_1.toBytes)(_key);
         this.iHash = hash.create();
         if (typeof this.iHash.update !== "function")
           throw new Error("Expected instance of class which extends utils.Hash");
@@ -25906,7 +25906,7 @@ var require_hmac = __commonJS({
         this.outputLen = this.iHash.outputLen;
         const blockLen = this.blockLen;
         const pad = new Uint8Array(blockLen);
-        pad.set(key.length > blockLen ? hash.create().update(key).digest() : key);
+        pad.set(key2.length > blockLen ? hash.create().update(key2).digest() : key2);
         for (let i3 = 0; i3 < pad.length; i3++)
           pad[i3] ^= 54;
         this.iHash.update(pad);
@@ -25957,9 +25957,9 @@ var require_hmac = __commonJS({
       }
     };
     exports.HMAC = HMAC;
-    var hmac2 = (hash, key, message) => new HMAC(hash, key).update(message).digest();
+    var hmac2 = (hash, key2, message) => new HMAC(hash, key2).update(message).digest();
     exports.hmac = hmac2;
-    exports.hmac.create = (hash, key) => new HMAC(hash, key);
+    exports.hmac.create = (hash, key2) => new HMAC(hash, key2);
   }
 });
 
@@ -26068,12 +26068,12 @@ var require_md3 = __commonJS({
       _cloneInto(to) {
         to || (to = new this.constructor());
         to.set(...this.get());
-        const { blockLen, buffer, length: length2, finished, destroyed, pos } = this;
+        const { blockLen, buffer, length: length3, finished, destroyed, pos } = this;
         to.destroyed = destroyed;
         to.finished = finished;
-        to.length = length2;
+        to.length = length3;
         to.pos = pos;
-        if (length2 % blockLen)
+        if (length3 % blockLen)
           to.buffer.set(buffer);
         return to;
       }
@@ -27033,8 +27033,8 @@ var require_crypto2 = __commonJS({
     function hash1603(buffer) {
       return (0, ripemd160_1.ripemd160)((0, sha256_1.sha256)(buffer));
     }
-    function hmacSHA512(key, data) {
-      return (0, hmac_1.hmac)(sha512_1.sha512, key, data);
+    function hmacSHA512(key2, data) {
+      return (0, hmac_1.hmac)(sha512_1.sha512, key2, data);
     }
   }
 });
@@ -27343,7 +27343,7 @@ var require_lib = __commonJS({
       };
     }
     // @__NO_SIDE_EFFECTS__
-    function join2(separator = "") {
+    function join3(separator = "") {
       astr("join", separator);
       return {
         encode: (from) => {
@@ -27559,15 +27559,15 @@ var require_lib = __commonJS({
       convertRadix2,
       radix,
       radix2,
-      join: join2,
+      join: join3,
       padding
     };
-    exports.base16 = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(4), /* @__PURE__ */ alphabet("0123456789ABCDEF"), /* @__PURE__ */ join2(""));
-    exports.base32 = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(5), /* @__PURE__ */ alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"), /* @__PURE__ */ padding(5), /* @__PURE__ */ join2(""));
-    exports.base32nopad = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(5), /* @__PURE__ */ alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"), /* @__PURE__ */ join2(""));
-    exports.base32hex = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(5), /* @__PURE__ */ alphabet("0123456789ABCDEFGHIJKLMNOPQRSTUV"), /* @__PURE__ */ padding(5), /* @__PURE__ */ join2(""));
-    exports.base32hexnopad = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(5), /* @__PURE__ */ alphabet("0123456789ABCDEFGHIJKLMNOPQRSTUV"), /* @__PURE__ */ join2(""));
-    exports.base32crockford = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(5), /* @__PURE__ */ alphabet("0123456789ABCDEFGHJKMNPQRSTVWXYZ"), /* @__PURE__ */ join2(""), /* @__PURE__ */ normalize2((s) => s.toUpperCase().replace(/O/g, "0").replace(/[IL]/g, "1")));
+    exports.base16 = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(4), /* @__PURE__ */ alphabet("0123456789ABCDEF"), /* @__PURE__ */ join3(""));
+    exports.base32 = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(5), /* @__PURE__ */ alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"), /* @__PURE__ */ padding(5), /* @__PURE__ */ join3(""));
+    exports.base32nopad = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(5), /* @__PURE__ */ alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"), /* @__PURE__ */ join3(""));
+    exports.base32hex = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(5), /* @__PURE__ */ alphabet("0123456789ABCDEFGHIJKLMNOPQRSTUV"), /* @__PURE__ */ padding(5), /* @__PURE__ */ join3(""));
+    exports.base32hexnopad = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(5), /* @__PURE__ */ alphabet("0123456789ABCDEFGHIJKLMNOPQRSTUV"), /* @__PURE__ */ join3(""));
+    exports.base32crockford = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(5), /* @__PURE__ */ alphabet("0123456789ABCDEFGHJKMNPQRSTVWXYZ"), /* @__PURE__ */ join3(""), /* @__PURE__ */ normalize2((s) => s.toUpperCase().replace(/O/g, "0").replace(/[IL]/g, "1")));
     var hasBase64Builtin = /* @__PURE__ */ (() => typeof Uint8Array.from([]).toBase64 === "function" && typeof Uint8Array.fromBase64 === "function")();
     var decodeBase64Builtin = (s, isUrl) => {
       astr("base64", s);
@@ -27585,8 +27585,8 @@ var require_lib = __commonJS({
       decode(s) {
         return decodeBase64Builtin(s, false);
       }
-    } : /* @__PURE__ */ chain(/* @__PURE__ */ radix2(6), /* @__PURE__ */ alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"), /* @__PURE__ */ padding(6), /* @__PURE__ */ join2(""));
-    exports.base64nopad = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(6), /* @__PURE__ */ alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"), /* @__PURE__ */ join2(""));
+    } : /* @__PURE__ */ chain(/* @__PURE__ */ radix2(6), /* @__PURE__ */ alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"), /* @__PURE__ */ padding(6), /* @__PURE__ */ join3(""));
+    exports.base64nopad = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(6), /* @__PURE__ */ alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"), /* @__PURE__ */ join3(""));
     exports.base64url = hasBase64Builtin ? {
       encode(b) {
         abytes6(b);
@@ -27595,9 +27595,9 @@ var require_lib = __commonJS({
       decode(s) {
         return decodeBase64Builtin(s, true);
       }
-    } : /* @__PURE__ */ chain(/* @__PURE__ */ radix2(6), /* @__PURE__ */ alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"), /* @__PURE__ */ padding(6), /* @__PURE__ */ join2(""));
-    exports.base64urlnopad = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(6), /* @__PURE__ */ alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"), /* @__PURE__ */ join2(""));
-    var genBase58 = /* @__NO_SIDE_EFFECTS__ */ (abc) => /* @__PURE__ */ chain(/* @__PURE__ */ radix(58), /* @__PURE__ */ alphabet(abc), /* @__PURE__ */ join2(""));
+    } : /* @__PURE__ */ chain(/* @__PURE__ */ radix2(6), /* @__PURE__ */ alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"), /* @__PURE__ */ padding(6), /* @__PURE__ */ join3(""));
+    exports.base64urlnopad = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(6), /* @__PURE__ */ alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"), /* @__PURE__ */ join3(""));
+    var genBase58 = /* @__NO_SIDE_EFFECTS__ */ (abc) => /* @__PURE__ */ chain(/* @__PURE__ */ radix(58), /* @__PURE__ */ alphabet(abc), /* @__PURE__ */ join3(""));
     exports.base58 = /* @__PURE__ */ genBase58("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz");
     exports.base58flickr = /* @__PURE__ */ genBase58("123456789abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ");
     exports.base58xrp = /* @__PURE__ */ genBase58("rpshnaf39wBUDNEGHJKLM4PQRST7VWXYZ2bcdeCg65jkm8oFqi1tuvAxyz");
@@ -27629,7 +27629,7 @@ var require_lib = __commonJS({
     var createBase58check = (sha2568) => /* @__PURE__ */ chain(checksum(4, (data) => sha2568(sha2568(data))), exports.base58);
     exports.createBase58check = createBase58check;
     exports.base58check = exports.createBase58check;
-    var BECH_ALPHABET = /* @__PURE__ */ chain(/* @__PURE__ */ alphabet("qpzry9x8gf2tvdw0s3jn54khce6mua7l"), /* @__PURE__ */ join2(""));
+    var BECH_ALPHABET = /* @__PURE__ */ chain(/* @__PURE__ */ alphabet("qpzry9x8gf2tvdw0s3jn54khce6mua7l"), /* @__PURE__ */ join3(""));
     var POLYMOD_GENERATORS = [996825010, 642813549, 513874426, 1027748829, 705979059];
     function bech32Polymod(pre) {
       const b = pre >> 25;
@@ -27738,7 +27738,7 @@ var require_lib = __commonJS({
         return Uint8Array.fromHex(s);
       }
     };
-    exports.hex = hasHexBuiltin3 ? hexBuiltin : /* @__PURE__ */ chain(/* @__PURE__ */ radix2(4), /* @__PURE__ */ alphabet("0123456789abcdef"), /* @__PURE__ */ join2(""), /* @__PURE__ */ normalize2((s) => {
+    exports.hex = hasHexBuiltin3 ? hexBuiltin : /* @__PURE__ */ chain(/* @__PURE__ */ radix2(4), /* @__PURE__ */ alphabet("0123456789abcdef"), /* @__PURE__ */ join3(""), /* @__PURE__ */ normalize2((s) => {
       if (typeof s !== "string" || s.length % 2 !== 0)
         throw new TypeError(`hex.decode: expected string, got ${typeof s} with length ${s.length}`);
       return s.toLowerCase();
@@ -27835,8 +27835,8 @@ var require_cjs6 = __commonJS({
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.encode = exports.decode = exports.encodeRaw = exports.decodeRaw = void 0;
     var bs58check_1 = __importDefault(require_cjs4());
-    function decodeRaw(buffer, version) {
-      if (version !== void 0 && buffer[0] !== version)
+    function decodeRaw(buffer, version2) {
+      if (version2 !== void 0 && buffer[0] !== version2)
         throw new Error("Invalid network version");
       if (buffer.length === 33) {
         return {
@@ -27856,12 +27856,12 @@ var require_cjs6 = __commonJS({
       };
     }
     exports.decodeRaw = decodeRaw;
-    function encodeRaw(version, privateKey, compressed) {
+    function encodeRaw(version2, privateKey, compressed) {
       if (privateKey.length !== 32)
         throw new TypeError("Invalid privateKey length");
       var result = new Uint8Array(compressed ? 34 : 33);
       var view = new DataView(result.buffer);
-      view.setUint8(0, version);
+      view.setUint8(0, version2);
       result.set(privateKey, 1);
       if (compressed) {
         result[33] = 1;
@@ -27869,8 +27869,8 @@ var require_cjs6 = __commonJS({
       return result;
     }
     exports.encodeRaw = encodeRaw;
-    function decode19(str2, version) {
-      return decodeRaw(bs58check_1.default.decode(str2), version);
+    function decode19(str2, version2) {
+      return decodeRaw(bs58check_1.default.decode(str2), version2);
     }
     exports.decode = decode19;
     function encode20(wif) {
@@ -28037,9 +28037,9 @@ var require_bip32 = __commonJS({
         }
         toBase58() {
           const network = this.network;
-          const version = !this.isNeutered() ? network.bip32.private : network.bip32.public;
+          const version2 = !this.isNeutered() ? network.bip32.private : network.bip32.public;
           const buffer = new Uint8Array(78);
-          tools.writeUInt32(buffer, 0, version, "BE");
+          tools.writeUInt32(buffer, 0, version2, "BE");
           tools.writeUInt8(buffer, 4, this.depth);
           tools.writeUInt32(buffer, 5, this.parentFingerprint, "BE");
           tools.writeUInt32(buffer, 9, this.index, "BE");
@@ -28161,8 +28161,8 @@ var require_bip32 = __commonJS({
         if (buffer.length !== 78)
           throw new TypeError("Invalid buffer length");
         network = network || BITCOIN;
-        const version = tools.readUInt32(buffer, 0, "BE");
-        if (version !== network.bip32.private && version !== network.bip32.public)
+        const version2 = tools.readUInt32(buffer, 0, "BE");
+        if (version2 !== network.bip32.private && version2 !== network.bip32.public)
           throw new TypeError("Invalid network version");
         const depth = buffer[4];
         const parentFingerprint = tools.readUInt32(buffer, 5, "BE");
@@ -28175,7 +28175,7 @@ var require_bip32 = __commonJS({
           throw new TypeError("Invalid index");
         const chainCode = buffer.slice(13, 45);
         let hd;
-        if (version === network.bip32.private) {
+        if (version2 === network.bip32.private) {
           if (buffer[45] !== 0)
             throw new TypeError("Invalid private key");
           const k = buffer.slice(46, 78);
@@ -28654,15 +28654,15 @@ var require_ecpair = __commonJS({
       }
       function fromWIF(wifString, network) {
         const decoded = wif.decode(wifString);
-        const version = decoded.version;
+        const version2 = decoded.version;
         if (Array.isArray(network)) {
           network = network.filter((x) => {
-            return version === x.wif;
+            return version2 === x.wif;
           }).pop();
           if (!network) throw new Error("Unknown network version");
         } else {
           network = network || networks6.bitcoin;
-          if (version !== network.wif) throw new Error("Invalid network version");
+          if (version2 !== network.wif) throw new Error("Invalid network version");
         }
         return fromPrivateKey(decoded.privateKey, {
           compressed: decoded.compressed,
@@ -29129,7 +29129,7 @@ var init_utils2 = __esm({
   "app/node_modules/@noble/curves/utils.js"() {
     init_utils();
     /*! noble-curves - MIT License (c) 2022 Paul Miller (paulmillr.com) */
-    abytes3 = (value2, length2, title) => abytes2(value2, length2, title);
+    abytes3 = (value2, length3, title) => abytes2(value2, length3, title);
     anumber3 = anumber2;
     bytesToHex3 = bytesToHex2;
     concatBytes3 = (...arrays) => concatBytes2(...arrays);
@@ -29434,17 +29434,17 @@ function getFieldBytesLength2(fieldOrder) {
   return Math.ceil(bitLength / 8);
 }
 function getMinHashLength2(fieldOrder) {
-  const length2 = getFieldBytesLength2(fieldOrder);
-  return length2 + Math.ceil(length2 / 2);
+  const length3 = getFieldBytesLength2(fieldOrder);
+  return length3 + Math.ceil(length3 / 2);
 }
-function mapHashToField2(key, fieldOrder, isLE2 = false) {
-  abytes3(key);
-  const len = key.length;
+function mapHashToField2(key2, fieldOrder, isLE2 = false) {
+  abytes3(key2);
+  const len = key2.length;
   const fieldLen = getFieldBytesLength2(fieldOrder);
   const minLen = Math.max(getMinHashLength2(fieldOrder), 16);
   if (len < minLen || len > 1024)
     throw new Error("expected " + minLen + "-1024 bytes of input, got " + len);
-  const num3 = isLE2 ? bytesToNumberLE2(key) : bytesToNumberBE2(key);
+  const num3 = isLE2 ? bytesToNumberLE2(key2) : bytesToNumberBE2(key2);
   const reduced = mod3(num3, fieldOrder - _1n6) + _1n6;
   return isLE2 ? numberToBytesLE2(reduced, fieldLen) : numberToBytesBE2(reduced, fieldLen);
 }
@@ -29650,13 +29650,13 @@ function validateTableBytes(numPoints, fpBytes) {
   if (bytes2 > TABLE_BYTES_MAX)
     throw new Error("invalid window size: table would need ~" + Math.ceil(bytes2 / 2 ** 20) + " MiB, max " + TABLE_BYTES_MAX / 2 ** 20 + " MiB");
 }
-function probeRandomBytes(randomBytes4, length2) {
+function probeRandomBytes(randomBytes4, length3) {
   if (randomBytes4 === void 0)
     return void 0;
   afunction(randomBytes4, "randomBytes");
   try {
-    const probe = randomBytes4(length2);
-    if (!isBytes4(probe) || probe.length !== length2)
+    const probe = randomBytes4(length3);
+    if (!isBytes4(probe) || probe.length !== length3)
       return void 0;
   } catch {
     return void 0;
@@ -30041,7 +30041,7 @@ function log2(n) {
   checkU32(n);
   return 31 - Math.clz32(n);
 }
-function poly(field, roots, create, fft, length2) {
+function poly(field, roots, create, fft, length3) {
   validateField2(field);
   const F = field;
   const _create = create || ((len, elm) => new Array(len).fill(elm ?? F.ZERO));
@@ -30065,8 +30065,8 @@ function poly(field, roots, create, fft, length2) {
       if (b.length !== L)
         throw new Error(`poly: mismatched lengths ${L} vs ${b.length}`);
     }
-    if (length2 !== void 0 && L !== length2)
-      throw new Error(`poly: expected fixed length ${length2}, got ${L}`);
+    if (length3 !== void 0 && L !== length3)
+      throw new Error(`poly: expected fixed length ${length3}, got ${L}`);
     return L;
   };
   function findOmegaIndex(x, n, brp = false, weights) {
@@ -30081,7 +30081,7 @@ function poly(field, roots, create, fft, length2) {
   return {
     roots,
     create: _create,
-    length: length2,
+    length: length3,
     extend: (a, len) => {
       checkLength(a);
       const out = _create(len, F.ZERO);
@@ -30152,8 +30152,8 @@ function poly(field, roots, create, fft, length2) {
     shift(p, factor) {
       checkPoly("p", p);
       const out = _create(p.length);
-      if (length2 !== void 0 && p.length !== length2)
-        throw new Error(`poly: expected fixed length ${length2}, got ${p.length}`);
+      if (length3 !== void 0 && p.length !== length3)
+        throw new Error(`poly: expected fixed length ${length3}, got ${p.length}`);
       if (!p.length)
         return out;
       out[0] = p[0];
@@ -30232,8 +30232,8 @@ function poly(field, roots, create, fft, length2) {
     },
     vanishing(roots2) {
       checkPoly("roots", roots2);
-      if (length2 !== void 0 && roots2.length !== length2)
-        throw new Error(`poly: expected fixed length ${length2}, got ${roots2.length}`);
+      if (length3 !== void 0 && roots2.length !== length3)
+        throw new Error(`poly: expected fixed length ${length3}, got ${roots2.length}`);
       const out = _create(roots2.length + 1, F.ZERO);
       out[0] = F.ONE;
       for (const r of roots2) {
@@ -30253,15 +30253,15 @@ var init_fft = __esm({
 });
 
 // app/node_modules/@noble/curves/abstract/hash-to-curve.js
-function i2osp(value2, length2) {
+function i2osp(value2, length3) {
   asafenumber(value2);
-  asafenumber(length2);
-  if (length2 < 0 || length2 > 4)
-    throw new Error("invalid I2OSP length: " + length2);
-  if (value2 < 0 || value2 > 2 ** (8 * length2) - 1)
+  asafenumber(length3);
+  if (length3 < 0 || length3 > 4)
+    throw new Error("invalid I2OSP length: " + length3);
+  if (value2 < 0 || value2 > 2 ** (8 * length3) - 1)
     throw new Error("invalid I2OSP input: " + value2);
-  const res = Array.from({ length: length2 }).fill(0);
-  for (let i3 = length2 - 1; i3 >= 0; i3--) {
+  const res = Array.from({ length: length3 }).fill(0);
+  for (let i3 = length3 - 1; i3 >= 0; i3--) {
     res[i3] = value2 & 255;
     value2 >>>= 8;
   }
@@ -31389,9 +31389,9 @@ var init_der = __esm({
             throw new E("tlv.decode: wrong tlv");
           const first = data[pos++];
           const isLong = !!(first & 128);
-          let length2 = 0;
+          let length3 = 0;
           if (!isLong)
-            length2 = first;
+            length3 = first;
           else {
             const lenLen = first & 127;
             if (!lenLen)
@@ -31404,15 +31404,15 @@ var init_der = __esm({
             if (lengthBytes[0] === 0)
               throw new E("tlv.decode(long): zero leftmost byte");
             for (const b of lengthBytes)
-              length2 = length2 << 8 | b;
+              length3 = length3 << 8 | b;
             pos += lenLen;
-            if (length2 < 128)
+            if (length3 < 128)
               throw new E("tlv.decode(long): not minimal encoding");
           }
-          const v = data.subarray(pos, pos + length2);
-          if (v.length !== length2)
+          const v = data.subarray(pos, pos + length3);
+          if (v.length !== length3)
             throw new E("tlv.decode: wrong value length");
-          return { v, l: data.subarray(pos + length2) };
+          return { v, l: data.subarray(pos + length3) };
         }
       },
       // https://crypto.stackexchange.com/a/57734 Leftmost bit of first byte is 'negative' flag,
@@ -31567,12 +31567,12 @@ function weierstrass2(params, extraOpts = {}) {
   function pointFromBytes(bytes2) {
     abytes3(bytes2, void 0, "Point");
     const { publicKey: comp, publicKeyUncompressed: uncomp } = lengths;
-    const length2 = bytes2.length;
+    const length3 = bytes2.length;
     const head = bytes2[0];
     const tail = bytes2.subarray(1);
-    if (allowInfinityPoint && length2 === 1 && head === 0)
+    if (allowInfinityPoint && length3 === 1 && head === 0)
       return { x: Fp.ZERO, y: Fp.ZERO };
-    if (length2 === comp && (head === 2 || head === 3)) {
+    if (length3 === comp && (head === 2 || head === 3)) {
       const x = Fp.fromBytes(tail);
       if (!Fp.isValid(x))
         throw new Error("bad point: is not on curve, wrong x");
@@ -31590,7 +31590,7 @@ function weierstrass2(params, extraOpts = {}) {
       if (evenH !== evenY)
         y = Fp.neg(y);
       return { x, y };
-    } else if (length2 === uncomp && head === 4) {
+    } else if (length3 === uncomp && head === 4) {
       const L = Fp.BYTES;
       const x = Fp.fromBytes(tail.subarray(0, L));
       const y = Fp.fromBytes(tail.subarray(L, L * 2));
@@ -31598,7 +31598,7 @@ function weierstrass2(params, extraOpts = {}) {
         throw new Error("bad point: is not on curve");
       return { x, y };
     } else {
-      throw new Error(`bad point: got length ${length2}, expected compressed=${comp} or uncompressed=${uncomp}`);
+      throw new Error(`bad point: got length ${length3}, expected compressed=${comp} or uncompressed=${uncomp}`);
     }
   }
   const encodePoint = toBytes4 === void 0 ? pointToBytes3 : toBytes4;
@@ -32051,7 +32051,7 @@ function ecdsa2(Point2, hash, ecdsaOpts = {}) {
   });
   const opts = Object.assign({}, ecdsaOpts);
   const randomBytes4 = opts.randomBytes === void 0 ? randomBytes3 : opts.randomBytes;
-  const hmac2 = opts.hmac === void 0 ? (key, msg) => hmac(hash_, key, msg) : opts.hmac;
+  const hmac2 = opts.hmac === void 0 ? (key2, msg) => hmac(hash_, key2, msg) : opts.hmac;
   const { Fp, Fn } = Point2;
   const { ORDER: CURVE_ORDER, BITS: fnBits } = Fn;
   const blindLength = getMinHashLength2(CURVE_ORDER);
@@ -33540,12 +33540,12 @@ var require_md4 = __commonJS({
       _cloneInto(to) {
         to || (to = new this.constructor());
         to.set(...this.get());
-        const { blockLen, buffer, length: length2, finished, destroyed, pos } = this;
+        const { blockLen, buffer, length: length3, finished, destroyed, pos } = this;
         to.destroyed = destroyed;
         to.finished = finished;
-        to.length = length2;
+        to.length = length3;
         to.pos = pos;
-        if (length2 % blockLen)
+        if (length3 % blockLen)
           to.buffer.set(buffer);
         return to;
       }
@@ -34192,7 +34192,7 @@ var require_hmac2 = __commonJS({
         this.finished = false;
         this.destroyed = false;
         (0, utils_ts_1.ahash)(hash);
-        const key = (0, utils_ts_1.toBytes)(_key);
+        const key2 = (0, utils_ts_1.toBytes)(_key);
         this.iHash = hash.create();
         if (typeof this.iHash.update !== "function")
           throw new Error("Expected instance of class which extends utils.Hash");
@@ -34200,7 +34200,7 @@ var require_hmac2 = __commonJS({
         this.outputLen = this.iHash.outputLen;
         const blockLen = this.blockLen;
         const pad = new Uint8Array(blockLen);
-        pad.set(key.length > blockLen ? hash.create().update(key).digest() : key);
+        pad.set(key2.length > blockLen ? hash.create().update(key2).digest() : key2);
         for (let i3 = 0; i3 < pad.length; i3++)
           pad[i3] ^= 54;
         this.iHash.update(pad);
@@ -34251,9 +34251,9 @@ var require_hmac2 = __commonJS({
       }
     };
     exports.HMAC = HMAC;
-    var hmac2 = (hash, key, message) => new HMAC(hash, key).update(message).digest();
+    var hmac2 = (hash, key2, message) => new HMAC(hash, key2).update(message).digest();
     exports.hmac = hmac2;
-    exports.hmac.create = (hash, key) => new HMAC(hash, key);
+    exports.hmac.create = (hash, key2) => new HMAC(hash, key2);
   }
 });
 
@@ -34330,13 +34330,13 @@ var require_utils6 = __commonJS({
       }
       return value2;
     }
-    function _abytes2(value2, length2, title = "") {
+    function _abytes2(value2, length3, title = "") {
       const bytes2 = (0, utils_js_1.isBytes)(value2);
       const len = value2?.length;
-      const needsLen = length2 !== void 0;
-      if (!bytes2 || needsLen && len !== length2) {
+      const needsLen = length3 !== void 0;
+      if (!bytes2 || needsLen && len !== length3) {
         const prefix = title && `"${title}" `;
-        const ofLen = needsLen ? ` of length ${length2}` : "";
+        const ofLen = needsLen ? ` of length ${length3}` : "";
         const got = bytes2 ? `length=${len}` : `type=${typeof value2}`;
         throw new Error(prefix + "expected Uint8Array" + ofLen + ", got " + got);
       }
@@ -34932,16 +34932,16 @@ var require_modular = __commonJS({
       return Math.ceil(bitLength / 8);
     }
     function getMinHashLength3(fieldOrder) {
-      const length2 = getFieldBytesLength3(fieldOrder);
-      return length2 + Math.ceil(length2 / 2);
+      const length3 = getFieldBytesLength3(fieldOrder);
+      return length3 + Math.ceil(length3 / 2);
     }
-    function mapHashToField3(key, fieldOrder, isLE2 = false) {
-      const len = key.length;
+    function mapHashToField3(key2, fieldOrder, isLE2 = false) {
+      const len = key2.length;
       const fieldLen = getFieldBytesLength3(fieldOrder);
       const minLen = getMinHashLength3(fieldOrder);
       if (len < 16 || len < minLen || len > 1024)
         throw new Error("expected " + minLen + "-1024 bytes of input, got " + len);
-      const num3 = isLE2 ? (0, utils_ts_1.bytesToNumberLE)(key) : (0, utils_ts_1.bytesToNumberBE)(key);
+      const num3 = isLE2 ? (0, utils_ts_1.bytesToNumberLE)(key2) : (0, utils_ts_1.bytesToNumberBE)(key2);
       const reduced = mod4(num3, fieldOrder - _1n10) + _1n10;
       return isLE2 ? (0, utils_ts_1.numberToBytesLE)(reduced, fieldLen) : (0, utils_ts_1.numberToBytesBE)(reduced, fieldLen);
     }
@@ -35389,9 +35389,9 @@ var require_weierstrass = __commonJS({
             throw new E("tlv.decode: wrong tlv");
           const first = data[pos++];
           const isLong = !!(first & 128);
-          let length2 = 0;
+          let length3 = 0;
           if (!isLong)
-            length2 = first;
+            length3 = first;
           else {
             const lenLen = first & 127;
             if (!lenLen)
@@ -35404,15 +35404,15 @@ var require_weierstrass = __commonJS({
             if (lengthBytes[0] === 0)
               throw new E("tlv.decode(long): zero leftmost byte");
             for (const b of lengthBytes)
-              length2 = length2 << 8 | b;
+              length3 = length3 << 8 | b;
             pos += lenLen;
-            if (length2 < 128)
+            if (length3 < 128)
               throw new E("tlv.decode(long): not minimal encoding");
           }
-          const v = data.subarray(pos, pos + length2);
-          if (v.length !== length2)
+          const v = data.subarray(pos, pos + length3);
+          if (v.length !== length3)
             throw new E("tlv.decode: wrong value length");
-          return { v, l: data.subarray(pos + length2) };
+          return { v, l: data.subarray(pos + length3) };
         }
       },
       // https://crypto.stackexchange.com/a/57734 Leftmost bit of first byte is 'negative' flag,
@@ -35465,17 +35465,17 @@ var require_weierstrass = __commonJS({
     var _2n8 = BigInt(2);
     var _3n6 = BigInt(3);
     var _4n7 = BigInt(4);
-    function _normFnElement(Fn, key) {
+    function _normFnElement(Fn, key2) {
       const { BYTES: expected14 } = Fn;
       let num3;
-      if (typeof key === "bigint") {
-        num3 = key;
+      if (typeof key2 === "bigint") {
+        num3 = key2;
       } else {
-        let bytes2 = (0, utils_ts_1.ensureBytes)("private key", key);
+        let bytes2 = (0, utils_ts_1.ensureBytes)("private key", key2);
         try {
           num3 = Fn.fromBytes(bytes2);
         } catch (error) {
-          throw new Error(`invalid private key: expected ui8a of size ${expected14}, got ${typeof key}`);
+          throw new Error(`invalid private key: expected ui8a of size ${expected14}, got ${typeof key2}`);
         }
       }
       if (!Fn.isValidNot0(num3))
@@ -35522,10 +35522,10 @@ var require_weierstrass = __commonJS({
       function pointFromBytes(bytes2) {
         (0, utils_ts_1._abytes2)(bytes2, void 0, "Point");
         const { publicKey: comp, publicKeyUncompressed: uncomp } = lengths;
-        const length2 = bytes2.length;
+        const length3 = bytes2.length;
         const head = bytes2[0];
         const tail = bytes2.subarray(1);
-        if (length2 === comp && (head === 2 || head === 3)) {
+        if (length3 === comp && (head === 2 || head === 3)) {
           const x = Fp.fromBytes(tail);
           if (!Fp.isValid(x))
             throw new Error("bad point: is not on curve, wrong x");
@@ -35543,7 +35543,7 @@ var require_weierstrass = __commonJS({
           if (isHeadOdd !== isYOdd)
             y = Fp.neg(y);
           return { x, y };
-        } else if (length2 === uncomp && head === 4) {
+        } else if (length3 === uncomp && head === 4) {
           const L = Fp.BYTES;
           const x = Fp.fromBytes(tail.subarray(0, L));
           const y = Fp.fromBytes(tail.subarray(L, L * 2));
@@ -35551,7 +35551,7 @@ var require_weierstrass = __commonJS({
             throw new Error("bad point: is not on curve");
           return { x, y };
         } else {
-          throw new Error(`bad point: got length ${length2}, expected compressed=${comp} or uncompressed=${uncomp}`);
+          throw new Error(`bad point: got length ${length3}, expected compressed=${comp} or uncompressed=${uncomp}`);
         }
       }
       const encodePoint = extraOpts.toBytes || pointToBytes3;
@@ -36102,7 +36102,7 @@ var require_weierstrass = __commonJS({
         // TODO: remove
         isValidPrivateKey: isValidSecretKey,
         randomPrivateKey: randomSecretKey,
-        normPrivateKeyToScalar: (key) => _normFnElement(Fn, key),
+        normPrivateKeyToScalar: (key2) => _normFnElement(Fn, key2),
         precompute(windowSize = 8, point = Point2.BASE) {
           return point.precompute(windowSize, false);
         }
@@ -36119,7 +36119,7 @@ var require_weierstrass = __commonJS({
         bits2int_modN: "function"
       });
       const randomBytes4 = ecdsaOpts.randomBytes || utils_ts_1.randomBytes;
-      const hmac2 = ecdsaOpts.hmac || ((key, ...msgs) => (0, hmac_js_1.hmac)(hash, key, (0, utils_ts_1.concatBytes)(...msgs)));
+      const hmac2 = ecdsaOpts.hmac || ((key2, ...msgs) => (0, hmac_js_1.hmac)(hash, key2, (0, utils_ts_1.concatBytes)(...msgs)));
       const { Fp, Fn } = Point2;
       const { ORDER: CURVE_ORDER, BITS: fnBits } = Fn;
       const { keygen, getPublicKey: getPublicKey3, getSharedSecret, utils, lengths } = ecdh2(Point2, ecdsaOpts);
@@ -36443,7 +36443,7 @@ var require_weierstrass = __commonJS({
         CURVE: c,
         Point: Point2,
         ProjectivePoint: Point2,
-        normPrivateKeyToScalar: (key) => _normFnElement(Fn, key),
+        normPrivateKeyToScalar: (key2) => _normFnElement(Fn, key2),
         weierstrassEquation,
         isWithinCurveOrder
       });
@@ -36497,13 +36497,13 @@ var require_hash_to_curve = __commonJS({
     var utils_ts_1 = require_utils6();
     var modular_ts_1 = require_modular();
     var os2ip2 = utils_ts_1.bytesToNumberBE;
-    function i2osp2(value2, length2) {
+    function i2osp2(value2, length3) {
       anum(value2);
-      anum(length2);
-      if (value2 < 0 || value2 >= 1 << 8 * length2)
+      anum(length3);
+      if (value2 < 0 || value2 >= 1 << 8 * length3)
         throw new Error("invalid I2OSP input: " + value2);
-      const res = Array.from({ length: length2 }).fill(0);
-      for (let i3 = length2 - 1; i3 >= 0; i3--) {
+      const res = Array.from({ length: length3 }).fill(0);
+      for (let i3 = length3 - 1; i3 >= 0; i3--) {
         res[i3] = value2 & 255;
         value2 >>>= 8;
       }
@@ -37526,8 +37526,8 @@ var require_varint = __commonJS({
     exports.sanitizeBigintToNumber = sanitizeBigintToNumber;
     exports.parseVarint = parseVarint;
     exports.createVarint = createVarint;
-    function bigintToSmallEndian(value2, length2, buffer, offset) {
-      for (let i3 = 0; i3 < length2; i3++) {
+    function bigintToSmallEndian(value2, length3, buffer, offset) {
+      for (let i3 = 0; i3 < length3; i3++) {
         if (buffer[i3 + offset] == void 0) {
           throw Error("Buffer too small");
         }
@@ -37535,9 +37535,9 @@ var require_varint = __commonJS({
         value2 = value2 >> BigInt(8);
       }
     }
-    function smallEndianToBigint(buffer, offset, length2) {
+    function smallEndianToBigint(buffer, offset, length3) {
       let result = BigInt(0);
-      for (let i3 = 0; i3 < length2; i3++) {
+      for (let i3 = 0; i3 < length3; i3++) {
         if (buffer[i3 + offset] == void 0) {
           throw Error("Buffer too small");
         }
@@ -38237,8 +38237,8 @@ var require_psbtv2 = __commonJS({
         this.inputMaps = [];
         this.outputMaps = [];
       }
-      setGlobalTxVersion(version) {
-        this.setGlobal(psbtGlobal.TX_VERSION, uint32LE(version));
+      setGlobalTxVersion(version2) {
+        this.setGlobal(psbtGlobal.TX_VERSION, uint32LE(version2));
       }
       getGlobalTxVersion() {
         return this.getGlobal(psbtGlobal.TX_VERSION).readUInt32LE(0);
@@ -38601,8 +38601,8 @@ var require_psbtv2 = __commonJS({
         return keyTypes.some((k) => k == keyType);
       }
       setGlobal(keyType, value2) {
-        const key = new Key(keyType, Buffer.from([]));
-        this.globalMap.set(key.toString(), value2);
+        const key2 = new Key(keyType, Buffer.from([]));
+        this.globalMap.set(key2.toString(), value2);
       }
       getGlobal(keyType) {
         return get(this.globalMap, keyType, b(), false);
@@ -38678,13 +38678,13 @@ var require_psbtv2 = __commonJS({
     function get(map, keyType, keyData, acceptUndefined) {
       if (!map)
         throw Error("No such map");
-      const key = new Key(keyType, keyData);
-      const value2 = map.get(key.toString());
+      const key2 = new Key(keyType, keyData);
+      const value2 = map.get(key2.toString());
       if (!value2) {
         if (acceptUndefined) {
           return void 0;
         }
-        throw new NoSuchEntry(key.toString());
+        throw new NoSuchEntry(key2.toString());
       }
       return Buffer.from(value2);
     }
@@ -38708,8 +38708,8 @@ var require_psbtv2 = __commonJS({
       }
     };
     var KeyPair = class {
-      constructor(key, value2) {
-        this.key = key;
+      constructor(key2, value2) {
+        this.key = key2;
         this.value = value2;
       }
       serialize(buf) {
@@ -38721,8 +38721,8 @@ var require_psbtv2 = __commonJS({
       return new Key(buf.readUInt8(0), buf.slice(1));
     }
     function serializeMap(buf, map) {
-      for (let [key, value2] of [...map].sort(([k1], [k2]) => k1.localeCompare(k2))) {
-        const keyPair = new KeyPair(createKey(Buffer.from(key, "hex")), value2);
+      for (let [key2, value2] of [...map].sort(([k1], [k2]) => k1.localeCompare(k2))) {
+        const keyPair = new KeyPair(createKey(Buffer.from(key2, "hex")), value2);
         keyPair.serialize(buf);
       }
       buf.writeUInt8(0);
@@ -38731,8 +38731,8 @@ var require_psbtv2 = __commonJS({
       return Buffer.from([]);
     }
     function set(map, keyType, keyData, value2) {
-      const key = new Key(keyType, keyData);
-      map.set(key.toString(), value2);
+      const key2 = new Key(keyType, keyData);
+      map.set(key2.toString(), value2);
     }
     function asBuffer(buf) {
       return Buffer.from(buf);
@@ -38923,12 +38923,12 @@ var require_appClient = __commonJS({
         const nameLength = r[i3++];
         const name = r.slice(i3, i3 += nameLength).toString("ascii");
         const versionLength = r[i3++];
-        const version = r.slice(i3, i3 += versionLength).toString("ascii");
+        const version2 = r.slice(i3, i3 += versionLength).toString("ascii");
         const flagLength = r[i3++];
         const flags = r.slice(i3, i3 += flagLength);
         return {
           name,
-          version,
+          version: version2,
           flags
         };
       }
@@ -39206,8 +39206,8 @@ var require_policy = __commonJS({
     };
     exports.WalletPolicy = WalletPolicy;
     var DefaultWalletPolicy = class extends WalletPolicy {
-      constructor(descriptorTemplate, key) {
-        super("", descriptorTemplate, [key]);
+      constructor(descriptorTemplate, key2) {
+        super("", descriptorTemplate, [key2]);
       }
     };
     exports.DefaultWalletPolicy = DefaultWalletPolicy;
@@ -39393,13 +39393,13 @@ var require_client = __commonJS({
       const nameLength = r[i3++];
       const name = String.fromCharCode(...r.slice(i3, i3 += nameLength));
       const versionLength = r[i3++];
-      const version = String.fromCharCode(...r.slice(i3, i3 += versionLength));
+      const version2 = String.fromCharCode(...r.slice(i3, i3 += versionLength));
       const flagLength = r[i3++];
       const flags = r.slice(i3, i3 += flagLength);
-      return { name, version, flags, format };
+      return { name, version: version2, flags, format };
     }
-    function parseVersionTriplet(version) {
-      const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(version);
+    function parseVersionTriplet(version2) {
+      const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(version2);
       if (!match)
         return null;
       const triplet = [
@@ -39410,16 +39410,16 @@ var require_client = __commonJS({
       return triplet.every(Number.isSafeInteger) ? triplet : null;
     }
     async function assertLedgerApp({ transport, name, minVersion }) {
-      const { name: openName, version } = await ledgerAppInfo(transport);
+      const { name: openName, version: version2 } = await ledgerAppInfo(transport);
       if (openName !== name) {
         throw new Error(`Open the ${name} app and try again`);
       }
       const minimum = parseVersionTriplet(minVersion);
       if (!minimum)
         throw new Error(`Pass a minVersion using semver notation: major.minor.patch`);
-      const current = parseVersionTriplet(version);
+      const current = parseVersionTriplet(version2);
       if (!current)
-        throw new Error(`Ledger returned an invalid app version: ${version}`);
+        throw new Error(`Ledger returned an invalid app version: ${version2}`);
       const [mVmajor, mVminor, mVpatch] = minimum;
       const [major, minor, patch] = current;
       if (major < mVmajor || major === mVmajor && minor < mVminor || major === mVmajor && minor === mVminor && patch < mVpatch)
@@ -39436,8 +39436,8 @@ var require_client = __commonJS({
     }
     async function getVersion({ session }) {
       const { client } = session;
-      const { version } = await client.getAppAndVersion();
-      return version;
+      const { version: version2 } = await client.getAppAndVersion();
+      return version2;
     }
     async function getXpub({ originPath, session }) {
       const { client, store: store2 } = session;
@@ -39651,8 +39651,8 @@ var require_policies = __commonJS({
               policies.push(standardPolicy);
             for (const policy of policies) {
               const hasMatchingDeviceOrigin = policy.keyRoots.some((keyRoot) => {
-                const key = (0, helpers_1.parseKeyRoot)(keyRoot);
-                return key.masterFingerprint !== void 0 && (0, uint8array_tools_1.compare)(key.masterFingerprint, masterFingerprint) === 0 && key.originPath?.replace(/[hH]/g, "'") === originPath;
+                const key2 = (0, helpers_1.parseKeyRoot)(keyRoot);
+                return key2.masterFingerprint !== void 0 && (0, uint8array_tools_1.compare)(key2.masterFingerprint, masterFingerprint) === 0 && key2.originPath?.replace(/[hH]/g, "'") === originPath;
               });
               if (!hasMatchingDeviceOrigin)
                 continue;
@@ -39740,8 +39740,8 @@ var require_policies = __commonJS({
           return a.localeCompare(b);
         return aIndex - bIndex;
       });
-      const hwwKeys = allKeys.filter((key) => {
-        const keyMasterFingerprint2 = expansionMap[key]?.masterFingerprint;
+      const hwwKeys = allKeys.filter((key2) => {
+        const keyMasterFingerprint2 = expansionMap[key2]?.masterFingerprint;
         return keyMasterFingerprint2 && (0, uint8array_tools_1.compare)(keyMasterFingerprint2, masterFingerprint) === 0;
       });
       if (hwwKeys.length === 0)
@@ -39766,9 +39766,9 @@ var require_policies = __commonJS({
       const index = parseInt(strIndex, 10);
       const keyRoots = [];
       const placeholderToHwwPlaceholder = /* @__PURE__ */ new Map();
-      allKeys.forEach((key, index2) => {
-        if (key !== hwwKey) {
-          const otherKeyInfo = expansionMap[key];
+      allKeys.forEach((key2, index2) => {
+        if (key2 !== hwwKey) {
+          const otherKeyInfo = expansionMap[key2];
           if (!otherKeyInfo.bip32) {
             throw new Error(`Error: hardware wallet policies only allow xpub-type key expressions`);
           }
@@ -39776,8 +39776,8 @@ var require_policies = __commonJS({
             throw new Error(`Error: all keyPaths must be the same for this hardware wallet policy: ${otherKeyInfo.keyPath} !== ${keyPath}`);
           }
         }
-        placeholderToHwwPlaceholder.set(key, `@${index2}/**`);
-        const keyInfo = expansionMap[key];
+        placeholderToHwwPlaceholder.set(key2, `@${index2}/**`);
+        const keyInfo = expansionMap[key2];
         const keyBip32 = keyInfo.bip32 ? (0, bitcoinLib_1.toBIP32Interface)(keyInfo.bip32) : null;
         if (keyInfo.masterFingerprint && keyInfo.originPath)
           keyRoots.push(`[${(0, uint8array_tools_1.toHex)(keyInfo.masterFingerprint)}${keyInfo.originPath}]${keyBip32?.neutered().toBase58()}`);
@@ -40023,14 +40023,14 @@ var require_scriptExpressions2 = __commonJS({
         const originPath = `/${purpose}'/${(0, networkUtils_1.coinTypeFromNetwork)(network)}'/${account}'`;
         if (keyPath !== void 0)
           (0, scriptExpressions_1.assertStandardKeyPath)(keyPath);
-        const key = await (0, keyExpressions_1.keyExpression)({
+        const key2 = await (0, keyExpressions_1.keyExpression)({
           session,
           originPath,
           ...keyPath !== void 0 ? { keyPath } : {},
           ...change !== void 0 ? { change } : {},
           ...index !== void 0 ? { index } : {}
         });
-        return scriptTemplate.replace("KEYEXPRESSION", key);
+        return scriptTemplate.replace("KEYEXPRESSION", key2);
       }
       return standardScriptExpression;
     }
@@ -40493,9 +40493,9 @@ var require_dist7 = __commonJS({
 });
 
 // method/tool/crowdlock.mjs
-import { readFileSync, writeFileSync, existsSync, renameSync } from "node:fs";
+import { readFileSync as readFileSync2, writeFileSync, existsSync as existsSync2, renameSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join as join2 } from "node:path";
 import { createInterface } from "node:readline";
 
 // app/node_modules/nostr-tools/node_modules/@noble/hashes/utils.js
@@ -40509,13 +40509,13 @@ function anumber(n, title = "") {
     throw new Error(`${prefix}expected integer >= 0, got ${n}`);
   }
 }
-function abytes(value2, length2, title = "") {
+function abytes(value2, length3, title = "") {
   const bytes2 = isBytes(value2);
   const len = value2?.length;
-  const needsLen = length2 !== void 0;
-  if (!bytes2 || needsLen && len !== length2) {
+  const needsLen = length3 !== void 0;
+  if (!bytes2 || needsLen && len !== length3) {
     const prefix = title && `"${title}" `;
-    const ofLen = needsLen ? ` of length ${length2}` : "";
+    const ofLen = needsLen ? ` of length ${length3}` : "";
     const got = bytes2 ? `length=${len}` : `type=${typeof value2}`;
     throw new Error(prefix + "expected Uint8Array" + ofLen + ", got " + got);
   }
@@ -40714,12 +40714,12 @@ var HashMD = class {
   _cloneInto(to) {
     to ||= new this.constructor();
     to.set(...this.get());
-    const { blockLen, buffer, length: length2, finished, destroyed, pos } = this;
+    const { blockLen, buffer, length: length3, finished, destroyed, pos } = this;
     to.destroyed = destroyed;
     to.finished = finished;
-    to.length = length2;
+    to.length = length3;
     to.pos = pos;
-    if (length2 % blockLen)
+    if (length3 % blockLen)
       to.buffer.set(buffer);
     return to;
   }
@@ -41348,17 +41348,17 @@ function getFieldBytesLength(fieldOrder) {
   return Math.ceil(bitLength / 8);
 }
 function getMinHashLength(fieldOrder) {
-  const length2 = getFieldBytesLength(fieldOrder);
-  return length2 + Math.ceil(length2 / 2);
+  const length3 = getFieldBytesLength(fieldOrder);
+  return length3 + Math.ceil(length3 / 2);
 }
-function mapHashToField(key, fieldOrder, isLE2 = false) {
-  abytes(key);
-  const len = key.length;
+function mapHashToField(key2, fieldOrder, isLE2 = false) {
+  abytes(key2);
+  const len = key2.length;
   const fieldLen = getFieldBytesLength(fieldOrder);
   const minLen = getMinHashLength(fieldOrder);
   if (len < 16 || len < minLen || len > 1024)
     throw new Error("expected " + minLen + "-1024 bytes of input, got " + len);
-  const num3 = isLE2 ? bytesToNumberLE(key) : bytesToNumberBE(key);
+  const num3 = isLE2 ? bytesToNumberLE(key2) : bytesToNumberBE(key2);
   const reduced = mod(num3, fieldOrder - _1n2) + _1n2;
   return isLE2 ? numberToBytesLE(reduced, fieldLen) : numberToBytesBE(reduced, fieldLen);
 }
@@ -41662,10 +41662,10 @@ function weierstrass(params, extraOpts = {}) {
   function pointFromBytes(bytes2) {
     abytes(bytes2, void 0, "Point");
     const { publicKey: comp, publicKeyUncompressed: uncomp } = lengths;
-    const length2 = bytes2.length;
+    const length3 = bytes2.length;
     const head = bytes2[0];
     const tail = bytes2.subarray(1);
-    if (length2 === comp && (head === 2 || head === 3)) {
+    if (length3 === comp && (head === 2 || head === 3)) {
       const x = Fp.fromBytes(tail);
       if (!Fp.isValid(x))
         throw new Error("bad point: is not on curve, wrong x");
@@ -41683,7 +41683,7 @@ function weierstrass(params, extraOpts = {}) {
       if (evenH !== evenY)
         y = Fp.neg(y);
       return { x, y };
-    } else if (length2 === uncomp && head === 4) {
+    } else if (length3 === uncomp && head === 4) {
       const L = Fp.BYTES;
       const x = Fp.fromBytes(tail.subarray(0, L));
       const y = Fp.fromBytes(tail.subarray(L, L * 2));
@@ -41691,7 +41691,7 @@ function weierstrass(params, extraOpts = {}) {
         throw new Error("bad point: is not on curve");
       return { x, y };
     } else {
-      throw new Error(`bad point: got length ${length2}, expected compressed=${comp} or uncompressed=${uncomp}`);
+      throw new Error(`bad point: got length ${length3}, expected compressed=${comp} or uncompressed=${uncomp}`);
     }
   }
   const encodePoint = extraOpts.toBytes || pointToBytes3;
@@ -43113,12 +43113,12 @@ var HashMD2 = class extends Hash {
   _cloneInto(to) {
     to || (to = new this.constructor());
     to.set(...this.get());
-    const { blockLen, buffer, length: length2, finished, destroyed, pos } = this;
-    to.length = length2;
+    const { blockLen, buffer, length: length3, finished, destroyed, pos } = this;
+    to.length = length3;
     to.pos = pos;
     to.finished = finished;
     to.destroyed = destroyed;
-    if (length2 % blockLen)
+    if (length3 % blockLen)
       to.buffer.set(buffer);
     return to;
   }
@@ -43604,12 +43604,12 @@ var etc = {
   mod: mod2,
   invert: inv,
   // math utilities
-  hmacSha256Async: async (key, ...msgs) => {
+  hmacSha256Async: async (key2, ...msgs) => {
     const c = cr();
     const s = c && c.subtle;
     if (!s)
       return err("etc.hmacSha256Async not set");
-    const k = await s.importKey("raw", key, { name: "HMAC", hash: { name: "SHA-256" } }, false, ["sign"]);
+    const k = await s.importKey("raw", key2, { name: "HMAC", hash: { name: "SHA-256" } }, false, ["sign"]);
     return u8n(await s.sign("HMAC", k, concatB(...msgs)));
   },
   hmacSha256Sync: _hmacSync,
@@ -43931,16 +43931,23 @@ function currentVersion(c) {
   const all = versionsOf(c);
   return all[all.length - 1];
 }
-function versionOf(c, version) {
-  return versionsOf(c).find((d) => d.version === version);
+function versionOf(c, version2) {
+  return versionsOf(c).find((d) => d.version === version2);
 }
-function membershipStatement(c, version) {
-  const d = version === void 0 ? currentVersion(c) : versionOf(c, version);
-  if (!d) throw new Error(`this Crowdlock has no version ${version} of its declaration`);
+function membershipStatement(c, version2) {
+  const d = version2 === void 0 ? currentVersion(c) : versionOf(c, version2);
+  if (!d) throw new Error(`this Crowdlock has no version ${version2} of its declaration`);
   return `I agree to the ${d.title} v${d.version} (sha256:${d.sha256}) and join as a member.`;
 }
 function joinedVersion(c, member) {
   return Number.isInteger(member?.version) ? member.version : c.declaration.version;
+}
+function signedVersions(c, member) {
+  const set = /* @__PURE__ */ new Set([joinedVersion(c, member), ...Array.isArray(member?.also_signed) ? member.also_signed.map((x) => x.version) : []]);
+  return versionsOf(c).map((d) => d.version).filter((v) => set.has(v));
+}
+function hasSigned(c, member, version2) {
+  return signedVersions(c, member).includes(version2);
 }
 function checkCrowdlock(c, { declarationText, versionTexts } = {}) {
   const problems = [];
@@ -44017,7 +44024,7 @@ function checkCrowdlock(c, { declarationText, versionTexts } = {}) {
     const keys = c[k];
     need(Array.isArray(keys), `${k} must be a list (empty until chosen)`);
     if (!Array.isArray(keys)) continue;
-    keys.forEach((key, i3) => need(PUBKEY.test(key), `${k}[${i3}] is not a compressed public key`));
+    keys.forEach((key2, i3) => need(PUBKEY.test(key2), `${k}[${i3}] is not a compressed public key`));
     need(new Set(keys.map((x) => x.slice(2))).size === keys.length, `${k} lists the same key twice`);
   }
   if (Array.isArray(c.cosigner_keys) && Array.isArray(c.attestor_keys)) {
@@ -44034,6 +44041,15 @@ function checkCrowdlock(c, { declarationText, versionTexts } = {}) {
       xs.forEach((x, i3) => need(XPUB.test(x), `cosigner_xpubs[${i3}] is not an xpub`));
       need(new Set(xs).size === xs.length, "cosigner_xpubs lists the same xpub twice");
       need(xs.length <= (c.cosigner_keys?.length ?? 0), "cosigner_xpubs has more xpubs than there are co-signer keys");
+    }
+  }
+  if (c.cosigner_retired !== void 0) {
+    const r = c.cosigner_retired, keys = c.cosigner_keys ?? [];
+    const isList = r && typeof r === "object" && !Array.isArray(r);
+    need(isList, "cosigner_retired must give, for each older co-signer key, the time it was retired");
+    if (isList) for (const [k, at] of Object.entries(r)) {
+      need(Array.isArray(keys) && keys.slice(0, -1).includes(k), `cosigner_retired names ${k.slice(0, 10)}\u2026, which is not one of its older co-signer keys`);
+      need(posInt(at), "cosigner_retired must give each time in whole seconds");
     }
   }
   need(posInt(c.attestor_threshold), "attestor_threshold must be a whole number from 1");
@@ -44144,8 +44160,8 @@ function checkSeparate(crowdlocks) {
   return { ok: problems.length === 0, problems };
 }
 function isCosignerOf(c, cosignerPubkeyHex) {
-  const key = String(cosignerPubkeyHex).toLowerCase();
-  return (c.cosigner_keys ?? []).some((k) => String(k).toLowerCase() === key);
+  const key2 = String(cosignerPubkeyHex).toLowerCase();
+  return (c.cosigner_keys ?? []).some((k) => String(k).toLowerCase() === key2);
 }
 
 // app/node_modules/@noble/hashes/pbkdf2.js
@@ -44229,6 +44245,7 @@ function pbkdf2(hash, password, salt, opts) {
 init_sha2();
 init_utils();
 /*! scure-bip39 - MIT License (c) 2022 Patricio Palladino, Paul Miller (paulmillr.com) */
+var isJapanese = (wordlist2) => wordlist2[0] === "\u3042\u3044\u3053\u304F\u3057\u3093";
 function isWellFormedUnicode(value2) {
   for (let i3 = 0; i3 < value2.length; i3++) {
     const current = value2.charCodeAt(i3);
@@ -44263,6 +44280,12 @@ function aentropy(ent) {
   if (![16, 20, 24, 28, 32].includes(ent.length))
     throw new RangeError("invalid entropy length");
 }
+function generateMnemonic(wordlist2, strength = 128) {
+  anumber2(strength);
+  if (strength % 32 !== 0 || strength > 256)
+    throw new RangeError("Invalid entropy");
+  return entropyToMnemonic(randomBytes2(strength / 8), wordlist2);
+}
 var calcChecksum = (entropy) => {
   const bitsLeft = 8 - entropy.length / 4;
   return sha2563(entropy)[0] >> bitsLeft << bitsLeft;
@@ -44276,6 +44299,25 @@ function awordlist(wordlist2) {
     if (!isWellFormedUnicode(i3))
       throw new TypeError("wordlist: expected well-formed Unicode string");
   });
+}
+function encodeWords(entropy, wordlist2) {
+  awordlist(wordlist2);
+  const bytes2 = new Uint8Array(entropy.length + 1);
+  bytes2.set(entropy);
+  bytes2[entropy.length] = calcChecksum(entropy);
+  const words = [];
+  let carry = 0;
+  let bits = 0;
+  for (const byte of bytes2) {
+    carry = carry << 8 | byte;
+    bits += 8;
+    if (bits >= 11) {
+      bits -= 11;
+      words.push(wordlist2[carry >>> bits & 2047]);
+      carry &= (1 << bits) - 1;
+    }
+  }
+  return words;
 }
 function decodeWords(words, wordlist2) {
   awordlist(wordlist2);
@@ -44308,6 +44350,11 @@ function mnemonicToEntropy(mnemonic, wordlist2) {
   const entropy = decodeWords(words, wordlist2);
   aentropy(entropy);
   return entropy;
+}
+function entropyToMnemonic(entropy, wordlist2) {
+  aentropy(entropy);
+  const words = encodeWords(entropy, wordlist2);
+  return words.join(isJapanese(wordlist2) ? "\u3000" : " ");
 }
 function validateMnemonic(mnemonic, wordlist2) {
   try {
@@ -46536,12 +46583,12 @@ var HashMD4 = class extends Hash2 {
   _cloneInto(to) {
     to || (to = new this.constructor());
     to.set(...this.get());
-    const { blockLen, buffer, length: length2, finished, destroyed, pos } = this;
+    const { blockLen, buffer, length: length3, finished, destroyed, pos } = this;
     to.destroyed = destroyed;
     to.finished = finished;
-    to.length = length2;
+    to.length = length3;
     to.pos = pos;
-    if (length2 % blockLen)
+    if (length3 % blockLen)
       to.buffer.set(buffer);
     return to;
   }
@@ -46738,7 +46785,7 @@ function base(ALPHABET2) {
       return "";
     }
     let zeroes = 0;
-    let length2 = 0;
+    let length3 = 0;
     let pbegin = 0;
     const pend = source.length;
     while (pbegin !== pend && source[pbegin] === 0) {
@@ -46750,7 +46797,7 @@ function base(ALPHABET2) {
     while (pbegin !== pend) {
       let carry = source[pbegin];
       let i3 = 0;
-      for (let it1 = size - 1; (carry !== 0 || i3 < length2) && it1 !== -1; it1--, i3++) {
+      for (let it1 = size - 1; (carry !== 0 || i3 < length3) && it1 !== -1; it1--, i3++) {
         carry += 256 * b58[it1] >>> 0;
         b58[it1] = carry % BASE >>> 0;
         carry = carry / BASE >>> 0;
@@ -46758,10 +46805,10 @@ function base(ALPHABET2) {
       if (carry !== 0) {
         throw new Error("Non-zero carry");
       }
-      length2 = i3;
+      length3 = i3;
       pbegin++;
     }
-    let it2 = size - length2;
+    let it2 = size - length3;
     while (it2 !== size && b58[it2] === 0) {
       it2++;
     }
@@ -46780,7 +46827,7 @@ function base(ALPHABET2) {
     }
     let psz = 0;
     let zeroes = 0;
-    let length2 = 0;
+    let length3 = 0;
     while (source[psz] === LEADER) {
       zeroes++;
       psz++;
@@ -46797,7 +46844,7 @@ function base(ALPHABET2) {
         return;
       }
       let i3 = 0;
-      for (let it3 = size - 1; (carry !== 0 || i3 < length2) && it3 !== -1; it3--, i3++) {
+      for (let it3 = size - 1; (carry !== 0 || i3 < length3) && it3 !== -1; it3--, i3++) {
         carry += BASE * b256[it3] >>> 0;
         b256[it3] = carry % 256 >>> 0;
         carry = carry / 256 >>> 0;
@@ -46805,10 +46852,10 @@ function base(ALPHABET2) {
       if (carry !== 0) {
         throw new Error("Non-zero carry");
       }
-      length2 = i3;
+      length3 = i3;
       psz++;
     }
-    let it4 = size - length2;
+    let it4 = size - length3;
     while (it4 !== size && b256[it4] === 0) {
       it4++;
     }
@@ -46843,8 +46890,8 @@ function base_default(checksumFn) {
   function encode20(payload) {
     var payloadU8 = Uint8Array.from(payload);
     var checksum = checksumFn(payloadU8);
-    var length2 = payloadU8.length + 4;
-    var both = new Uint8Array(length2);
+    var length3 = payloadU8.length + 4;
+    var both = new Uint8Array(length3);
     both.set(payloadU8, 0);
     both.set(checksum.subarray(0, 4), payloadU8.length);
     return esm_default2.encode(both);
@@ -47203,27 +47250,27 @@ init_mjs3();
 function decode3(buffer, maxLength, minimal) {
   maxLength = maxLength || 4;
   minimal = minimal === void 0 ? true : minimal;
-  const length2 = buffer.length;
-  if (length2 === 0) return 0;
-  if (length2 > maxLength) throw new TypeError("Script number overflow");
+  const length3 = buffer.length;
+  if (length3 === 0) return 0;
+  if (length3 > maxLength) throw new TypeError("Script number overflow");
   if (minimal) {
-    if ((buffer[length2 - 1] & 127) === 0) {
-      if (length2 <= 1 || (buffer[length2 - 2] & 128) === 0)
+    if ((buffer[length3 - 1] & 127) === 0) {
+      if (length3 <= 1 || (buffer[length3 - 2] & 128) === 0)
         throw new Error("Non-minimally encoded script number");
     }
   }
-  if (length2 === 5) {
+  if (length3 === 5) {
     const a = readUInt323(buffer, 0, "LE");
     const b = readUInt83(buffer, 4);
     if (b & 128) return -((b & ~128) * 4294967296 + a);
     return b * 4294967296 + a;
   }
   let result = 0;
-  for (let i3 = 0; i3 < length2; ++i3) {
+  for (let i3 = 0; i3 < length3; ++i3) {
     result |= buffer[i3] << 8 * i3;
   }
-  if (buffer[length2 - 1] & 128)
-    return -(result & ~(128 << 8 * (length2 - 1)));
+  if (buffer[length3 - 1] & 128)
+    return -(result & ~(128 << 8 * (length3 - 1)));
   return result;
 }
 function scriptNumSize(i3) {
@@ -47484,15 +47531,15 @@ function array(item, message$1) {
       if (Array.isArray(input)) {
         dataset.typed = true;
         dataset.value = [];
-        for (let key = 0; key < input.length; key++) {
-          const value$1 = input[key];
+        for (let key2 = 0; key2 < input.length; key2++) {
+          const value$1 = input[key2];
           const itemDataset = this.item["~run"]({ value: value$1 }, config$1);
           if (itemDataset.issues) {
             const pathItem = {
               type: "array",
               origin: "value",
               input,
-              key,
+              key: key2,
               value: value$1
             };
             for (const issue of itemDataset.issues) {
@@ -47639,17 +47686,17 @@ function object(entries$1, message$1) {
       if (input && typeof input === "object") {
         dataset.typed = true;
         dataset.value = {};
-        for (const key in this.entries) {
-          const valueSchema = this.entries[key];
-          if (key in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
-            const value$1 = key in input ? input[key] : /* @__PURE__ */ getDefault(valueSchema);
+        for (const key2 in this.entries) {
+          const valueSchema = this.entries[key2];
+          if (key2 in input || (valueSchema.type === "exact_optional" || valueSchema.type === "optional" || valueSchema.type === "nullish") && valueSchema.default !== void 0) {
+            const value$1 = key2 in input ? input[key2] : /* @__PURE__ */ getDefault(valueSchema);
             const valueDataset = valueSchema["~run"]({ value: value$1 }, config$1);
             if (valueDataset.issues) {
               const pathItem = {
                 type: "object",
                 origin: "value",
                 input,
-                key,
+                key: key2,
                 value: value$1
               };
               for (const issue of valueDataset.issues) {
@@ -47664,18 +47711,18 @@ function object(entries$1, message$1) {
               }
             }
             if (!valueDataset.typed) dataset.typed = false;
-            dataset.value[key] = valueDataset.value;
-          } else if (valueSchema.fallback !== void 0) dataset.value[key] = /* @__PURE__ */ getFallback(valueSchema);
+            dataset.value[key2] = valueDataset.value;
+          } else if (valueSchema.fallback !== void 0) dataset.value[key2] = /* @__PURE__ */ getFallback(valueSchema);
           else if (valueSchema.type !== "exact_optional" && valueSchema.type !== "optional" && valueSchema.type !== "nullish") {
             _addIssue(this, "key", dataset, config$1, {
               input: void 0,
-              expected: `"${key}"`,
+              expected: `"${key2}"`,
               path: [{
                 type: "object",
                 origin: "key",
                 input,
-                key,
-                value: input[key]
+                key: key2,
+                value: input[key2]
               }]
             });
             if (config$1.abortEarly) break;
@@ -47739,15 +47786,15 @@ function tuple(items, message$1) {
       if (Array.isArray(input)) {
         dataset.typed = true;
         dataset.value = [];
-        for (let key = 0; key < this.items.length; key++) {
-          const value$1 = input[key];
-          const itemDataset = this.items[key]["~run"]({ value: value$1 }, config$1);
+        for (let key2 = 0; key2 < this.items.length; key2++) {
+          const value$1 = input[key2];
+          const itemDataset = this.items[key2]["~run"]({ value: value$1 }, config$1);
           if (itemDataset.issues) {
             const pathItem = {
               type: "array",
               origin: "value",
               input,
-              key,
+              key: key2,
               value: value$1
             };
             for (const issue of itemDataset.issues) {
@@ -47820,7 +47867,7 @@ function parse(schema, input, config$1) {
 // @__NO_SIDE_EFFECTS__
 function partial(schema, keys) {
   const entries$1 = {};
-  for (const key in schema.entries) entries$1[key] = !keys || keys.includes(key) ? /* @__PURE__ */ optional(schema.entries[key]) : schema.entries[key];
+  for (const key2 in schema.entries) entries$1[key2] = !keys || keys.includes(key2) ? /* @__PURE__ */ optional(schema.entries[key2]) : schema.entries[key2];
   return _standardSchema({
     ...schema,
     entries: entries$1
@@ -48515,12 +48562,12 @@ var HashMD5 = class extends Hash3 {
   _cloneInto(to) {
     to || (to = new this.constructor());
     to.set(...this.get());
-    const { blockLen, buffer, length: length2, finished, destroyed, pos } = this;
+    const { blockLen, buffer, length: length3, finished, destroyed, pos } = this;
     to.destroyed = destroyed;
     to.finished = finished;
-    to.length = length2;
+    to.length = length3;
     to.pos = pos;
-    if (length2 % blockLen)
+    if (length3 % blockLen)
       to.buffer.set(buffer);
     return to;
   }
@@ -49522,9 +49569,9 @@ function p2pkh(a, opts) {
   );
   const _address = value(() => {
     const payload = esm_default3.decode(a.address);
-    const version = readUInt83(payload, 0);
+    const version2 = readUInt83(payload, 0);
     const hash = payload.slice(1);
-    return { version, hash };
+    return { version: version2, hash };
   });
   const _chunks = value(() => {
     return decompile(a.input);
@@ -49650,9 +49697,9 @@ function p2sh(a, opts) {
   const o = { network };
   const _address = value(() => {
     const payload = esm_default3.decode(a.address);
-    const version = readUInt83(payload, 0);
+    const version2 = readUInt83(payload, 0);
     const hash = payload.slice(1);
-    return { version, hash };
+    return { version: version2, hash };
   });
   const _chunks = value(() => {
     return decompile(a.input);
@@ -49808,10 +49855,10 @@ function p2wpkh(a, opts) {
   );
   const _address = value(() => {
     const result = import_bech32.bech32.decode(a.address);
-    const version = result.words.shift();
+    const version2 = result.words.shift();
     const data = import_bech32.bech32.fromWords(result.words);
     return {
-      version,
+      version: version2,
       prefix: result.prefix,
       data: Uint8Array.from(data)
     };
@@ -49935,10 +49982,10 @@ function p2wsh(a, opts) {
   );
   const _address = value(() => {
     const result = import_bech322.bech32.decode(a.address);
-    const version = result.words.shift();
+    const version2 = result.words.shift();
     const data = import_bech322.bech32.fromWords(result.words);
     return {
-      version,
+      version: version2,
       prefix: result.prefix,
       data: Uint8Array.from(data)
     };
@@ -50338,10 +50385,10 @@ function findScriptPath(node, hash) {
   return void 0;
 }
 function tapleafHash(leaf) {
-  const version = leaf.version || LEAF_VERSION_TAPSCRIPT;
+  const version2 = leaf.version || LEAF_VERSION_TAPSCRIPT;
   return taggedHash3(
     "TapLeaf",
-    concat4([Uint8Array.from([version]), serializeScript(leaf.output)])
+    concat4([Uint8Array.from([version2]), serializeScript(leaf.output)])
   );
 }
 function tapTweakHash(pubKey, h) {
@@ -50631,8 +50678,8 @@ function _toFutureSegwitAddress(output2, network) {
   const data = output2.slice(2);
   if (data.length < FUTURE_SEGWIT_MIN_SIZE || data.length > FUTURE_SEGWIT_MAX_SIZE)
     throw new TypeError("Invalid program length for segwit address");
-  const version = output2[0] - FUTURE_SEGWIT_VERSION_DIFF;
-  if (version < FUTURE_SEGWIT_MIN_VERSION || version > FUTURE_SEGWIT_MAX_VERSION)
+  const version2 = output2[0] - FUTURE_SEGWIT_VERSION_DIFF;
+  if (version2 < FUTURE_SEGWIT_MIN_VERSION || version2 > FUTURE_SEGWIT_MAX_VERSION)
     throw new TypeError("Invalid version for segwit address");
   if (output2[1] !== data.length)
     throw new TypeError("Invalid script for segwit address");
@@ -50640,49 +50687,49 @@ function _toFutureSegwitAddress(output2, network) {
     console.warn(FUTURE_SEGWIT_VERSION_WARNING);
     WARNING_STATES[0] = true;
   }
-  return toBech32(data, version, network.bech32);
+  return toBech32(data, version2, network.bech32);
 }
 function fromBase58Check(address) {
   const payload = esm_default3.decode(address);
   if (payload.length < 21) throw new TypeError(address + " is too short");
   if (payload.length > 21) throw new TypeError(address + " is too long");
-  const version = readUInt83(payload, 0);
+  const version2 = readUInt83(payload, 0);
   const hash = payload.slice(1);
-  return { version, hash };
+  return { version: version2, hash };
 }
 function fromBech32(address) {
   let result;
-  let version;
+  let version2;
   try {
     result = import_bech324.bech32.decode(address);
   } catch (e) {
   }
   if (result) {
-    version = result.words[0];
-    if (version !== 0) throw new TypeError(address + " uses wrong encoding");
+    version2 = result.words[0];
+    if (version2 !== 0) throw new TypeError(address + " uses wrong encoding");
   } else {
     result = import_bech324.bech32m.decode(address);
-    version = result.words[0];
-    if (version === 0) throw new TypeError(address + " uses wrong encoding");
+    version2 = result.words[0];
+    if (version2 === 0) throw new TypeError(address + " uses wrong encoding");
   }
   const data = import_bech324.bech32.fromWords(result.words.slice(1));
   return {
-    version,
+    version: version2,
     prefix: result.prefix,
     data: Uint8Array.from(data)
   };
 }
-function toBase58Check(hash, version) {
-  parse(tuple([Hash160bitSchema, UInt8Schema]), [hash, version]);
+function toBase58Check(hash, version2) {
+  parse(tuple([Hash160bitSchema, UInt8Schema]), [hash, version2]);
   const payload = new Uint8Array(21);
-  writeUInt83(payload, 0, version);
+  writeUInt83(payload, 0, version2);
   payload.set(hash, 1);
   return esm_default3.encode(payload);
 }
-function toBech32(data, version, prefix) {
+function toBech32(data, version2, prefix) {
   const words = import_bech324.bech32.toWords(data);
-  words.unshift(version);
-  return version === 0 ? import_bech324.bech32.encode(prefix, words) : import_bech324.bech32m.encode(prefix, words);
+  words.unshift(version2);
+  return version2 === 0 ? import_bech324.bech32.encode(prefix, words) : import_bech324.bech32m.encode(prefix, words);
 }
 function fromOutputScript(output2, network) {
   network = network || bitcoin;
@@ -50762,12 +50809,12 @@ init_mjs3();
 // app/node_modules/bitcoinjs-lib/src/esm/transaction.js
 init_mjs3();
 function varSliceSize(someScript) {
-  const length2 = someScript.length;
-  return esm_exports.encodingLength(length2) + length2;
+  const length3 = someScript.length;
+  return esm_exports.encodingLength(length3) + length3;
 }
 function vectorSize(someVector) {
-  const length2 = someVector.length;
-  return esm_exports.encodingLength(length2) + someVector.reduce((sum, witness) => {
+  const length3 = someVector.length;
+  return esm_exports.encodingLength(length3) + someVector.reduce((sum, witness) => {
     return sum + varSliceSize(witness);
   }, 0);
 }
@@ -51317,7 +51364,7 @@ function decode6(keyVal) {
 }
 function encode6(data) {
   const head = new Uint8Array([GlobalTypes.GLOBAL_XPUB]);
-  const key = concat5([head, data.extendedPubkey]);
+  const key2 = concat5([head, data.extendedPubkey]);
   const splitPath = data.path.split("/");
   const value2 = new Uint8Array(splitPath.length * 4);
   value2.set(data.masterFingerprint, 0);
@@ -51330,7 +51377,7 @@ function encode6(data) {
     offset += 4;
   });
   return {
-    key,
+    key: key2,
     value: value2
   };
 }
@@ -51379,9 +51426,9 @@ function decode7(keyVal) {
   return keyVal.value;
 }
 function encode8(data) {
-  const key = new Uint8Array([InputTypes.FINAL_SCRIPTSIG]);
+  const key2 = new Uint8Array([InputTypes.FINAL_SCRIPTSIG]);
   return {
-    key,
+    key: key2,
     value: data
   };
 }
@@ -51412,9 +51459,9 @@ function decode8(keyVal) {
   return keyVal.value;
 }
 function encode9(data) {
-  const key = new Uint8Array([InputTypes.FINAL_SCRIPTWITNESS]);
+  const key2 = new Uint8Array([InputTypes.FINAL_SCRIPTWITNESS]);
   return {
-    key,
+    key: key2,
     value: data
   };
 }
@@ -51535,9 +51582,9 @@ function decode11(keyVal) {
   return toUtf84(keyVal.value);
 }
 function encode12(data) {
-  const key = new Uint8Array([InputTypes.POR_COMMITMENT]);
+  const key2 = new Uint8Array([InputTypes.POR_COMMITMENT]);
   return {
-    key,
+    key: key2,
     value: fromUtf84(data)
   };
 }
@@ -51568,11 +51615,11 @@ function decode12(keyVal) {
   return Number(readUInt324(keyVal.value, 0, "LE"));
 }
 function encode13(data) {
-  const key = Uint8Array.from([InputTypes.SIGHASH_TYPE]);
+  const key2 = Uint8Array.from([InputTypes.SIGHASH_TYPE]);
   const value2 = new Uint8Array(4);
   writeUInt324(value2, 0, data, "LE");
   return {
-    key,
+    key: key2,
     value: value2
   };
 }
@@ -51608,8 +51655,8 @@ function decode13(keyVal) {
   return keyVal.value;
 }
 function encode14(value2) {
-  const key = Uint8Array.from([InputTypes.TAP_KEY_SIG]);
-  return { key, value: value2 };
+  const key2 = Uint8Array.from([InputTypes.TAP_KEY_SIG]);
+  return { key: key2, value: value2 };
 }
 var expected8 = "Uint8Array";
 function check9(data) {
@@ -51691,8 +51738,8 @@ function decode15(keyVal) {
   return keyVal.value;
 }
 function encode16(value2) {
-  const key = Uint8Array.from([InputTypes.TAP_MERKLE_ROOT]);
-  return { key, value: value2 };
+  const key2 = Uint8Array.from([InputTypes.TAP_MERKLE_ROOT]);
+  return { key: key2, value: value2 };
 }
 var expected10 = "Uint8Array";
 function check11(data) {
@@ -51844,7 +51891,7 @@ function decode18(keyVal) {
   return { leaves: data };
 }
 function encode19(tree) {
-  const key = Uint8Array.from([OutputTypes.TAP_TREE]);
+  const key2 = Uint8Array.from([OutputTypes.TAP_TREE]);
   const bufs = [].concat(
     ...tree.leaves.map((tapLeaf) => [
       Uint8Array.of(tapLeaf.depth, tapLeaf.leafVersion),
@@ -51853,7 +51900,7 @@ function encode19(tree) {
     ])
   );
   return {
-    key,
+    key: key2,
     value: concat5(bufs)
   };
 }
@@ -51904,7 +51951,7 @@ function makeConverter(TYPE_BYTE, isValidPubkey = isValidDERKey) {
   }
   function encode20(data) {
     const head = Uint8Array.from([TYPE_BYTE]);
-    const key = concat5([head, data.pubkey]);
+    const key2 = concat5([head, data.pubkey]);
     const splitPath = data.path.split("/");
     const value2 = new Uint8Array(splitPath.length * 4);
     value2.set(data.masterFingerprint, 0);
@@ -51917,7 +51964,7 @@ function makeConverter(TYPE_BYTE, isValidPubkey = isValidDERKey) {
       offset += 4;
     });
     return {
-      key,
+      key: key2,
       value: value2
     };
   }
@@ -51970,9 +52017,9 @@ function makeConverter2(TYPE_BYTE) {
     return keyVal.value;
   }
   function encode20(data) {
-    const key = Uint8Array.from([TYPE_BYTE]);
+    const key2 = Uint8Array.from([TYPE_BYTE]);
     return {
-      key,
+      key: key2,
       value: data
     };
   }
@@ -52051,8 +52098,8 @@ function makeConverter4(TYPE_BYTE) {
     return keyVal.value;
   }
   function encode20(value2) {
-    const key = Uint8Array.from([TYPE_BYTE]);
-    return { key, value: value2 };
+    const key2 = Uint8Array.from([TYPE_BYTE]);
+    return { key: key2, value: value2 };
   }
   const expected14 = "Uint8Array";
   function check15(data) {
@@ -52082,9 +52129,9 @@ function makeConverter5(TYPE_BYTE) {
     return keyVal.value;
   }
   function encode20(data) {
-    const key = Uint8Array.from([TYPE_BYTE]);
+    const key2 = Uint8Array.from([TYPE_BYTE]);
     return {
-      key,
+      key: key2,
       value: data
     };
   }
@@ -52257,6 +52304,7 @@ var checkWitnessScript = scriptCheckerFactory(
 var ledgerApi = __toESM(require_ledger2(), 1);
 
 // method/js/lockrecord.mjs
+var PUBKEY2 = /^0[23][0-9a-f]{64}$/;
 var LOCKTIME_THRESHOLD = 5e8;
 var DAY = 86400;
 var YEAR = 365.25 * DAY;
@@ -52278,11 +52326,11 @@ function scriptNumber(n) {
 }
 function lockScript({ ownerPubkey, cosignerPubkey, locktime }) {
   if (!Number.isInteger(locktime) || locktime < 1 || locktime > 4294967295) throw new Error("a lock's date must be a whole number from 1 to 4294967295");
-  for (const [who, key] of [["owner", ownerPubkey], ["co-signer", cosignerPubkey]]) {
-    if (typeof key !== "string" || !/^0[23][0-9a-fA-F]{64}$/.test(key)) throw new Error(`the ${who}'s key must be a compressed public key: 33 bytes, 66 hex characters`);
+  for (const [who, key2] of [["owner", ownerPubkey], ["co-signer", cosignerPubkey]]) {
+    if (typeof key2 !== "string" || !/^0[23][0-9a-fA-F]{64}$/.test(key2)) throw new Error(`the ${who}'s key must be a compressed public key: 33 bytes, 66 hex characters`);
   }
   const owner = hexToBytes4(ownerPubkey);
-  const cosigner = hexToBytes4(cosignerPubkey);
+  const cosigner2 = hexToBytes4(cosignerPubkey);
   const t = scriptNumber(locktime);
   const pushed = locktime <= 16 ? [80 + locktime] : [t.length, ...t];
   return Uint8Array.from([
@@ -52294,7 +52342,7 @@ function lockScript({ ownerPubkey, cosignerPubkey, locktime }) {
     OP.CHECKLOCKTIMEVERIFY,
     OP.ELSE,
     33,
-    ...cosigner,
+    ...cosigner2,
     OP.CHECKSIG,
     OP.ENDIF
   ]);
@@ -52304,30 +52352,30 @@ function lockAddress(terms, hrp = "bc") {
 }
 var KEY = /^0[23][0-9a-f]{64}$/;
 var checkedSignatures = /* @__PURE__ */ new Map();
-function hasSignedVerified(address, version, { crowdlock, register, hrp }) {
+function hasSignedVerified(address, version2, { crowdlock, register, hrp }) {
   const a = String(address ?? "").toLowerCase();
   const m = (register?.members ?? []).find((x) => String(x?.address ?? "").toLowerCase() === a);
-  if (!m || !crowdlock?.declaration || !Number.isInteger(version)) return false;
+  if (!m || !crowdlock?.declaration || !Number.isInteger(version2)) return false;
   const joined = joinedVersion(crowdlock, m);
-  const sig = version === joined ? m.signature : Array.isArray(m.also_signed) ? m.also_signed.find((x) => x?.version === version)?.signature : null;
+  const sig = version2 === joined ? m.signature : Array.isArray(m.also_signed) ? m.also_signed.find((x) => x?.version === version2)?.signature : null;
   if (typeof sig !== "string") return false;
   let statement;
   try {
-    statement = membershipStatement(crowdlock, version);
+    statement = membershipStatement(crowdlock, version2);
   } catch {
     return false;
   }
-  const key = `${hrp}|${a}|${sig}|${statement}`;
-  if (!checkedSignatures.has(key)) {
+  const key2 = `${hrp}|${a}|${sig}|${statement}`;
+  if (!checkedSignatures.has(key2)) {
     let ok = false;
     try {
       ok = verifyMembership({ address: a, signature: sig, message: statement, hrp }).valid;
     } catch {
       ok = false;
     }
-    checkedSignatures.set(key, ok);
+    checkedSignatures.set(key2, ok);
   }
-  return checkedSignatures.get(key);
+  return checkedSignatures.get(key2);
 }
 function isSignedMember(address, { crowdlock, register, hrp }) {
   const a = String(address ?? "").toLowerCase();
@@ -52339,39 +52387,116 @@ function isSignedMember(address, { crowdlock, register, hrp }) {
   } catch {
     return false;
   }
-  const key = `${hrp}|${a}|${m.signature}|${statement}`;
-  if (!checkedSignatures.has(key)) {
+  const key2 = `${hrp}|${a}|${m.signature}|${statement}`;
+  if (!checkedSignatures.has(key2)) {
     let ok = false;
     try {
       ok = verifyMembership({ address: a, signature: String(m.signature ?? ""), message: statement, hrp }).valid;
     } catch {
       ok = false;
     }
-    checkedSignatures.set(key, ok);
+    checkedSignatures.set(key2, ok);
   }
-  return checkedSignatures.get(key);
+  return checkedSignatures.get(key2);
 }
-function lockIsGenuine(lock, { crowdlock, register, hrp = hrpFor(crowdlock?.network) }) {
+function lockIsGenuine(lock2, { crowdlock, register, hrp = hrpFor(crowdlock?.network) }) {
   const no = (reason) => ({ ok: false, reason, owner: null, member: false });
-  if (!lock || typeof lock !== "object") return no("it is not a lock record");
+  if (!lock2 || typeof lock2 !== "object") return no("it is not a lock record");
   if (!hrp) return no("this Crowdlock's network is not one the checker knows");
-  if (!KEY.test(String(lock.owner_pubkey ?? "")) || !KEY.test(String(lock.cosigner_pubkey ?? ""))) return no("its keys are not public keys");
-  if (!Number.isInteger(lock.locktime) || lock.locktime <= 0) return no("its date is not a date");
-  if (lock.owner_pubkey.slice(2) === lock.cosigner_pubkey.slice(2)) return no("its owner and co-signer are the same key");
-  if (lock.locktime < LOCKTIME_THRESHOLD && hrp !== "bcrt") return no("its date is a block height, which only a private test chain uses");
+  if (!KEY.test(String(lock2.owner_pubkey ?? "")) || !KEY.test(String(lock2.cosigner_pubkey ?? ""))) return no("its keys are not public keys");
+  if (!Number.isInteger(lock2.locktime) || lock2.locktime <= 0) return no("its date is not a date");
+  if (lock2.owner_pubkey.slice(2) === lock2.cosigner_pubkey.slice(2)) return no("its owner and co-signer are the same key");
+  if (lock2.locktime < LOCKTIME_THRESHOLD && hrp !== "bcrt") return no("its date is a block height, which only a private test chain uses");
   let derived;
   try {
-    derived = lockAddress({ ownerPubkey: lock.owner_pubkey, cosignerPubkey: lock.cosigner_pubkey, locktime: lock.locktime }, hrp);
+    derived = lockAddress({ ownerPubkey: lock2.owner_pubkey, cosignerPubkey: lock2.cosigner_pubkey, locktime: lock2.locktime }, hrp);
   } catch {
     return no("its terms do not make a lock");
   }
-  if (derived !== String(lock.address ?? "").toLowerCase()) return no("its address is not the lock its terms make");
-  if (!(crowdlock?.cosigner_keys ?? []).some((k) => String(k).toLowerCase() === lock.cosigner_pubkey)) return no("its co-signer is not this Crowdlock's");
-  const owner = memberAddressForOwnerKey(lock.owner_pubkey, hrp);
+  if (derived !== String(lock2.address ?? "").toLowerCase()) return no("its address is not the lock its terms make");
+  if (!(crowdlock?.cosigner_keys ?? []).some((k) => String(k).toLowerCase() === lock2.cosigner_pubkey)) return no("its co-signer is not this Crowdlock's");
+  const owner = memberAddressForOwnerKey(lock2.owner_pubkey, hrp);
   return { ok: true, reason: "", owner, member: isSignedMember(owner, { crowdlock, register, hrp }) };
+}
+function normalise(address) {
+  const raw = String(address ?? "").trim();
+  return raw === raw.toUpperCase() && raw !== raw.toLowerCase() ? raw.toLowerCase() : raw;
 }
 function lockLine(fingerprint, { address, owner_pubkey, cosigner_pubkey, locktime }) {
   return `${fingerprint}|lock|${address}|${owner_pubkey}|${cosigner_pubkey}|${locktime}`;
+}
+function prepareLock(submission, { crowdlock, register, now }) {
+  const no = (status2, reason) => ({ ok: false, status: status2, reason });
+  if (!register || typeof register !== "object" || !Array.isArray(register.members)) {
+    return no(500, "the register file is not in the expected shape");
+  }
+  const hrp = hrpFor(crowdlock?.network);
+  if (!hrp) return no(500, "this Crowdlock names a network the register does not know");
+  const owner = String(submission?.owner_pubkey ?? "").trim().toLowerCase();
+  const cosigner2 = String(submission?.cosigner_pubkey ?? "").trim().toLowerCase();
+  const locktime = submission?.locktime;
+  if (!PUBKEY2.test(owner)) return no(400, "owner_pubkey must be a compressed public key, 66 hex characters");
+  if (!PUBKEY2.test(cosigner2)) return no(400, "cosigner_pubkey must be a compressed public key, 66 hex characters");
+  if (!Number.isInteger(locktime)) return no(400, "locktime must be a whole number");
+  if (owner.slice(2) === cosigner2.slice(2)) {
+    return no(400, "the owner and co-signer are the same key \u2014 that is not a lock, because one person could move the coins at any time");
+  }
+  const cosigners = Array.isArray(crowdlock.cosigner_keys) ? crowdlock.cosigner_keys : [];
+  if (cosigners.length === 0) {
+    return no(409, "this Crowdlock has not published a co-signer key yet, so no lock can be made for it yet");
+  }
+  if (!cosigners.includes(cosigner2)) {
+    return no(400, "that co-signer key is not this Crowdlock's \u2014 a lock is counted by the Crowdlock whose co-signer it names");
+  }
+  if (cosigner2 !== cosigners[cosigners.length - 1]) {
+    return no(400, "that co-signer key has been retired \u2014 a new lock must name this Crowdlock's newest co-signer key");
+  }
+  if (crowdlock.network !== "regtest") {
+    if (locktime < LOCKTIME_THRESHOLD) return no(400, "locktime must be a date, not a block height");
+    if (locktime <= now) return no(400, "that lock's date has already passed \u2014 it would be lapsed from the moment it was published");
+    const years = Math.max(...crowdlock.lock_lengths_years ?? [0]);
+    if (locktime > now + years * YEAR + SLACK) {
+      return no(400, `that lock runs longer than this Crowdlock offers (at most ${years} years)`);
+    }
+    const shortest = Math.min(...crowdlock.lock_lengths_years ?? [0]);
+    if (locktime < now + shortest * YEAR - 30 * 86400) {
+      return no(400, `that lock is shorter than this Crowdlock offers (at least ${shortest} year${shortest === 1 ? "" : "s"})`);
+    }
+  } else if (locktime <= 0 || locktime > 4294967295) {
+    return no(400, "locktime must be positive, and no larger than a locktime can hold");
+  }
+  const address = lockAddress({ ownerPubkey: owner, cosignerPubkey: cosigner2, locktime }, hrp);
+  if (submission.address !== void 0 && normalise(submission.address) !== address) {
+    return no(400, `those terms make the address ${address}, not the one you sent \u2014 check the keys and date your wallet used`);
+  }
+  const member = memberAddressForOwnerKey(owner, hrp);
+  if (!register.members.some((m) => normalise(m.address) === member)) {
+    return no(403, `the owner of that lock is not on the register \u2014 sign the declaration with the same key first (it belongs to ${member})`);
+  }
+  const locks = Array.isArray(register.locks) ? register.locks : [];
+  if (locks.some((l) => normalise(l.address) === address)) {
+    return no(409, "that lock is already on the register");
+  }
+  let signed = false;
+  if (submission.owner_signature !== void 0) {
+    const message = lockLine(crowdlock?.declaration?.sha256, { address, owner_pubkey: owner, cosigner_pubkey: cosigner2, locktime });
+    const v = verifyMembership({ address: member, signature: submission.owner_signature, message, hrp });
+    if (!v.valid) return no(400, `its owner signature doesn't check (${v.reason ?? "it was made by another key or over other terms"})`);
+    signed = true;
+  }
+  return {
+    ok: true,
+    status: 200,
+    signed,
+    lock: {
+      address,
+      member,
+      owner_pubkey: owner,
+      cosigner_pubkey: cosigner2,
+      locktime,
+      unlocks: crowdlock.network === "regtest" ? null : new Date(locktime * 1e3).toISOString().slice(0, 10)
+    }
+  };
 }
 
 // method/js/proposals.mjs
@@ -52385,10 +52510,11 @@ function hex2(bytes2) {
 }
 var utf8 = (s) => new TextEncoder().encode(String(s).normalize("NFC"));
 var SETTLE_MARGIN = 7 * 86400;
+var settleMargin = (network) => network === "regtest" ? 0 : SETTLE_MARGIN;
 function documentHash(text) {
   return hex2(sha2562(utf8(text)));
 }
-function proposalLine({ instance: instance2, destination, requiresMinor, currency, document, opens, closes, settlesBy, declarationVersion }) {
+function proposalLine({ instance: instance2, destination: destination2, requiresMinor, currency, document, opens, closes, settlesBy, declarationVersion }) {
   if (!HEX64.test(instance2 ?? "")) throw new Error("instance must be a 64-character hex declaration hash");
   if (!HEX64.test(document ?? "")) throw new Error("document must be the 64-character hex hash of the proposal's prose");
   if (!Number.isInteger(requiresMinor) || requiresMinor <= 0) {
@@ -52397,7 +52523,7 @@ function proposalLine({ instance: instance2, destination, requiresMinor, currenc
   if (!/^[A-Z]{3}$/.test(currency ?? "")) {
     throw new Error("currency must be an ISO 4217 three-letter code in capitals, e.g. GBP");
   }
-  for (const [name, v] of [["destination", destination], ["opens", opens], ["closes", closes], ["settlesBy", settlesBy]]) {
+  for (const [name, v] of [["destination", destination2], ["opens", opens], ["closes", closes], ["settlesBy", settlesBy]]) {
     if (typeof v !== "string" || !v) throw new Error(`${name} is required`);
     if (/[|\n\r]/.test(v)) throw new Error(`${name} may not contain | or a newline`);
   }
@@ -52407,7 +52533,7 @@ function proposalLine({ instance: instance2, destination, requiresMinor, currenc
     throw new Error("declarationVersion, if given, must be a whole number from 1");
   }
   const tail = declarationVersion > 1 ? `|v${declarationVersion}` : "";
-  return `${instance2}|proposal|${destination}|${requiresMinor}|${currency}|${document}|${opens}|${closes}|${settlesBy}${tail}`;
+  return `${instance2}|proposal|${destination2}|${requiresMinor}|${currency}|${document}|${opens}|${closes}|${settlesBy}${tail}`;
 }
 function proposalHash(fields) {
   return hex2(sha2562(utf8(proposalLine(fields))));
@@ -52593,16 +52719,31 @@ function destinationIsPermitted({ address, entries, opensAt, minimumAgeDays = 7,
   if (minimumAgeDays > 0 && !(ageDays >= minimumAgeDays)) return { permitted: false, reason: `only ${ageDays.toFixed(1)} days old at the proposal's opening, needs ${minimumAgeDays}` };
   return { permitted: true, reason: "" };
 }
+function nextDestination(file, { address, text, now = /* @__PURE__ */ new Date() }) {
+  const entries = file?.entries ?? [];
+  const at = new Date(Math.floor(now.getTime() / 1e3) * 1e3).toISOString().replace(".000Z", "Z");
+  const entry = {
+    instance: file.instance,
+    index: entries.length + 1,
+    op: "add",
+    address: canonicalAddress(address),
+    text: String(text).trim(),
+    added: at,
+    prev: entries.length ? destinationHash(entries[entries.length - 1]) : ZERO_PREV
+  };
+  destinationLine(entry);
+  return { entry, at };
+}
 var PROPOSAL_TAG = "y";
 var RECORD_KIND = 3713;
-function commitmentEventTemplate({ type, proposal, record, tx, notice }, fingerprint, createdAt) {
+function commitmentEventTemplate({ type, proposal, record: record2, tx, notice }, fingerprint, createdAt) {
   if (type !== "commitment" && type !== "completed" && type !== "notice") throw new Error("type must be commitment, completed or notice");
   if (!HEX64.test(proposal)) throw new Error("not a proposal's hash");
   return {
     kind: RECORD_KIND,
     created_at: createdAt,
     tags: [["x", fingerprint], [PROPOSAL_TAG, proposal], ["t", "crowdlock"]],
-    content: JSON.stringify(type === "commitment" ? { crowdlock: fingerprint, type, proposal, record } : type === "completed" ? { crowdlock: fingerprint, type, proposal, tx } : { crowdlock: fingerprint, type, proposal, notice })
+    content: JSON.stringify(type === "commitment" ? { crowdlock: fingerprint, type, proposal, record: record2 } : type === "completed" ? { crowdlock: fingerprint, type, proposal, tx } : { crowdlock: fingerprint, type, proposal, notice })
   };
 }
 function commitmentFromEvent(event, fingerprint, proposal) {
@@ -52638,16 +52779,16 @@ function oncePerRecord(found, proposal) {
   const opens = Date.parse(proposal.opens) / 1e3, closes = Date.parse(proposal.closes) / 1e3;
   const seen = /* @__PURE__ */ new Map();
   for (const it of found ?? []) {
-    let key;
+    let key2;
     if (it?.type === "commitment") {
       if (!(Number.isFinite(it.at) && it.at >= opens && it.at < closes)) continue;
       const r = cleanRecord(it.record);
       if (!r) continue;
-      key = `c ${JSON.stringify(r)}`;
-    } else if (it?.type === "notice") key = `n ${JSON.stringify(it.notice)}`;
-    else if (it?.type === "completed") key = `p ${it.tx}`;
+      key2 = `c ${JSON.stringify(r)}`;
+    } else if (it?.type === "notice") key2 = `n ${JSON.stringify(it.notice)}`;
+    else if (it?.type === "completed") key2 = `p ${it.tx}`;
     else continue;
-    if (!seen.has(key) || seen.get(key).at > it.at) seen.set(key, it);
+    if (!seen.has(key2) || seen.get(key2).at > it.at) seen.set(key2, it);
   }
   return [...seen.values()].sort((a, b) => a.at - b.at);
 }
@@ -52666,9 +52807,9 @@ function plausibleCommitments(found, { crowdlock, register, proposal, hrp = hrpF
   }
   return out;
 }
-function commitmentEligible(record, { crowdlock, register, proposal, hrp = hrpFor(crowdlock?.network) }) {
+function commitmentEligible(record2, { crowdlock, register, proposal, hrp = hrpFor(crowdlock?.network) }) {
   const no = (reason) => ({ ok: false, reason });
-  const L = record?.lock;
+  const L = record2?.lock;
   if (!L || typeof L.address !== "string") return no("it names no lock");
   const on = (register?.locks ?? []).find((l) => String(l.address).toLowerCase() === L.address.toLowerCase());
   if (!on) return no("its lock is not on this Crowdlock's register");
@@ -52699,6 +52840,13 @@ var NETWORKS2 = {
   signet: { network: import_descriptors.networks.testnet, coin: 1 },
   regtest: { network: import_descriptors.networks.regtest, coin: 1 }
 };
+var DUST_SATS = 294n;
+var MOST_INPUTS = 200;
+var TOO_SMALL = "every coin here is too small to be worth its own fee at this fee rate \u2014 choose a slower fee";
+function worthSpending(coins, inputWeight, feeRate, most = MOST_INPUTS) {
+  const cost = BigInt(Math.ceil(inputWeight / 4 * feeRate));
+  return coins.filter((c) => BigInt(c.value) > cost).sort((a, b) => BigInt(b.value) > BigInt(a.value) ? 1 : BigInt(b.value) < BigInt(a.value) ? -1 : 0).slice(0, most);
+}
 function dustFor(script) {
   const witness = script.length >= 4 && script.length <= 42 && (script[0] === 0 || script[0] >= 81 && script[0] <= 96) && script[1] === script.length - 2;
   return BigInt(3 * (8 + 1 + script.length + (witness ? 67 : 148)));
@@ -52731,7 +52879,31 @@ function tidyWords(text) {
 function wordsAreValid(text) {
   return validateMnemonic(tidyWords(text), wordlist);
 }
+function accountFromWords(text, network = "mainnet") {
+  const words = tidyWords(text);
+  if (!wordsAreValid(words)) throw new Error("those are not valid backup words");
+  const { network: net, coin } = typeof network === "string" ? NETWORKS2[network] : network;
+  if (!net) throw new Error(`unknown network: ${network}`);
+  const root = import_descriptors2.BIP32.fromSeed(mnemonicToSeedSync(words), net);
+  const originPath = `/84'/${coin}'/0'`;
+  const keyPath = "/0/0";
+  const keyExpression2 = (0, import_descriptors2.keyExpressionBIP32)({ masterNode: root, originPath, keyPath });
+  const output2 = new import_descriptors2.Output({ descriptor: `wpkh(${keyExpression2})`, network: net });
+  return {
+    network: net,
+    path: `m${originPath}${keyPath}`,
+    publicKey: toHex6(root.derivePath(`m${originPath}${keyPath}`).publicKey),
+    address: output2.getAddress(),
+    keyExpression: keyExpression2,
+    /** For signing. The library finds the right key from the path above. */
+    signer: () => root,
+    output: output2
+  };
+}
 var COSIGNER_PATH = "m/84'/0'/0'/0/0";
+function newCosignerWords() {
+  return generateMnemonic(wordlist, 128);
+}
 function cosignerKeyFromWords(text) {
   const words = tidyWords(text);
   if (!wordsAreValid(words)) throw new Error("those are not valid backup words \u2014 check the spelling and the order");
@@ -52758,6 +52930,14 @@ function keyFromXpub(text) {
   if (!x || x.node.isPrivate?.() || x.node.privateKey) return null;
   return toHex6(x.node.derive(0).derive(0).publicKey);
 }
+function xpubForNetwork(text, network) {
+  const x = readXpub(text);
+  if (!x) throw new Error("that is not an xpub");
+  const net = typeof network === "string" ? NETWORKS2[network].network : network;
+  const raw = Uint8Array.from(esm_default3.decode(String(text).trim()));
+  new DataView(raw.buffer).setUint32(0, net.bip32.public);
+  return esm_default3.encode(raw);
+}
 function checkCosignerXpubs(c) {
   const problems = [];
   const keys = new Set((c?.cosigner_keys ?? []).map((k) => String(k).toLowerCase()));
@@ -52767,6 +52947,23 @@ function checkCosignerXpubs(c) {
     else if (!keys.has(k)) problems.push(`cosigner_xpubs[${i3}] stands for ${k.slice(0, 10)}\u2026, which is not one of this Crowdlock's co-signer keys`);
   });
   return { ok: problems.length === 0, problems };
+}
+function xpubForKey(c, key2) {
+  const k = String(key2 ?? "").toLowerCase();
+  return (c?.cosigner_xpubs ?? []).find((x) => keyFromXpub(x) === k) ?? null;
+}
+async function signStatementWith(account, statement) {
+  if (account.kind !== "ledger") return signStatement(account, statement);
+  const sig = await account.useLedger((session) => ledgerApi2.signMessage({ descriptor: `wpkh(${account.keyExpression})`, session, message: statement }));
+  return typeof sig === "string" ? sig : toBase646(sig);
+}
+function signStatement(account, statement) {
+  const node = account.signer().derivePath(account.path);
+  const { signature: signature2, recoveryId } = ecc2.signRecoverable(messageHash(statement), node.privateKey);
+  const out = new Uint8Array(65);
+  out[0] = 31 + recoveryId;
+  out.set(signature2, 1);
+  return toBase646(out);
 }
 
 // app/src/wallet/sending.mjs
@@ -52779,6 +52976,225 @@ var import_descriptors3 = __toESM(require_dist7(), 1);
 var ecc3 = __toESM(require_dist5(), 1);
 var ledgerApi3 = __toESM(require_ledger2(), 1);
 var YEAR2 = 365.25 * 86400;
+var DAY3 = 86400;
+var PUBKEY3 = /^0[23][0-9a-f]{64}$/;
+function lockDescriptor(account, cosignerPubkey, locktime, cosignerXpub = null) {
+  return `wsh(and_v(v:pk(${account.keyExpression}),or_i(after(${locktime}),pk(${cosignerExpression(account, cosignerPubkey, cosignerXpub)}))))`;
+}
+function cosignerExpression(account, cosignerPubkey, cosignerXpub) {
+  if (account.kind !== "ledger") return cosignerPubkey;
+  if (!cosignerXpub) throw new Error("this Crowdlock hasn't published its co-signer's xpub, which a hardware wallet needs before it can lock \u2014 ask its founder to add it");
+  if (keyFromXpub(cosignerXpub) !== String(cosignerPubkey).toLowerCase()) throw new Error("the co-signer's xpub doesn't stand for its key \u2014 refusing");
+  return `${xpubForNetwork(cosignerXpub, account.network)}/0/0`;
+}
+function lockPolicyName(locktime) {
+  const d = new Date(locktime * 1e3).toISOString();
+  return `Crowdlock until ${d.slice(0, 10)}${locktime % DAY3 ? " " + d.slice(11, 16) : ""}`;
+}
+async function signWith(account, psbt, policies = []) {
+  if (account.kind === "ledger") {
+    return account.useLedger(async (session) => {
+      for (const p of policies) await ledgerApi3.registerPolicy({ descriptor: p.descriptor, session, name: p.name });
+      await ledgerApi3.signers.sign({ psbt, session });
+    });
+  }
+  import_descriptors3.signers.signBIP32({ psbt, masterNode: account.signer() });
+}
+function lockFor({ account, cosignerPubkey, locktime }) {
+  const cosigner2 = String(cosignerPubkey ?? "").toLowerCase();
+  if (!PUBKEY3.test(cosigner2)) throw new Error("that co-signer key is not a compressed public key");
+  if (cosigner2.slice(2) === account.publicKey.slice(2)) {
+    throw new Error("the co-signer key is your own key \u2014 that would not be a lock");
+  }
+  if (!Number.isInteger(locktime) || locktime < 5e8) throw new Error("a lock's date must be a date");
+  const output2 = new import_descriptors3.Output({ descriptor: lockDescriptor({ ...account, kind: "words" }, cosigner2, locktime), network: account.network });
+  return { address: output2.getAddress(), ownerPubkey: account.publicKey, cosignerPubkey: cosigner2, locktime };
+}
+async function buildLock({ account, chain, lock: lock2, feeRate, amount = "all" }) {
+  const check15 = lockFor({ account, cosignerPubkey: lock2.cosignerPubkey, locktime: lock2.locktime });
+  if (check15.address !== lock2.address) throw new Error("those lock terms do not make that address \u2014 refusing");
+  if (account.kind === "ledger") cosignerExpression(account, lock2.cosignerPubkey, lock2.cosignerXpub);
+  const policies = account.kind === "ledger" ? [{ descriptor: lockDescriptor(account, check15.cosignerPubkey, lock2.locktime, lock2.cosignerXpub), name: lockPolicyName(lock2.locktime) }] : [];
+  return buildSend({ account, chain, to: lock2.address, amount, feeRate, policies });
+}
+async function lockState({ chain, lock: lock2, medianTime, quick = false, finished = null }) {
+  const over = lock2.locktime < medianTime;
+  const noted = over ? finished?.get(lock2.address) : void 0;
+  if (noted && (noted !== "unasked" || quick)) return { state: noted === "empty" ? "empty" : "withdrawn", confirmed: 0n, arriving: 0n };
+  const coins = noted ? [] : await chain.utxos(lock2.address);
+  const confirmed = coins.filter((c) => c.confirmed).reduce((s, c) => s + BigInt(c.value), 0n);
+  const arriving = coins.filter((c) => !c.confirmed).reduce((s, c) => s + BigInt(c.value), 0n);
+  let state;
+  if (confirmed > 0n) state = over ? "lapsed" : "locked";
+  else if (arriving > 0n) state = "arriving";
+  else {
+    state = quick || await chain.everFunded(lock2.address) ? "withdrawn" : "empty";
+    if (over) finished?.set(lock2.address, quick ? "unasked" : state);
+  }
+  return { state, confirmed, arriving };
+}
+async function takeHome({ account, chain, lock: lock2, feeRate, medianTime, to, ignoreDate = false }) {
+  const net = account.network;
+  if (!Number.isFinite(feeRate) || feeRate < 1 || feeRate > 1e3) {
+    throw new Error("fee rate must be between 1 and 1000 sats per vbyte");
+  }
+  if (!ignoreDate && !(medianTime > lock2.locktime)) {
+    throw new Error("this lock's date has not passed yet on the network's clock");
+  }
+  const check15 = lockFor({ account, cosignerPubkey: lock2.cosignerPubkey, locktime: lock2.locktime });
+  if (check15.address !== lock2.address) throw new Error("those lock terms do not make that address \u2014 refusing");
+  const descriptor = lockDescriptor(account, check15.cosignerPubkey, lock2.locktime, lock2.cosignerXpub);
+  const out = new import_descriptors3.Output({ descriptor, network: net, signersPubKeys: [fromHex6(account.publicKey)] });
+  let dest;
+  try {
+    dest = new import_descriptors3.Output({ descriptor: `addr(${String(to ?? account.address).trim()})`, network: net });
+  } catch {
+    throw new Error("that is not an address on this network");
+  }
+  const everyCoin = (await chain.utxos(lock2.address)).filter((c) => c.confirmed);
+  if (everyCoin.length === 0) throw new Error("there is no confirmed money in this lock");
+  const coins = worthSpending(everyCoin, out.inputWeight(true, "DANGEROUSLY_USE_FAKE_SIGNATURES"), feeRate);
+  if (coins.length === 0) throw new Error(TOO_SMALL);
+  const total = coins.reduce((s, c) => s + BigInt(c.value), 0n);
+  const weight = 44 + coins.length * out.inputWeight(true, "DANGEROUSLY_USE_FAKE_SIGNATURES") + dest.outputWeight();
+  const fee = BigInt(Math.ceil(weight / 4 * feeRate));
+  const sent = total - fee;
+  if (sent < DUST_SATS) throw new Error("the fee would take almost all of it \u2014 too little to bring home");
+  if (fee * 2n > total) throw new Error("the fee would be more than half of the lock \u2014 refusing");
+  const psbt = new import_descriptors3.Psbt({ network: net });
+  const finalizers = [];
+  for (const c of coins) {
+    finalizers.push(out.updatePsbtAsInput({ psbt, txHex: await coinSource(chain, c), vout: c.vout }));
+  }
+  dest.updatePsbtAsOutput({ psbt, value: sent });
+  await signWith(account, psbt, [{ descriptor, name: lockPolicyName(lock2.locktime) }]);
+  for (const finalize of finalizers) finalize({ psbt });
+  const tx = psbt.extractTransaction();
+  return { hex: tx.toHex(), txid: tx.getId(), fee, sent };
+}
+function lockRecordFor(account, crowdlock, { address, cosigner_pubkey, locktime }) {
+  const record2 = { type: "lock", owner_pubkey: account.publicKey, cosigner_pubkey, locktime, address };
+  if (account.kind === "ledger") return record2;
+  try {
+    return { ...record2, owner_signature: signStatement(account, lockLine(crowdlock.declaration.sha256, record2)) };
+  } catch {
+    return record2;
+  }
+}
+async function signedLockRecord(account, crowdlock, terms) {
+  const { owner_signature: _s, ...record2 } = lockRecordFor({ ...account, kind: "ledger" }, crowdlock, terms);
+  const line = lockLine(crowdlock.declaration.sha256, record2);
+  try {
+    const owner_signature = await signStatementWith(account, line);
+    const v = verifyMembership({ address: account.address, signature: owner_signature, message: line, hrp: account.network.bech32 });
+    if (!v.valid) throw new Error("the signature didn't check");
+    return { record: { ...record2, owner_signature }, signed: true, reason: "" };
+  } catch (e) {
+    return { record: record2, signed: false, reason: String(e?.message ?? e) };
+  }
+}
+
+// app/src/wallet/sending.mjs
+async function waitingBalance(chain, address) {
+  const coins = await chain.utxos(address);
+  let confirmed = 0n, arriving = 0n;
+  for (const c of coins) {
+    if (c.confirmed) confirmed += BigInt(c.value);
+    else arriving += BigInt(c.value);
+  }
+  return { confirmed, arriving, total: confirmed + arriving };
+}
+async function coinSource(chain, coin) {
+  const txHex = await chain.txHex(coin.txid);
+  let source;
+  try {
+    source = Transaction.fromHex(String(txHex).trim());
+  } catch {
+    throw new Error("the block explorer's record of a coin can't be read \u2014 refusing, nothing was signed");
+  }
+  const output2 = source.outs[coin.vout];
+  if (source.getId() !== coin.txid || !output2 || BigInt(output2.value) !== BigInt(coin.value)) {
+    throw new Error("the block explorer's figures for a coin don't agree with the coin itself \u2014 refusing, nothing was signed");
+  }
+  return txHex;
+}
+async function buildSend({ account, chain, to, amount, feeRate, policies = [] }) {
+  const net = account.network;
+  if (!Number.isFinite(feeRate) || feeRate < 1 || feeRate > 1e3) {
+    throw new Error("fee rate must be between 1 and 1000 sats per vbyte");
+  }
+  let dest;
+  try {
+    dest = new import_descriptors4.Output({ descriptor: `addr(${String(to).trim()})`, network: net });
+  } catch {
+    throw new Error("that is not an address on this network");
+  }
+  const everyCoin = (await chain.utxos(account.address)).filter((c) => c.confirmed);
+  if (everyCoin.length === 0) throw new Error("there is no confirmed money to send yet");
+  const coins = worthSpending(everyCoin, account.output.inputWeight(true, "DANGEROUSLY_USE_FAKE_SIGNATURES"), feeRate);
+  if (coins.length === 0) throw new Error(TOO_SMALL);
+  const inputTotal = coins.reduce((s, c) => s + BigInt(c.value), 0n);
+  const sendAll = amount === "all";
+  if (!sendAll && (typeof amount !== "bigint" || amount <= 0n)) throw new Error("amount must be a positive number of sats");
+  const inWeight = account.output.inputWeight(true, "DANGEROUSLY_USE_FAKE_SIGNATURES");
+  const weightOf = (withChange) => 44 + coins.length * inWeight + dest.outputWeight() + (withChange ? account.output.outputWeight() : 0);
+  const feeFor = (withChange) => BigInt(Math.ceil(weightOf(withChange) / 4 * feeRate));
+  let sent, change, fee;
+  if (sendAll) {
+    fee = feeFor(false);
+    sent = inputTotal - fee;
+    change = 0n;
+  } else {
+    fee = feeFor(true);
+    sent = amount;
+    change = inputTotal - amount - fee;
+    if (change >= 0n && change < DUST_SATS) {
+      fee = inputTotal - amount;
+      change = 0n;
+    }
+  }
+  if (sent < DUST_SATS) throw new Error("that is too little to send \u2014 it would be stuck as dust");
+  if (change < 0n) throw new Error("there is not enough money for that amount plus the fee");
+  if (fee * 10n > sent) throw new Error("the fee would be more than a tenth of the amount \u2014 refusing");
+  const psbt = new import_descriptors4.Psbt({ network: net });
+  const finalizers = [];
+  for (const c of coins) {
+    const txHex = await coinSource(chain, c);
+    finalizers.push(account.output.updatePsbtAsInput({ psbt, txHex, vout: c.vout }));
+  }
+  dest.updatePsbtAsOutput({ psbt, value: sent });
+  if (change > 0n) account.output.updatePsbtAsOutput({ psbt, value: change });
+  await signWith(account, psbt, policies);
+  for (const finalize of finalizers) finalize({ psbt });
+  const tx = psbt.extractTransaction();
+  return { hex: tx.toHex(), txid: tx.getId(), fee, sent, change };
+}
+async function buildStamp({ account, chain, script, feeRate }) {
+  const net = account.network;
+  if (!Number.isFinite(feeRate) || feeRate < 1 || feeRate > 1e3) throw new Error("fee rate must be between 1 and 1000 sats per vbyte");
+  if (!/^6a20[0-9a-f]{64}$/.test(String(script))) throw new Error("that is not a destination's stamp");
+  const all = (await chain.utxos(account.address)).filter((c) => c.confirmed).sort((a, b) => b.value - a.value);
+  if (all.length === 0) throw new Error("this wallet has no confirmed bitcoin to pay the stamp's network fee");
+  const inWeight = account.output.inputWeight(true, "DANGEROUSLY_USE_FAKE_SIGNATURES");
+  const feeFor = (n) => BigInt(Math.ceil((44 + n * inWeight + (8 + 1 + 34) * 4 + account.output.outputWeight()) / 4 * feeRate));
+  const coins = BigInt(all[0].value) - feeFor(1) >= DUST_SATS ? [all[0]] : all;
+  const fee = feeFor(coins.length);
+  const change = coins.reduce((n, c) => n + BigInt(c.value), 0n) - fee;
+  if (change < DUST_SATS) throw new Error("there isn't enough bitcoin in this wallet to pay the stamp's network fee");
+  if (fee > 100000n) throw new Error("the stamp's network fee would be over 100,000 sats \u2014 refusing");
+  const psbt = new import_descriptors4.Psbt({ network: net });
+  const finalizers = [];
+  for (const c of coins) {
+    const txHex = await coinSource(chain, c);
+    finalizers.push(account.output.updatePsbtAsInput({ psbt, txHex, vout: c.vout }));
+  }
+  psbt.addOutput({ script: fromHex6(script), value: 0n });
+  account.output.updatePsbtAsOutput({ psbt, value: change });
+  await signWith(account, psbt);
+  for (const finalize of finalizers) finalize({ psbt });
+  const tx = psbt.extractTransaction();
+  return { hex: tx.toHex(), txid: tx.getId(), fee };
+}
 
 // app/src/wallet/commitments.mjs
 var import_descriptors5 = __toESM(require_dist7(), 1);
@@ -52787,7 +53203,7 @@ var ledgerApi5 = __toESM(require_ledger2(), 1);
 
 // method/js/rulebook.mjs
 var HRP = { mainnet: "bc", testnet4: "tb", testnet: "tb", signet: "tb", regtest: "bcrt" };
-var PUBKEY2 = /^0[23][0-9a-f]{64}$/;
+var PUBKEY4 = /^0[23][0-9a-f]{64}$/;
 var hex3 = (bytes2) => Array.from(bytes2, (b) => b.toString(16).padStart(2, "0")).join("");
 var FILE_KIND = 3715;
 var MOST_HANDOVERS = 100;
@@ -52817,11 +53233,11 @@ function signerOf(file) {
   const keys = Array.isArray(file?.cosigner_keys) ? file.cosigner_keys : [];
   return keys.length ? String(keys[keys.length - 1]).toLowerCase() : null;
 }
-function signedBy(network, key, line, signature2) {
+function signedBy(network, key2, line, signature2) {
   const hrp = HRP[network];
-  if (!hrp || !PUBKEY2.test(key) || typeof signature2 !== "string") return false;
+  if (!hrp || !PUBKEY4.test(key2) || typeof signature2 !== "string") return false;
   try {
-    return verifyMembership({ address: memberAddressForOwnerKey(key, hrp), signature: signature2, message: line, hrp }).valid;
+    return verifyMembership({ address: memberAddressForOwnerKey(key2, hrp), signature: signature2, message: line, hrp }).valid;
   } catch {
     return false;
   }
@@ -52833,7 +53249,7 @@ function followHandovers(file, handovers, anchor) {
   const from = /* @__PURE__ */ new Map();
   for (const h of handovers) {
     const f2 = String(h?.from ?? "").toLowerCase(), t = String(h?.to ?? "").toLowerCase();
-    if (!PUBKEY2.test(f2) || !PUBKEY2.test(t) || f2 === t || !Number.isInteger(h?.revision) || h.revision < 1) {
+    if (!PUBKEY4.test(f2) || !PUBKEY4.test(t) || f2 === t || !Number.isInteger(h?.revision) || h.revision < 1) {
       problems.push("a handover is not well made: it needs two different keys and a revision number");
       continue;
     }
@@ -52869,7 +53285,7 @@ function checkSigned(bundle, { anchor, fingerprint = null } = {}) {
   const handovers = Array.isArray(bundle.handovers) ? bundle.handovers : [];
   if (handovers.length > MOST_HANDOVERS) return no(`it carries more than ${MOST_HANDOVERS} handovers`);
   const a = String(anchor ?? "").toLowerCase();
-  if (!PUBKEY2.test(a)) return no("there is no co-signer key to check it against");
+  if (!PUBKEY4.test(a)) return no("there is no co-signer key to check it against");
   const texts = bundle.declarations && typeof bundle.declarations === "object" ? bundle.declarations : {};
   const textFor = (sha) => typeof texts[sha] === "string" && declarationHash(texts[sha]) === sha ? texts[sha] : null;
   const declarationText = textFor(file.declaration?.sha256);
@@ -52954,7 +53370,114 @@ function bundleFromEvent(event, fingerprint) {
 }
 
 // method/js/release.mjs
+function isListedDestination(address, destinations, { crowdlock = null, stamps = {}, at = Infinity, hrp } = {}) {
+  const entries = Array.isArray(destinations?.entries) ? destinations.entries : [];
+  if (!crowdlock || !entries.length) return false;
+  const rules2 = attestorsOf(crowdlock, hrp ?? void 0);
+  if (!/^[0-9a-f]{64}$/.test(String(rules2.instance ?? "")) || !Number.isInteger(rules2.threshold)) return false;
+  if (!chainIsIntact(entries, rules2.instance).ok) return false;
+  const mine2 = entries.filter((e) => canonicalAddress(e.address) === canonicalAddress(address));
+  const added = mine2.filter((e) => e.op === "add").pop();
+  if (!added) return false;
+  if (mine2.some((e) => {
+    if (e.op !== "revoke" || !(e.index > added.index)) return false;
+    const s = stampedAt(e, stamps?.[e.stamp] ?? null);
+    return !s.ok || s.at <= at;
+  })) return false;
+  if (!attestationsAreValid(added, { attestors: rules2.attestors, threshold: rules2.threshold, hrp: rules2.hrp }).ok) return false;
+  const stamped = stampedAt(added, stamps?.[added.stamp] ?? null);
+  if (!stamped.ok) return false;
+  const wait = Number.isInteger(crowdlock.destination_wait_days) ? crowdlock.destination_wait_days : 0;
+  return at - stamped.at >= wait * 86400;
+}
+function staysLocked(address, lock2, { crowdlock, register, hrp }) {
+  const a = String(address ?? "").toLowerCase();
+  if (!a || !lock2?.owner_pubkey) return false;
+  const own = String(lock2.cosigner_pubkey ?? "").toLowerCase();
+  if (a === String(lock2.address ?? "").toLowerCase() && (crowdlock?.cosigner_keys ?? []).some((k) => String(k).toLowerCase() === own)) return true;
+  return (register?.locks ?? []).some((r) => String(r.address).toLowerCase() === a && r.owner_pubkey === lock2.owner_pubkey && r.locktime >= lock2.locktime && lockIsGenuine(r, { crowdlock, register, hrp }).ok);
+}
+function holdsNothing(o) {
+  return /^6a20[0-9a-f]{64}$/.test(String(o?.scriptpubkey ?? "")) && Number(o?.value) === 0;
+}
 var CLOCK_WINDOW = 7 * 86400;
+function needsClock(lock2, tx) {
+  if (!tx?.status?.confirmed || !Number.isInteger(tx.status.block_time)) return false;
+  const address = String(lock2.address).toLowerCase();
+  if (!(tx.vin ?? []).some((v) => String(v.prevout?.scriptpubkey_address ?? "").toLowerCase() === address)) return false;
+  const after = tx.status.block_time - lock2.locktime;
+  return after >= 0 && after < CLOCK_WINDOW;
+}
+async function clocksFor(lock2, txs, getBlock) {
+  const out = {};
+  for (const tx of Array.isArray(txs) ? txs : []) {
+    if (!needsClock(lock2, tx)) continue;
+    const hash = tx.status.block_hash;
+    if (!hash || hash in out) continue;
+    try {
+      const prev = (await getBlock(hash))?.previousblockhash;
+      const mtp = prev ? (await getBlock(prev))?.mediantime : void 0;
+      if (Number.isInteger(mtp)) out[hash] = mtp;
+    } catch {
+    }
+  }
+  return out;
+}
+function earlyReleases(lock2, txs, context = {}, now = Math.floor(Date.now() / 1e3)) {
+  const { destinations = null, crowdlock = null, register = null, stamps = {}, clocks = {} } = context ?? {};
+  const hrp = context?.hrp ?? hrpFor(crowdlock?.network) ?? "bc";
+  const maxFee = typeof crowdlock?.max_commitment_fee === "number" ? Math.min(crowdlock.max_commitment_fee, 0.05) : 0.01;
+  const address = String(lock2.address).toLowerCase();
+  const found = [];
+  const when = (tx) => tx?.status?.confirmed ? tx.status.block_time : now;
+  const inOrder = (Array.isArray(txs) ? txs : []).map((tx, i3) => ({ tx, i: i3 })).sort((a, b) => when(a.tx) - when(b.tx) || b.i - a.i).map((x) => x.tx);
+  let movedAsFees = 0;
+  for (const tx of inOrder) {
+    const at = tx.status?.confirmed ? tx.status.block_time : now;
+    const accounted = (o) => holdsNothing(o) || !!o?.scriptpubkey_address && isListedDestination(o.scriptpubkey_address, destinations, { crowdlock, stamps, at, hrp }) || staysLocked(o?.scriptpubkey_address, lock2, { crowdlock, register, hrp });
+    const ins = Array.isArray(tx.vin) ? tx.vin : [];
+    const outs = Array.isArray(tx.vout) ? tx.vout : [];
+    const spent = ins.reduce((n, v) => n + (Number(v?.prevout?.value) || 0), 0);
+    const fromHere = ins.reduce((n, v) => n + (String(v?.prevout?.scriptpubkey_address ?? "").toLowerCase() === address ? Number(v?.prevout?.value) || 0 : 0), 0);
+    const paid = outs.reduce((n, o) => n + (Number(o?.value) || 0), 0);
+    const markers = outs.filter(holdsNothing).length;
+    const toDestinations = outs.reduce((n, o) => n + (o?.scriptpubkey_address && isListedDestination(o.scriptpubkey_address, destinations, { crowdlock, stamps, at, hrp }) ? Number(o?.value) || 0 : 0), 0);
+    if (toDestinations === 0 && !ins.some((v) => String(v?.prevout?.scriptpubkey_address ?? "").toLowerCase() === address) && outs.some((o) => String(o?.scriptpubkey_address ?? "").toLowerCase() === address) && ins.length > 0 && ins.every((v) => staysLocked(v?.prevout?.scriptpubkey_address, { ...lock2, locktime: 0 }, { crowdlock, register, hrp }))) {
+      movedAsFees += Math.max(0, spent - paid);
+    }
+    for (const vin of ins) {
+      if (String(vin.prevout?.scriptpubkey_address ?? "").toLowerCase() !== address) continue;
+      let undecided = false;
+      if (!(at < lock2.locktime)) {
+        if (!needsClock(lock2, tx)) continue;
+        const mtp = clocks?.[tx.status.block_hash];
+        if (Number.isInteger(mtp)) {
+          if (mtp > lock2.locktime) continue;
+        } else undecided = true;
+      }
+      const stray = outs.find((o) => !accounted(o));
+      const fee = spent - paid;
+      let feeTooBig;
+      if (toDestinations > 0) feeTooBig = fee > toDestinations * maxFee;
+      else {
+        movedAsFees += Math.max(0, fee);
+        feeTooBig = movedAsFees > fromHere * maxFee;
+      }
+      const markersRight = toDestinations > 0 ? markers === 1 : markers === 0;
+      if (outs.length > 0 && !stray && !feeTooBig && markersRight && paid > 0) continue;
+      found.push({
+        txid: tx.txid,
+        at,
+        sats: vin.prevout?.value ?? 0,
+        paidTo: stray?.scriptpubkey_address ?? null,
+        confirmed: !!tx.status?.confirmed,
+        cosigner: lock2.cosigner_pubkey ?? null,
+        ...undecided ? { undecided: true } : {}
+      });
+    }
+  }
+  return found;
+}
 var PAGE = 25;
 var MOST_PAGES = 40;
 async function readHistory(first, after, { mostPages = MOST_PAGES } = {}) {
@@ -52977,6 +53500,35 @@ async function readHistory(first, after, { mostPages = MOST_PAGES } = {}) {
     }
   }
   return { txs, complete: complete2 };
+}
+var TERMS_KEY = /^0[23][0-9a-f]{64}$/;
+var termsOf = (l) => ({ owner_pubkey: l.owner_pubkey, cosigner_pubkey: l.cosigner_pubkey, locktime: l.locktime });
+function locksToWatch({ crowdlock, register, remembered = null, hrp = hrpFor(crowdlock?.network) }) {
+  const kept = Array.isArray(remembered) ? remembered : Array.isArray(remembered?.locks) ? remembered.locks : [];
+  const now = /* @__PURE__ */ new Map();
+  for (const lock2 of register?.locks ?? []) {
+    const address = String(lock2?.address ?? "").toLowerCase();
+    if (now.has(address) || !lockIsGenuine(lock2, { crowdlock, register, hrp }).ok) continue;
+    now.set(address, lock2);
+  }
+  const gone = /* @__PURE__ */ new Map();
+  for (const r of kept) {
+    if (!r || typeof r !== "object" || !TERMS_KEY.test(String(r.owner_pubkey)) || !TERMS_KEY.test(String(r.cosigner_pubkey)) || !Number.isInteger(r.locktime)) continue;
+    let address;
+    try {
+      address = lockAddress({ ownerPubkey: r.owner_pubkey, cosignerPubkey: r.cosigner_pubkey, locktime: r.locktime }, hrp);
+    } catch {
+      continue;
+    }
+    if (now.has(address) || gone.has(address)) continue;
+    gone.set(address, { address, ...termsOf(r), removed: true });
+  }
+  const current = [...now.values()];
+  return { locks: [...current, ...gone.values()], gone: [...gone.values()], current };
+}
+function everHeld(address, txs) {
+  const a = String(address).toLowerCase();
+  return (Array.isArray(txs) ? txs : []).some((t) => t?.status?.confirmed && [...t.vout ?? [], ...(t.vin ?? []).map((v) => v?.prevout)].some((o) => String(o?.scriptpubkey_address ?? "").toLowerCase() === a));
 }
 function coinsFromHistory(address, txs) {
   const a = String(address).toLowerCase();
@@ -53001,15 +53553,97 @@ function proposalMarker(proposalHash2) {
   return out;
 }
 var SIGNATURE_BYTES = 72;
+function commitmentVsize({ destinationScript, scriptLength, withRemainder }) {
+  const output2 = (len) => 8 + 1 + len;
+  const base2 = 4 + 1 + (36 + 1 + 4) + 1 + output2(destinationScript.length) + (withRemainder ? output2(34) : 0) + output2(34) + 4;
+  const witness = 2 + 1 + (1 + SIGNATURE_BYTES) + 1 + (1 + SIGNATURE_BYTES) + (1 + scriptLength);
+  return Math.ceil((base2 * 4 + witness) / 4);
+}
 function completedVsize(tx) {
   return Math.ceil((tx.weight() + SIGNATURE_BYTES) / 4);
 }
-async function checkCommitment({ record, crowdlock, proposal, destinations, chain, network }) {
+async function buildCommitment({ account, chain, lock: lock2, coin, proposalHash: proposalHash2, destination: destination2, amount, feeRate, maxFee = 0.01 }) {
+  const net = account.network;
+  if (!Number.isFinite(feeRate) || feeRate < 1 || feeRate > 1e3) {
+    throw new Error("fee rate must be between 1 and 1000 sats per vbyte");
+  }
+  if (!/^[0-9a-f]{64}$/.test(String(proposalHash2 ?? ""))) throw new Error("that is not a proposal's hash");
+  const check15 = lockFor({ account, cosignerPubkey: lock2.cosignerPubkey, locktime: lock2.locktime });
+  if (check15.address !== lock2.address) throw new Error("those lock terms do not make that address \u2014 refusing");
+  const descriptor = lockDescriptor(account, check15.cosignerPubkey, lock2.locktime, lock2.cosignerXpub);
+  const out = new import_descriptors5.Output({
+    descriptor,
+    network: net,
+    signersPubKeys: [fromHex6(account.publicKey), fromHex6(check15.cosignerPubkey)]
+  });
+  let dest;
+  try {
+    dest = new import_descriptors5.Output({ descriptor: `addr(${String(destination2).trim()})`, network: net });
+  } catch {
+    throw new Error("the proposal's destination is not an address on this network");
+  }
+  const back = new import_descriptors5.Output({ descriptor: lockDescriptor({ ...account, kind: "words" }, check15.cosignerPubkey, lock2.locktime), network: net });
+  const value2 = BigInt(coin.value);
+  const destinationScript = dest.getScriptPubKey();
+  const lockScriptLength = out.getWitnessScript()?.length;
+  if (!lockScriptLength) throw new Error("the lock's script is missing \u2014 refusing");
+  const feeFor = (withRemainder) => BigInt(Math.ceil(commitmentVsize({ destinationScript, scriptLength: lockScriptLength, withRemainder }) * feeRate));
+  const leastCommitted = dustFor(destinationScript), leastBack = dustFor(back.getScriptPubKey());
+  let committed, remainder, fee;
+  if (amount === "all") {
+    fee = feeFor(false);
+    committed = value2 - fee;
+    remainder = 0n;
+  } else {
+    committed = BigInt(amount);
+    if (committed <= 0n) throw new Error("commit an amount above nothing");
+    fee = feeFor(true);
+    remainder = value2 - committed - fee;
+    if (remainder < 0n) throw new Error("that is more than this coin holds, after the fee");
+    if (remainder < leastBack) {
+      fee = feeFor(false);
+      committed = value2 - fee;
+      remainder = 0n;
+    }
+  }
+  if (committed < leastCommitted) throw new Error("too little left to commit after the fee");
+  if (Number(fee) > Number(committed) * maxFee) {
+    const smallest = BigInt(Math.ceil(Number(fee) / maxFee));
+    const btc3 = (v) => (Number(v) / 1e8).toFixed(8).replace(/0+$/, "").replace(/\.$/, "");
+    throw new Error(`the fee (${fee} sats at ${feeRate} sat/vB) would be more than ${maxFee * 100}% of what is committed. At this fee rate the smallest commitment is about ${btc3(smallest)} BTC \u2014 commit at least that, or choose a slower fee`);
+  }
+  const psbt = new import_descriptors5.Psbt({ network: net });
+  out.updatePsbtAsInput({ psbt, txHex: await coinSource(chain, coin), vout: coin.vout });
+  dest.updatePsbtAsOutput({ psbt, value: committed });
+  if (remainder > 0n) back.updatePsbtAsOutput({ psbt, value: remainder });
+  psbt.addOutput({ script: proposalMarker(proposalHash2), value: 0n });
+  psbt.setLocktime(0);
+  if (psbt.locktime !== 0 || psbt.txInputs.length !== 1) throw new Error("a commitment spends one coin and declares no date \u2014 refusing");
+  if (psbt.version !== 1 && psbt.version !== 2) throw new Error("a commitment must be an ordinary version 1 or 2 transaction \u2014 refusing");
+  if ((psbt.txInputs[0].sequence & 2147483648) === 0) throw new Error("a commitment's input must set no waiting period \u2014 refusing");
+  await signWith(account, psbt, [{ descriptor, name: lockPolicyName(lock2.locktime) }]);
+  const sigs = psbt.data.inputs[0].partialSig ?? [];
+  const mine2 = sigs.find((p) => toHex6(p.pubkey) === account.publicKey);
+  if (!mine2 || sigs.length !== 1) throw new Error("the wallet did not sign this commitment as expected \u2014 refusing");
+  const witnessScript = out.getWitnessScript();
+  if (!witnessScript) throw new Error("the lock's script is missing \u2014 refusing");
+  const tx = Transaction.fromBuffer(psbt.data.globalMap.unsignedTx.toBuffer());
+  tx.setWitness(0, [new Uint8Array(0), new Uint8Array(0), mine2.signature, witnessScript]);
+  if (fee < BigInt(completedVsize(tx))) throw new Error("the fee came out below what the network needs \u2014 refusing");
+  const record2 = {
+    proposal: proposalHash2,
+    lock: { address: lock2.address, owner_pubkey: account.publicKey, cosigner_pubkey: check15.cosignerPubkey, locktime: lock2.locktime },
+    tx: tx.toHex()
+  };
+  if (remainder > 0n) record2.remainder = { owner_pubkey: account.publicKey, cosigner_pubkey: check15.cosignerPubkey, locktime: lock2.locktime };
+  return { record: record2, fee, committed, remainder };
+}
+async function checkCommitment({ record: record2, crowdlock, proposal, destinations, chain, network }) {
   const net = typeof network === "string" ? NETWORKS2[network].network : network.network ?? network;
   const hrp = net.bech32;
   const fail = (reason) => ({ valid: false, reason, committedSats: 0, fee: 0 });
-  if (record?.proposal !== proposal.hash) return fail("record names a different proposal");
-  const L = record.lock ?? {};
+  if (record2?.proposal !== proposal.hash) return fail("record names a different proposal");
+  const L = record2.lock ?? {};
   let script, derived;
   try {
     const terms = { ownerPubkey: L.owner_pubkey, cosignerPubkey: L.cosigner_pubkey, locktime: L.locktime };
@@ -53029,7 +53663,7 @@ async function checkCommitment({ record, crowdlock, proposal, destinations, chai
   }
   let tx;
   try {
-    tx = Transaction.fromHex(record.tx);
+    tx = Transaction.fromHex(record2.tx);
   } catch (e) {
     return fail(`transaction will not parse: ${e.message}`);
   }
@@ -53097,7 +53731,7 @@ async function checkCommitment({ record, crowdlock, proposal, destinations, chai
   const committedSats = Number(tx.outs[0].value);
   if (BigInt(committedSats) < dustFor(tx.outs[0].script)) return fail(`commits ${committedSats} sats, too little for the network to pass on`);
   if (tx.outs.length === 3) {
-    const r = record.remainder;
+    const r = record2.remainder;
     if (!r) return fail("has a second output but no remainder lock declared to check it against");
     let back;
     try {
@@ -53175,7 +53809,7 @@ async function signedByOwners({ records, chain, network, time = SIGNATURE_TIME, 
         answers[i3] = no("its payment does not name this proposal inside it");
         return;
       }
-      const record = { proposal: r.proposal, lock: L, tx: tx.toHex() };
+      const record2 = { proposal: r.proposal, lock: L, tx: tx.toHex() };
       if (tx.outs.length === 3) {
         const R = { owner_pubkey: low(r.remainder?.owner_pubkey), cosigner_pubkey: low(r.remainder?.cosigner_pubkey), locktime: r.remainder?.locktime };
         let back = null;
@@ -53187,11 +53821,11 @@ async function signedByOwners({ records, chain, network, time = SIGNATURE_TIME, 
           answers[i3] = no("its payment does not return the remainder to the lock the record names");
           return;
         }
-        record.remainder = R;
+        record2.remainder = R;
       }
       const coin = `${toHex6(Uint8Array.from(tx.ins[0].hash).reverse())}:${tx.ins[0].index}`;
       if (!byLock.has(L.address)) byLock.set(L.address, []);
-      byLock.get(L.address).push({ i: i3, tx, script, coin, record, sig: w[2] });
+      byLock.get(L.address).push({ i: i3, tx, script, coin, record: record2, sig: w[2] });
     } catch {
       answers[i3] = no("it cannot be read");
     }
@@ -53216,8 +53850,8 @@ async function signedByOwners({ records, chain, network, time = SIGNATURE_TIME, 
         continue;
       }
       const value2 = BigInt(values.get(x.coin));
-      const key = `${x.record.tx} ${address} ${value2}`;
-      let ok = known.get(key);
+      const key2 = `${x.record.tx} ${address} ${value2}`;
+      let ok = known.get(key2);
       if (ok === void 0) {
         if (worked > 0 && Date.now() - started > time) {
           answers[x.i] = { unknown: true, reason: "a great many were posted for this proposal, and there are more to look at" };
@@ -53232,13 +53866,31 @@ async function signedByOwners({ records, chain, network, time = SIGNATURE_TIME, 
         } catch {
         }
         if (known.size >= MOST_REMEMBERED) known.clear();
-        known.set(key, ok);
+        known.set(key2, ok);
         if (worked % 10 === 0) await new Promise((r) => setTimeout(r, 0));
       }
       answers[x.i] = ok ? { ok: true, id: x.tx.getId(), record: x.record } : no("the lock's owner has not signed it");
     }
   }
   return answers;
+}
+function signNoticeWith({ words, crowdlock, statement, network }) {
+  const tidy = tidyWords(words);
+  if (!wordsAreValid(tidy)) throw new Error("those are not valid backup words \u2014 check the spelling and the order");
+  const node = import_descriptors5.BIP32.fromSeed(mnemonicToSeedSync(tidy), import_descriptors5.networks.bitcoin).derivePath(COSIGNER_PATH);
+  const pub = toHex6(node.publicKey);
+  const keys = crowdlock.cosigner_keys ?? [];
+  if (!keys.includes(pub)) throw new Error("these words don't make this Crowdlock's co-signer key");
+  if (pub !== keys[keys.length - 1]) throw new Error("these words make an older co-signer key; a notice must be signed with the newest one");
+  const net = typeof network === "string" ? NETWORKS2[network].network : network.network ?? network;
+  const address = memberAddressForOwnerKey(pub, net.bech32);
+  const { signature: signature2, recoveryId } = ecc5.signRecoverable(messageHash(statement), node.privateKey);
+  const out = new Uint8Array(65);
+  out[0] = 39 + recoveryId;
+  out.set(signature2, 1);
+  const sig = toBase646(out);
+  if (!verifyMembership({ address, signature: sig, message: statement, hrp: net.bech32 }).valid) throw new Error("the notice did not verify \u2014 refusing");
+  return { address, signature: sig };
 }
 function cosignerSigns(words, line) {
   const tidy = tidyWords(words);
@@ -53263,42 +53915,42 @@ function signFileWith({ file, previous, anchor, declarations, words, oldWords = 
     if (h.key !== from) throw new Error(`those words make ${h.key.slice(0, 10)}\u2026, not the key handing over (${from.slice(0, 10)}\u2026)`);
     handovers.push({ from, to: signer, revision, signature: h.signature });
   }
-  const { key, signature: signature2 } = cosignerSigns(words, fileLine(next.network, fp, revision, fileHash(next)));
-  if (key !== signer) throw new Error(`those words make ${key.slice(0, 10)}\u2026, but the file's newest co-signer key is ${signer.slice(0, 10)}\u2026: only that key can sign it`);
+  const { key: key2, signature: signature2 } = cosignerSigns(words, fileLine(next.network, fp, revision, fileHash(next)));
+  if (key2 !== signer) throw new Error(`those words make ${key2.slice(0, 10)}\u2026, but the file's newest co-signer key is ${signer.slice(0, 10)}\u2026: only that key can sign it`);
   const bundle = { file: next, signature: signature2, handovers, declarations };
   const check15 = checkSigned(bundle, { anchor, fingerprint: fp });
   if (!check15.ok) throw new Error(`the signed file did not check \u2014 refusing: ${check15.problems[0]}`);
   return bundle;
 }
-function commitmentCoin(record) {
+function commitmentCoin(record2) {
   try {
-    const tx = Transaction.fromHex(record.tx);
+    const tx = Transaction.fromHex(record2.tx);
     return tx.ins.length === 1 ? `${toHex6(Uint8Array.from(tx.ins[0].hash).reverse())}:${tx.ins[0].index}` : null;
   } catch {
     return null;
   }
 }
 async function commitmentsToComplete({ words, records, crowdlock, register = null, proposal, destinations, chain, network, alreadyPaid = 0 }) {
-  const key = cosignerKeyFromWords(words).publicKey;
+  const keys = [words].flat().map((w) => cosignerKeyFromWords(w).publicKey);
   const still = [], problems = [];
   let total = alreadyPaid;
-  for (const record of records) {
+  for (const record2 of records) {
     if (total >= proposal.target.sats) break;
-    if (String(record?.lock?.cosigner_pubkey ?? "").toLowerCase() !== key) {
+    if (!keys.includes(String(record2?.lock?.cosigner_pubkey ?? "").toLowerCase())) {
       problems.push("A commitment's lock names a co-signer key these words don't make, so they can't complete it and it isn't counted.");
       continue;
     }
     if (register) {
-      const e = commitmentEligible(record, { crowdlock, register, proposal });
+      const e = commitmentEligible(record2, { crowdlock, register, proposal });
       if (!e.ok) {
         problems.push(`A commitment can't back this proposal: ${e.reason}`);
         continue;
       }
     }
     try {
-      const v = await checkCommitment({ record, crowdlock, proposal, destinations, chain, network });
+      const v = await checkCommitment({ record: record2, crowdlock, proposal, destinations, chain, network });
       if (v.valid) {
-        still.push(record);
+        still.push(record2);
         total += v.committedSats;
       } else problems.push(`A commitment no longer passes its check: ${v.reason}`);
     } catch (e) {
@@ -53310,14 +53962,14 @@ async function commitmentsToComplete({ words, records, crowdlock, register = nul
 function lockOutputScript(witnessScript) {
   return Uint8Array.from([0, 32, ...crypto_exports.sha256(Uint8Array.from(witnessScript))]);
 }
-function commitmentTxid(record) {
+function commitmentTxid(record2) {
   try {
-    return Transaction.fromHex(record.tx).getId();
+    return Transaction.fromHex(record2.tx).getId();
   } catch {
     return null;
   }
 }
-async function commitmentPayment({ record, chain, crowdlock = null, proposal = (
+async function commitmentPayment({ record: record2, chain, crowdlock = null, proposal = (
   /** @type {any} */
   null
 ), network = (
@@ -53326,7 +53978,7 @@ async function commitmentPayment({ record, chain, crowdlock = null, proposal = (
 ) }) {
   let tx;
   try {
-    tx = Transaction.fromHex(record.tx);
+    tx = Transaction.fromHex(record2.tx);
   } catch {
     return null;
   }
@@ -53343,12 +53995,12 @@ async function commitmentPayment({ record, chain, crowdlock = null, proposal = (
       }
     });
     if (!pays) return null;
-    if (crowdlock && !isCosignerOf(crowdlock, record.lock?.cosigner_pubkey)) return null;
+    if (crowdlock && !isCosignerOf(crowdlock, record2.lock?.cosigner_pubkey)) return null;
   }
   const unknown = (e) => ({ unknown: true, reason: String(e?.message ?? e) });
   let spent;
   try {
-    const L = record.lock ?? {};
+    const L = record2.lock ?? {};
     const script = lockScript({ ownerPubkey: L.owner_pubkey, cosignerPubkey: L.cosigner_pubkey, locktime: L.locktime });
     const from = toHex6(Uint8Array.from(tx.ins[0].hash).reverse());
     let src;
@@ -53370,7 +54022,7 @@ async function commitmentPayment({ record, chain, crowdlock = null, proposal = (
   try {
     seen = await chain.tx(tx.getId());
     if (!seen && typeof chain.txs === "function") {
-      const coin = commitmentCoin(record), address = record.lock.address;
+      const coin = commitmentCoin(record2), address = record2.lock.address;
       if ((await chain.utxos(address)).some((u) => `${u.txid}:${u.vout}` === coin)) return null;
       const h = await readHistory(() => chain.txs(address), (last) => chain.txsAfter(address, last));
       const took = h.txs.find((t) => (t.vin ?? []).some((v) => `${v.txid}:${v.vout}` === coin));
@@ -53384,16 +54036,23 @@ async function commitmentPayment({ record, chain, crowdlock = null, proposal = (
   if (!seen) return null;
   return { sats: Number(tx.outs[0].value), confirmed: !!seen.status?.confirmed };
 }
-async function completeCommitmentWith({ words, record, chain }) {
-  const tidy = tidyWords(words);
-  if (!wordsAreValid(tidy)) throw new Error("those are not valid backup words \u2014 check the spelling and the order");
-  const node = import_descriptors5.BIP32.fromSeed(mnemonicToSeedSync(tidy), import_descriptors5.networks.bitcoin).derivePath(COSIGNER_PATH);
-  if (toHex6(node.publicKey) !== String(record.lock.cosigner_pubkey).toLowerCase()) {
+async function completeCommitmentWith({ words, record: record2, chain }) {
+  let node = null;
+  for (const w2 of [words].flat()) {
+    const tidy = tidyWords(w2);
+    if (!wordsAreValid(tidy)) throw new Error("those are not valid backup words \u2014 check the spelling and the order");
+    const n = import_descriptors5.BIP32.fromSeed(mnemonicToSeedSync(tidy), import_descriptors5.networks.bitcoin).derivePath(COSIGNER_PATH);
+    if (toHex6(n.publicKey) === String(record2.lock.cosigner_pubkey).toLowerCase()) {
+      node = n;
+      break;
+    }
+  }
+  if (!node) {
     throw new Error("these words don't make this lock's co-signer key");
   }
-  const L = record.lock;
+  const L = record2.lock;
   const script = lockScript({ ownerPubkey: L.owner_pubkey, cosignerPubkey: L.cosigner_pubkey, locktime: L.locktime });
-  const tx = Transaction.fromHex(record.tx);
+  const tx = Transaction.fromHex(record2.tx);
   if (tx.ins.length !== 1 || tx.ins[0].script.length !== 0) throw new Error("its input carries a script, which a spend of a lock never does \u2014 the network would not take it");
   const txid = toHex6(Uint8Array.from(tx.ins[0].hash).reverse());
   const coin = (await chain.utxos(L.address)).find((u) => u.txid === txid && u.vout === tx.ins[0].index);
@@ -53432,7 +54091,7 @@ async function completeAndSend({ words, records, chain, publish: publish2 = (
       }
     }
   };
-  for (const record of records) {
+  for (const record2 of records) {
     if (sent > 0 && sent % batch === 0) {
       onProgress({ sent, of, waiting: true });
       await sleep(pause2);
@@ -53440,8 +54099,8 @@ async function completeAndSend({ words, records, chain, publish: publish2 = (
     if (late()) return { sent, of, stopped: "its settling time ended part way" };
     onProgress({ sent, of, waiting: false });
     try {
-      const hex4 = await patiently(() => completeCommitmentWith({ words, record, chain }));
-      const id = commitmentTxid(record);
+      const hex4 = await patiently(() => completeCommitmentWith({ words, record: record2, chain }));
+      const id = commitmentTxid(record2);
       await patiently(async () => {
         if (late()) throw new Error("its settling time ended part way");
         try {
@@ -53509,7 +54168,7 @@ var emptyDestinations = (c, today) => ({
   attestors: [],
   entries: []
 });
-function crowdlockFile({ name, about, disclaimer, title, declFile, declText, network, minimumSats, cosigner, cosignerXpub = null, regDir, site, waitDays, gatherDays = 28, settleDays = 14 }) {
+function crowdlockFile({ name, about, disclaimer, title, declFile, declText, network, minimumSats, cosigner: cosigner2, cosignerXpub = null, regDir, site, waitDays, gatherDays = 28, settleDays = 14 }) {
   return {
     format: 1,
     name,
@@ -53521,7 +54180,7 @@ function crowdlockFile({ name, about, disclaimer, title, declFile, declText, net
     unit: "BTC",
     lock_lengths_years: network === "mainnet" ? REAL_LENGTHS : TEST_LENGTHS,
     minimum_counted_lock_sats: minimumSats,
-    cosigner_keys: [cosigner],
+    cosigner_keys: [cosigner2],
     ...cosignerXpub ? { cosigner_xpubs: [cosignerXpub] } : {},
     gathering_window_max_days: gatherDays,
     settlement_window_max_days: settleDays,
@@ -53665,9 +54324,9 @@ function recordsFromRegister(register) {
     }
   }
   for (const l of Array.isArray(register?.locks) ? register.locks : []) {
-    const record = { type: "lock", owner_pubkey: l.owner_pubkey, cosigner_pubkey: l.cosigner_pubkey, locktime: l.locktime, address: l.address };
-    if (typeof l.owner_signature === "string") record.owner_signature = l.owner_signature;
-    out.push({ record, at: dateSeconds(l.submitted) });
+    const record2 = { type: "lock", owner_pubkey: l.owner_pubkey, cosigner_pubkey: l.cosigner_pubkey, locktime: l.locktime, address: l.address };
+    if (typeof l.owner_signature === "string") record2.owner_signature = l.owner_signature;
+    out.push({ record: record2, at: dateSeconds(l.submitted) });
   }
   return out;
 }
@@ -53689,27 +54348,27 @@ function rebuildRegister(items, crowdlock, { proven = (
       refused.push({ record: r, reason: "not a well-formed signature" });
       continue;
     }
-    const key = `${address}|${signature2}`;
-    if (!checked.has(key)) {
-      let version2 = null;
+    const key2 = `${address}|${signature2}`;
+    if (!checked.has(key2)) {
+      let version3 = null;
       for (const s of statements) {
         try {
           if (verifyMembership({ address, signature: signature2, message: s.text, hrp }).valid) {
-            version2 = s.version;
+            version3 = s.version;
             break;
           }
         } catch {
         }
       }
-      checked.set(key, version2);
-      if (version2 === null) refused.push({ record: r, reason: "its signature doesn't check against any version of the declaration" });
+      checked.set(key2, version3);
+      if (version3 === null) refused.push({ record: r, reason: "its signature doesn't check against any version of the declaration" });
     }
-    const version = checked.get(key);
-    if (version === null) continue;
+    const version2 = checked.get(key2);
+    if (version2 === null) continue;
     const mine2 = byAddress.get(address) ?? /* @__PURE__ */ new Map();
-    const before = mine2.get(version);
+    const before = mine2.get(version2);
     const when = Number.isFinite(at) ? at : Infinity;
-    if (!before || when < before.at) mine2.set(version, { signature: signature2, at: when });
+    if (!before || when < before.at) mine2.set(version2, { signature: signature2, at: when });
     byAddress.set(address, mine2);
   }
   const joined = [...byAddress.entries()].map(([address, sigs]) => {
@@ -53721,7 +54380,7 @@ function rebuildRegister(items, crowdlock, { proven = (
   const members = joined.map((j, i3) => {
     const m = { n: i3 + 1, address: j.address, signature: j.first.signature, signed: day(j.since === Infinity ? null : j.since) };
     if (j.joinVersion !== crowdlock.declaration.version) m.version = j.joinVersion;
-    if (j.others.length) m.also_signed = j.others.map(([version, s]) => ({ version, signature: s.signature, signed: day(s.at === Infinity ? null : s.at) }));
+    if (j.others.length) m.also_signed = j.others.map(([version2, s]) => ({ version: version2, signature: s.signature, signed: day(s.at === Infinity ? null : s.at) }));
     return m;
   });
   const register = {
@@ -53732,8 +54391,8 @@ function rebuildRegister(items, crowdlock, { proven = (
   };
   const locks = /* @__PURE__ */ new Map();
   for (const { record: r, at } of [...list].filter((x) => x.record?.type === "lock").sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity) || lower(a.record.address).localeCompare(lower(b.record.address)) || (typeof b.record.owner_signature === "string") - (typeof a.record.owner_signature === "string"))) {
-    const lock = { address: lower(r.address), owner_pubkey: lower(r.owner_pubkey), cosigner_pubkey: lower(r.cosigner_pubkey), locktime: r.locktime };
-    const g = lockIsGenuine(lock, { crowdlock, register, hrp });
+    const lock2 = { address: lower(r.address), owner_pubkey: lower(r.owner_pubkey), cosigner_pubkey: lower(r.cosigner_pubkey), locktime: r.locktime };
+    const g = lockIsGenuine(lock2, { crowdlock, register, hrp });
     if (!g.ok) {
       refused.push({ record: r, reason: g.reason });
       continue;
@@ -53745,23 +54404,23 @@ function rebuildRegister(items, crowdlock, { proven = (
     let ownerSignature = null;
     if (typeof r.owner_signature === "string") {
       try {
-        if (verifyMembership({ address: g.owner, signature: r.owner_signature, message: lockLine(crowdlock.declaration.sha256, lock), hrp }).valid) ownerSignature = r.owner_signature;
+        if (verifyMembership({ address: g.owner, signature: r.owner_signature, message: lockLine(crowdlock.declaration.sha256, lock2), hrp }).valid) ownerSignature = r.owner_signature;
       } catch {
       }
     }
-    const before = locks.get(lock.address);
+    const before = locks.get(lock2.address);
     if (before) {
       if (!before.owner_signature && ownerSignature) before.owner_signature = ownerSignature;
       continue;
     }
     const entry = {
-      ...lock,
+      ...lock2,
       member: g.owner,
-      unlocks: crowdlock.network === "regtest" ? null : new Date(lock.locktime * 1e3).toISOString().slice(0, 10),
+      unlocks: crowdlock.network === "regtest" ? null : new Date(lock2.locktime * 1e3).toISOString().slice(0, 10),
       submitted: day(at)
     };
     if (ownerSignature) entry.owner_signature = ownerSignature;
-    locks.set(lock.address, entry);
+    locks.set(lock2.address, entry);
   }
   const termsKey = (l) => `${lower(l?.owner_pubkey)}|${lower(l?.cosigner_pubkey)}|${l?.locktime}`;
   const seenHeld = new Set((Array.isArray(proven) ? proven : proven?.locks ?? []).map(termsKey));
@@ -53840,9 +54499,9 @@ function askTwice(rawFetch, urls, total, passOver = () => null) {
       ended++;
       if (settled) return;
       if (started < 2) {
-        const same = urls[started % urls.length] === urls[(started - 1) % urls.length];
+        const same2 = urls[started % urls.length] === urls[(started - 1) % urls.length];
         clearTimeout(next);
-        next = setTimeout(start2, err2.unanswered && same ? total * PAUSE : 0);
+        next = setTimeout(start2, err2.unanswered && same2 ? total * PAUSE : 0);
       } else if (ended === 2) settle(reject, last);
     };
     function start2() {
@@ -53895,7 +54554,7 @@ function esploraChain(baseUrl, rawFetch = globalThis.fetch, timeoutMs = TIMEOUT_
     if (i3 === 1) memory.set(preferKey, { at: Date.now() });
     else memory.delete(preferKey);
   };
-  const read = (res, as) => as === "json" ? res.json() : res.text();
+  const read2 = (res, as) => as === "json" ? res.json() : res.text();
   const askOne = async (path, as) => {
     const url = `${baseUrl}${path}`;
     for (let attempt = 0; ; ) {
@@ -53907,7 +54566,7 @@ function esploraChain(baseUrl, rawFetch = globalThis.fetch, timeoutMs = TIMEOUT_
         throw e;
       }
       memory.delete(downKey);
-      if (res.ok) return read(res, as);
+      if (res.ok) return read2(res, as);
       if (!busy(res.status)) throw new Error(`the block explorer answered ${res.status}`);
       if (attempt >= retries) throw new Error(BUSY);
       const said = Number(res.headers?.get?.("retry-after"));
@@ -53927,7 +54586,7 @@ function esploraChain(baseUrl, rawFetch = globalThis.fetch, timeoutMs = TIMEOUT_
     }
     if (!got.res.ok) throw new Error(`the block explorer answered ${got.res.status}`);
     answered(turn[got.n % turn.length]);
-    return read(got.res, as);
+    return read2(got.res, as);
   };
   const ask2 = async (path, as, only) => {
     const down = memory.get(downKey);
@@ -53936,13 +54595,13 @@ function esploraChain(baseUrl, rawFetch = globalThis.fetch, timeoutMs = TIMEOUT_
   };
   const get = (path, as = "json", forGood = false, only = void 0) => {
     const url = `${baseUrl}${path}`;
-    const key = `${forGood ? "kept " : ""}${as} ${url}`;
-    const held = memory.get(key);
+    const key2 = `${forGood ? "kept " : ""}${as} ${url}`;
+    const held = memory.get(key2);
     if (held && (forGood || Date.now() - held.at < rememberMs)) return held.answer;
     const answer = ask2(path, as, only);
-    memory.set(key, { at: Date.now(), answer });
+    memory.set(key2, { at: Date.now(), answer });
     answer.catch(() => {
-      if (memory.get(key)?.answer === answer) memory.delete(key);
+      if (memory.get(key2)?.answer === answer) memory.delete(key2);
     });
     return answer;
   };
@@ -54113,6 +54772,62 @@ var EXPLORERS = {
 // method/js/counted.mjs
 var YEAR3 = 365.25 * 86400;
 var ALLOWANCE = 30 * 86400;
+var MOST_STEPS = 10;
+var same = (a, b) => String(a ?? "").toLowerCase() === String(b ?? "").toLowerCase();
+function shortestRun(crowdlock) {
+  const lengths = Array.isArray(crowdlock?.lock_lengths_years) ? crowdlock.lock_lengths_years.filter((y) => Number.isFinite(y) && y > 0) : [];
+  if (!lengths.length || crowdlock?.network === "regtest") return 0;
+  return Math.max(0, Math.min(...lengths) * YEAR3 - ALLOWANCE);
+}
+var RETIRED_GRACE = 86400;
+function retiredAt(crowdlock, cosignerPubkey) {
+  const at = crowdlock?.cosigner_retired?.[String(cosignerPubkey ?? "").toLowerCase()];
+  return Number.isInteger(at) ? at + RETIRED_GRACE : null;
+}
+async function runsLongEnough(lock2, context) {
+  const least = shortestRun(context.crowdlock);
+  if (least === 0) return true;
+  return startedInTime(lock2, context, (l, since) => l.locktime - since >= least);
+}
+async function keyWasInUse(lock2, context) {
+  if (retiredAt(context.crowdlock, lock2.cosigner_pubkey) === null) return true;
+  return startedInTime(lock2, context, (l, since) => {
+    const by = retiredAt(context.crowdlock, l.cosigner_pubkey);
+    return by === null || since <= by;
+  });
+}
+async function startedInTime(lock2, { crowdlock, register, hrp = hrpFor(crowdlock?.network), now = Math.floor(Date.now() / 1e3), arrived = null, history }, test, steps = 0) {
+  const enough = (since) => Number.isFinite(since) && test(lock2, since);
+  if (enough(now) || enough(arrived ?? NaN)) return true;
+  const { txs, complete: complete2 } = await history(lock2.address);
+  const arrivals = (txs ?? []).filter((t) => t?.status?.confirmed && Number.isFinite(t.status.block_time) && (t.vout ?? []).some((o) => same(o?.scriptpubkey_address, lock2.address)));
+  if (arrivals.some((t) => enough(t.status.block_time))) return true;
+  if (!complete2) return true;
+  if (!arrivals.length) throw new Error("the block explorer gave no payment to a lock that holds bitcoin");
+  if (steps >= MOST_STEPS) return false;
+  const locks = register?.locks ?? [];
+  for (const t of arrivals) {
+    const from = [];
+    for (const v of t.vin ?? []) {
+      const source = locks.find((l) => same(l.address, v?.prevout?.scriptpubkey_address));
+      if (!source || same(source.address, lock2.address) || !same(source.owner_pubkey, lock2.owner_pubkey) || !(t.status.block_time < source.locktime) || !(source.locktime <= lock2.locktime) || !lockIsGenuine(source, { crowdlock, register, hrp }).ok) {
+        from.length = 0;
+        break;
+      }
+      if (!from.includes(source)) from.push(source);
+    }
+    if (!from.length) continue;
+    let all = true;
+    for (const source of from) {
+      if (!await startedInTime(source, { crowdlock, register, hrp, now: t.status.block_time, history }, test, steps + 1)) {
+        all = false;
+        break;
+      }
+    }
+    if (all) return true;
+  }
+  return false;
+}
 
 // app/src/build.mjs
 var MOVED_ADDRESSES = [
@@ -54141,6 +54856,7 @@ function movedUrl(url, moves) {
 }
 
 // app/src/crowdlocks.mjs
+var lockHrp = (crowdlock) => NETWORKS2[crowdlock?.network]?.network?.bech32 ?? hrpFor(crowdlock?.network);
 var LINK = /^https:\/\/[^\s/?#]+\/[^\s]*$/;
 var stripQuery = (u) => u.split(/[?#]/)[0];
 var SPARE_WAIT_MS = 8e3;
@@ -54233,15 +54949,15 @@ var RULES_CHECK_EVERY = 7 * 86400;
 var RULES_REPOST_AFTER = 30 * 86400;
 function keepRulesAlive(crowdlock, signed) {
   if (!signedFiles?.postFile || !signedFiles.lastRepost) return;
-  const fp = crowdlock.declaration.sha256, key = `${fp}|rules`;
+  const fp = crowdlock.declaration.sha256, key2 = `${fp}|rules`;
   const relays = [.../* @__PURE__ */ new Set([...crowdlock.relays ?? [], ...crowdlock.spare_relays ?? [], ...DEFAULT_RELAYS2])];
   (async () => {
     try {
       const now = Math.floor(Date.now() / 1e3);
-      const last = await signedFiles.lastRepost(key);
+      const last = await signedFiles.lastRepost(key2);
       if (last && now - last < RULES_CHECK_EVERY) return;
       if ((signed.posted ?? 0) < now - RULES_REPOST_AFTER) await signedFiles.postFile(signed.bundle, relays);
-      await signedFiles.setLastRepost(key, now);
+      await signedFiles.setLastRepost(key2, now);
     } catch {
     }
   })();
@@ -54274,10 +54990,14 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
   const items = [
     ...saved?.registrations ? recordsFromRegister(saved.registrations) : [],
     ...spare,
-    ...onRelays.map(({ record, at }) => ({ record, at }))
+    ...onRelays.map(({ record: record2, at }) => ({ record: record2, at }))
   ];
   const destinations = crowdlock.destinations ?? emptyDestinations2(crowdlock);
-  if (!items.length && !saved) return null;
+  if (!items.length && !saved) {
+    const { answered = 0, asked = 0 } = onRelays;
+    if (!asked || answered * 2 < asked) return null;
+    return { registrations: rebuildRegister([], crowdlock).register, destinations };
+  }
   const { register } = rebuildRegister(items, crowdlock, { proven });
   if (peek || !signedFiles?.saveRegister) return { registrations: register, destinations };
   try {
@@ -54292,7 +55012,7 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
       const fresh = new Map(onRelays.map((x) => [x.key, x.lastPosted ?? 0]));
       const heldTerms = new Set((Array.isArray(proven) ? proven : proven?.locks ?? []).map((l) => `${l.owner_pubkey}|${l.cosigner_pubkey}|${l.locktime}`));
       const worth = (r) => r.type !== "lock" || !!r.owner_signature || heldTerms.has(`${r.owner_pubkey}|${r.cosigner_pubkey}|${r.locktime}`);
-      const mine2 = recordsFromRegister(register).filter(({ record }) => worth(record)).filter(({ record }) => (fresh.get(JSON.stringify(record)) ?? 0) < now - REPOST_AFTER);
+      const mine2 = recordsFromRegister(register).filter(({ record: record2 }) => worth(record2)).filter(({ record: record2 }) => (fresh.get(JSON.stringify(record2)) ?? 0) < now - REPOST_AFTER);
       if (mine2.length) await signedFiles.repost(fp, relays, mine2.slice(0, MOST_REPOSTS));
       await signedFiles.setLastRepost(fp, now);
     } catch {
@@ -54321,6 +55041,54 @@ function rulesWithProposal(previousFile, proposal) {
   if (r.problems?.length) throw new Error(`That proposal can't be published: ${r.problems.join("; ")}`);
   return { ...rules2, proposals: after };
 }
+function destinationsOf(previousFile) {
+  return previousFile.destinations ?? emptyDestinations2(previousFile);
+}
+function rulesWithDestinations(previousFile, destinations) {
+  const { revision: _r, ...rules2 } = previousFile;
+  return { ...rules2, destinations };
+}
+function withRetirements(rules2, now = Math.floor(Date.now() / 1e3)) {
+  const older = (rules2.cosigner_keys ?? []).slice(0, -1), had = rules2.cosigner_retired ?? {};
+  if (older.every((k) => had[k] !== void 0)) return rules2;
+  return { ...rules2, cosigner_retired: Object.fromEntries(older.map((k) => [k, had[k] ?? now])) };
+}
+function rulesWithCosignerKey(previousFile, key2, xpub = null, now = void 0) {
+  const { revision: _r, ...rules2 } = previousFile;
+  const k = String(key2).trim().toLowerCase();
+  const keys = rules2.cosigner_keys ?? [], xpubs = rules2.cosigner_xpubs ?? [];
+  const hasKey = keys.some((x2) => x2.slice(2) === k.slice(2));
+  const x = xpub ? String(xpub).trim() : null;
+  if (hasKey && (!x || xpubs.includes(x))) throw new Error("This Crowdlock already has that co-signer key.");
+  const next = { ...rules2, cosigner_keys: hasKey ? keys : [...keys, k] };
+  const newXpubs = x && !xpubs.includes(x) ? [...xpubs, x] : xpubs;
+  if (newXpubs.length) next.cosigner_xpubs = newXpubs;
+  if (!isPublicKey(k)) throw new Error("That isn't a real public key.");
+  const xc = checkCosignerXpubs(next);
+  if (!xc.ok) throw new Error(`That can't be added: ${xc.problems[0]}`);
+  return withRetirements(next, now);
+}
+function rulesWithAttestorKey(previousFile, key2) {
+  const { revision: _r, ...rules2 } = previousFile;
+  if ((rules2.destinations?.entries ?? []).length) throw new Error("Its destinations list already has entries, and adding an attestor would mean attesting every one of them again.");
+  const k = String(key2).trim().toLowerCase();
+  const keys = rules2.attestor_keys ?? [];
+  if (keys.some((x) => x.slice(2) === k.slice(2))) throw new Error("This Crowdlock already has that attestor key.");
+  const newKeys = [...keys, k];
+  const next = { ...rules2, attestor_keys: newKeys, attestor_threshold: Math.floor(newKeys.length / 2) + 1 };
+  if (rules2.destinations) {
+    const hrp = rules2.network === "mainnet" ? "bc" : rules2.network === "regtest" ? "bcrt" : "tb";
+    next.destinations = { ...rules2.destinations, threshold: next.attestor_threshold, attestors: newKeys.map((x) => memberAddressForOwnerKey(x, hrp)) };
+  }
+  return next;
+}
+function rulesWithDeclarationVersion(previousFile, { sha256: sha2568, reason, today }) {
+  const { revision: _r, ...rules2 } = previousFile;
+  const later = rules2.declaration_versions ?? [];
+  if ([rules2.declaration, ...later].some((v) => v.sha256 === sha2568)) throw new Error("That text is the same as a version already published.");
+  const version2 = (later.length ? later[later.length - 1] : rules2.declaration).version + 1;
+  return { ...rules2, declaration_versions: [...later, { version: version2, file: `declaration-v${version2}.txt`, sha256: sha2568, published: today, reason: String(reason).trim() }] };
+}
 var SETTINGS = [
   "name",
   "about",
@@ -54332,14 +55100,14 @@ var SETTINGS = [
   "destination_wait_days",
   "relays"
 ];
-function rulesWithSettings(previousFile, changes) {
+function rulesWithSettings(previousFile, changes, now = void 0) {
   const { revision: _r, ...rules2 } = previousFile;
-  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const same2 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const next = { ...rules2 };
   let changed = 0;
   for (const [k, v] of Object.entries(changes ?? {})) {
     if (!SETTINGS.includes(k)) throw new Error(`${k} can't be changed here.`);
-    if (v === void 0 || same(rules2[k], v)) continue;
+    if (v === void 0 || same2(rules2[k], v)) continue;
     next[k] = v;
     changed++;
   }
@@ -54353,11 +55121,14 @@ function rulesWithSettings(previousFile, changes) {
   if (shortest(next.lock_lengths_years) > shortest(rules2.lock_lengths_years)) {
     throw new Error("The shortest lock length can't be taken away: locks already made at that length would stop counting.");
   }
+  if (next.minimum_counted_lock_sats > rules2.minimum_counted_lock_sats) {
+    throw new Error("The smallest amount that counts can't be raised: smaller locks already made would stop counting. It can be lowered.");
+  }
   if (next.destination_wait_days !== rules2.destination_wait_days) {
     if ((rules2.destinations?.entries ?? []).length) throw new Error("The waiting period can't change once there are destinations: each was approved under it.");
     if (rules2.destinations) next.destinations = { ...rules2.destinations, minimum_age_days: next.destination_wait_days };
   }
-  if (!same(next.relays, rules2.relays)) {
+  if (!same2(next.relays, rules2.relays)) {
     if (!(next.relays ?? []).some((r2) => (rules2.relays ?? []).includes(r2))) throw new Error("Keep at least one of its relays, so phones on the old list can still find the new one.");
     if (Array.isArray(rules2.spare_relays)) next.spare_relays = rules2.spare_relays.filter((r2) => !next.relays.includes(r2));
   }
@@ -54367,7 +55138,7 @@ function rulesWithSettings(previousFile, changes) {
     const pc = checkProposals(rules2.proposals, next);
     if (pc.problems?.length) throw new Error(`That would break a proposal already published: ${pc.problems[0]}`);
   }
-  return next;
+  return withRetirements(next, now);
 }
 function sameLink(a, b) {
   const norm = (u) => {
@@ -54447,7 +55218,7 @@ async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { anchor = null,
   };
 }
 var ID = /^crowdlock:([0-9a-f]{64})$/;
-var PUBKEY3 = /^0[23][0-9a-f]{64}$/;
+var PUBKEY5 = /^0[23][0-9a-f]{64}$/;
 function idFor(fingerprint) {
   return `crowdlock:${String(fingerprint).toLowerCase()}`;
 }
@@ -54464,11 +55235,11 @@ function signedTargetOf(link) {
   const m = /^crowdlock:\/\/open\?(.+)$/i.exec(t) ?? /^https:\/\/[^\s/?#]+\/open\/?#(.+)$/i.exec(t);
   if (!m) return null;
   const q = new URLSearchParams(m[1]);
-  const fp = String(q.get("c") ?? "").toLowerCase(), key = String(q.get("k") ?? "").toLowerCase();
-  return /^[0-9a-f]{64}$/.test(fp) && PUBKEY3.test(key) ? { fingerprint: fp, key } : null;
+  const fp = String(q.get("c") ?? "").toLowerCase(), key2 = String(q.get("k") ?? "").toLowerCase();
+  return /^[0-9a-f]{64}$/.test(fp) && PUBKEY5.test(key2) ? { fingerprint: fp, key: key2 } : null;
 }
-function signedLinksFor(fingerprint, key) {
-  const q = `c=${fingerprint}&k=${key}`;
+function signedLinksFor(fingerprint, key2) {
+  const q = `c=${fingerprint}&k=${key2}`;
   return { app: `crowdlock://open?${q}`, web: `https://crowdlock.org/open/#${q}` };
 }
 function fileUrlFromOpenLink(link) {
@@ -54484,7 +55255,206 @@ function fileUrlFromOpenLink(link) {
   }
   return LINK.test(u) ? movedUrl(u, MOVED_ADDRESSES) : null;
 }
+function mayCommitTo(loaded, member, proposal) {
+  return !!member && hasSigned(loaded.crowdlock, member, proposalVersion(proposal, loaded.crowdlock));
+}
+function lineChanges(oldText, newText) {
+  const a = String(oldText).replace(/\n$/, "").split("\n"), b = String(newText).replace(/\n$/, "").split("\n");
+  const n = a.length, m = b.length;
+  const L = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i4 = n - 1; i4 >= 0; i4--) for (let j2 = m - 1; j2 >= 0; j2--) L[i4][j2] = a[i4] === b[j2] ? L[i4 + 1][j2 + 1] + 1 : Math.max(L[i4 + 1][j2], L[i4][j2 + 1]);
+  const out = [];
+  let i3 = 0, j = 0;
+  while (i3 < n && j < m) {
+    if (a[i3] === b[j]) {
+      out.push({ kind: "same", text: a[i3] });
+      i3++;
+      j++;
+    } else if (L[i3 + 1][j] >= L[i3][j + 1]) out.push({ kind: "gone", text: a[i3++] });
+    else out.push({ kind: "new", text: b[j++] });
+  }
+  while (i3 < n) out.push({ kind: "gone", text: a[i3++] });
+  while (j < m) out.push({ kind: "new", text: b[j++] });
+  return out;
+}
+function membershipOf(register, address) {
+  const a = String(address).toLowerCase();
+  return (register.members ?? []).find((m) => String(m.address).toLowerCase() === a) ?? null;
+}
+function explorerFor(crowdlock) {
+  const api = EXPLORERS[crowdlock?.network];
+  if (!api) throw new Error(`this app has no block explorer for the ${crowdlock?.network} network`);
+  return api;
+}
+var chainFor = (crowdlock, fetchImpl) => {
+  const api = explorerFor(crowdlock);
+  return esploraChain(api, fetchImpl, void 0, { backup: BACKUP_EXPLORERS[api] ?? "" });
+};
+async function committedTotal(loaded, fetchImpl = globalThis.fetch, now = Math.floor(Date.now() / 1e3)) {
+  const { crowdlock, register } = loaded;
+  const chain = chainFor(crowdlock, fetchImpl);
+  const seen = /* @__PURE__ */ new Set();
+  const committed = /* @__PURE__ */ new Set();
+  const tooShort = [], underOldKey = [];
+  let sats = 0n, counted = 0, notLocks = 0;
+  for (const lock2 of register.locks ?? []) {
+    const address = String(lock2.address).toLowerCase();
+    if (seen.has(address) || !(lock2.locktime > now)) continue;
+    seen.add(address);
+    const genuine = lockIsGenuine(lock2, { crowdlock, register, hrp: lockHrp(crowdlock) });
+    if (!genuine.ok) {
+      notLocks++;
+      continue;
+    }
+    const coins = (await chain.utxos(lock2.address)).filter((c) => c.confirmed);
+    const total = coins.reduce((s, c) => s + BigInt(c.value), 0n);
+    if (total >= BigInt(crowdlock.minimum_counted_lock_sats)) {
+      const times = coins.map((c) => c.at).filter((t) => Number.isFinite(t));
+      const context = {
+        crowdlock,
+        register,
+        hrp: lockHrp(crowdlock),
+        now,
+        arrived: times.length ? Math.min(...times) : null,
+        history: (a) => readHistory(() => chain.txs(a), (last) => chain.txsAfter(a, last))
+      };
+      if (!await runsLongEnough(lock2, context)) {
+        tooShort.push(address);
+        continue;
+      }
+      if (!await keyWasInUse(lock2, context)) {
+        underOldKey.push(address);
+        continue;
+      }
+      sats += total;
+      counted++;
+      if (genuine.member) committed.add(genuine.owner);
+    }
+  }
+  return { sats, locks: counted, members: committed.size, notLocks, tooShort, underOldKey };
+}
 var CLOSED_AFTER = 3 * 3600;
+var closedRecords = /* @__PURE__ */ new Map();
+async function coSignerRecord(loaded, fetchImpl = globalThis.fetch, now = Math.floor(Date.now() / 1e3), { remembered = null } = {}) {
+  const { crowdlock, register, destinations } = loaded;
+  const chain = chainFor(crowdlock, fetchImpl);
+  const seen = /* @__PURE__ */ new Set();
+  const releases = [];
+  const held = [];
+  let unreadable = 0;
+  const entries = destinations?.entries ?? [];
+  let stamps = {};
+  try {
+    stamps = await stampsFor(entries, [...new Set(entries.filter((e) => e.op === "add").map((e) => e.address))], (id) => chain.tx(id));
+  } catch {
+  }
+  const watched = locksToWatch2(loaded, remembered);
+  for (const lock2 of watched.locks) {
+    const address = String(lock2.address).toLowerCase();
+    if (seen.has(address)) continue;
+    seen.add(address);
+    try {
+      const key2 = `${explorerFor(crowdlock)} ${address}`;
+      const closed = lock2.locktime + CLOSED_AFTER < now;
+      let txs = closed ? closedRecords.get(key2) : void 0;
+      if (!txs) {
+        const h = await readHistory(() => chain.txs(lock2.address), (last) => chain.txsAfter(lock2.address, last));
+        txs = h.txs;
+        if (!h.complete) unreadable++;
+        else if (closed) closedRecords.set(key2, txs);
+      }
+      if (everHeld(lock2.address, txs)) held.push(address);
+      const clocks = await clocksFor(lock2, txs, (h) => chain.block(h));
+      let undecided = false;
+      for (const r of earlyReleases(lock2, txs, { destinations: destinations ?? null, crowdlock, register, stamps, clocks, hrp: lockHrp(crowdlock) }, now)) {
+        if (r.undecided) {
+          undecided = true;
+          continue;
+        }
+        releases.push({ address: lock2.address, member: lock2.member ?? null, ...r, ...lock2.removed ? { removed: true } : {} });
+      }
+      if (undecided) unreadable++;
+    } catch {
+      unreadable++;
+    }
+  }
+  return { releases, unreadable, held };
+}
+function locksToWatch2(loaded, remembered = null) {
+  return locksToWatch({ crowdlock: loaded.crowdlock, register: loaded.register, remembered, hrp: lockHrp(loaded.crowdlock) });
+}
+function locksOnRegister(register, memberAddress, crowdlock) {
+  const a = String(memberAddress).toLowerCase();
+  return (register.locks ?? []).filter((l) => {
+    const g = lockIsGenuine(l, { crowdlock, register, hrp: lockHrp(crowdlock) });
+    return g.ok && g.owner === a;
+  }).map((l) => ({ address: String(l.address).toLowerCase(), locktime: l.locktime, cosignerPubkey: l.cosigner_pubkey, recordSigned: typeof l.owner_signature === "string" }));
+}
+function rulesOf(loaded) {
+  const c = loaded?.crowdlock ?? {};
+  const entries = Array.isArray(loaded?.destinations?.entries) ? loaded.destinations.entries : [];
+  let head = null;
+  try {
+    head = entries.length ? destinationHash(entries[entries.length - 1]) : null;
+  } catch {
+    head = "unreadable";
+  }
+  return {
+    attestors: [...c.attestor_keys ?? []].map((k) => String(k).toLowerCase()).sort(),
+    threshold: c.attestor_threshold ?? null,
+    wait: c.destination_wait_days ?? null,
+    entries: entries.length,
+    head,
+    hashes: entries.map((e) => {
+      try {
+        return destinationHash(e);
+      } catch {
+        return "unreadable";
+      }
+    }),
+    // Two more numbers the file's writer could change unseen: the largest fee
+    // a commitment may leave, which also decides
+    // what the early-release record lets pass as a purchase; and each
+    // proposal's target, which is outside its hash and decides "the target
+    // is met" and whether the co-signer's button is live.
+    fee: typeof c.max_commitment_fee === "number" ? c.max_commitment_fee : null,
+    targets: Object.fromEntries((Array.isArray(loaded?.proposals) ? loaded.proposals : []).filter((p) => typeof p?.hash === "string" && Number.isInteger(p?.target?.sats)).map((p) => [p.hash, p.target.sats])),
+    titles: Object.fromEntries((Array.isArray(loaded?.proposals) ? loaded.proposals : []).filter((p) => typeof p?.hash === "string").map((p) => [p.hash, String(p.title ?? "a proposal").slice(0, 60)]))
+  };
+}
+function rulesKept(seen, now) {
+  const targets = { ...now.targets ?? {} };
+  for (const [hash, sats] of Object.entries(seen?.targets ?? {})) if (hash in targets && sats > targets[hash]) targets[hash] = sats;
+  return { ...now, targets };
+}
+function rulesChanges(seen, now) {
+  if (!seen || typeof seen !== "object") return { changed: false, notes: [] };
+  const notes = [];
+  const added = now.attestors.filter((k) => !(seen.attestors ?? []).includes(k));
+  const removed = (seen.attestors ?? []).filter((k) => !now.attestors.includes(k));
+  for (const k of added) notes.push(`An attestor was added: ${k.slice(0, 10)}\u2026${k.slice(-8)}. An attestor approves where committed money may be paid.`);
+  for (const k of removed) notes.push(`An attestor was removed: ${k.slice(0, 10)}\u2026${k.slice(-8)}.`);
+  if (seen.threshold !== now.threshold) notes.push(`The number of attestors a destination needs went from ${seen.threshold} to ${now.threshold}.`);
+  if (seen.wait !== now.wait) notes.push(`The waiting period before a new destination can be paid went from ${seen.wait} to ${now.wait} days.`);
+  const kept = (seen.hashes ?? []).every((h, i3) => now.hashes[i3] === h);
+  if (now.entries < (seen.entries ?? 0)) notes.push(`The destinations list is shorter than when you last looked (${now.entries} entries, was ${seen.entries}). Nothing is ever meant to be taken off it: a revocation may have been removed.`);
+  else if (!kept) notes.push("An earlier entry in the destinations list has been rewritten. Nothing on it is ever meant to change.");
+  if ("fee" in seen && seen.fee !== now.fee) {
+    const pc = (v) => typeof v === "number" ? `${+(v * 100).toFixed(4)}%` : "not set";
+    notes.push(`The largest network fee a commitment may leave went from ${pc(seen.fee)} to ${pc(now.fee)} of what it commits. The same limit decides what the co-signer's record lets pass as a purchase.`);
+  }
+  for (const [hash, was] of Object.entries(seen.targets ?? {})) {
+    const is2 = now.targets?.[hash];
+    if (Number.isInteger(is2) && is2 * 2 < was) {
+      notes.push(`The target of "${now.titles?.[hash] ?? "a proposal"}" was cut from ${was} to ${is2} sats, to less than half. A target is restated as the price moves, but not by that much: with a lower target, far less has to be committed before the co-signer completes.`);
+    }
+  }
+  return { changed: notes.length > 0, notes };
+}
+function newestCosigner(crowdlock) {
+  const keys = crowdlock?.cosigner_keys ?? [];
+  return keys.length ? keys[keys.length - 1] : void 0;
+}
 
 // app/node_modules/nostr-tools/lib/esm/pure.js
 var utf8Decoder2 = new TextDecoder("utf-8");
@@ -54579,12 +55549,12 @@ var verifyEvent2 = i2.verifyEvent;
 // method/js/records.mjs
 var RECORD_KIND2 = 3713;
 var FINGERPRINT_TAG = "x";
-function recordEventTemplate(record, fingerprint, createdAt) {
+function recordEventTemplate(record2, fingerprint, createdAt) {
   return {
     kind: RECORD_KIND2,
     created_at: createdAt,
     tags: [[FINGERPRINT_TAG, fingerprint], ["t", "crowdlock"]],
-    content: JSON.stringify({ crowdlock: fingerprint, ...record })
+    content: JSON.stringify({ crowdlock: fingerprint, ...record2 })
   };
 }
 function recordFromEvent(event, fingerprint) {
@@ -54651,6 +55621,30 @@ var TIMEOUT = 12e3;
 var withTimeout2 = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("no answer")), ms))]);
 var mine = [];
 var plus = (list) => [.../* @__PURE__ */ new Set([...list ?? [], ...mine])];
+async function postToRelays(crowdlock, record2) {
+  const relays = crowdlock.relays ?? [];
+  const event = finalizeEvent2(
+    recordEventTemplate(record2, crowdlock.declaration.sha256, Math.floor(Date.now() / 1e3)),
+    generateSecretKey2()
+  );
+  const results = await Promise.all(plus(relays).map(async (url) => {
+    let relay;
+    try {
+      relay = await withTimeout2(Relay.connect(url), TIMEOUT);
+      await withTimeout2(relay.publish(event), TIMEOUT);
+      return { url, ok: true };
+    } catch (e) {
+      return { url, ok: false, reason: String(e?.message ?? e) };
+    } finally {
+      try {
+        relay?.close();
+      } catch {
+      }
+    }
+  }));
+  const accepted = results.filter((r) => r.ok).length;
+  return { ok: accepted > 0, accepted, total: results.length, failures: results.filter((r) => !r.ok) };
+}
 async function postCommitment(crowdlock, item) {
   const event = finalizeEvent2(commitmentEventTemplate(item, crowdlock.declaration.sha256, Math.floor(Date.now() / 1e3)), generateSecretKey2());
   const results = await Promise.all(plus(crowdlock.relays).map(async (url) => {
@@ -54675,7 +55669,7 @@ async function fetchCommitments(crowdlock, proposal) {
   const fingerprint = crowdlock.declaration.sha256;
   const opens = Date.parse(proposal.opens) / 1e3;
   const found = [];
-  const read = await Promise.all(plus([...crowdlock.relays ?? [], ...crowdlock.spare_relays ?? []]).map(async (u) => {
+  const read2 = await Promise.all(plus([...crowdlock.relays ?? [], ...crowdlock.spare_relays ?? []]).map(async (u) => {
     let relay;
     try {
       relay = await withTimeout2(Relay.connect(u), TIMEOUT);
@@ -54706,7 +55700,7 @@ async function fetchCommitments(crowdlock, proposal) {
       }
     }
   }));
-  return { items: oncePerRecord(found, proposal), complete: read.some(Boolean) };
+  return { items: oncePerRecord(found, proposal), complete: read2.some(Boolean) };
 }
 var SIGNED_FILE_WAIT = 4e3;
 async function fetchSignedFiles(fingerprint, relays, ms = SIGNED_FILE_WAIT) {
@@ -54765,9 +55759,10 @@ async function postSignedFile(bundle, relays) {
 var RECORD_WINDOW = 90 * 86400;
 var sinceSeconds = (d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? Date.parse(`${d}T00:00:00Z`) / 1e3 : null;
 async function fetchRecords(fingerprint, relays, ms = 8e3) {
-  const found = /* @__PURE__ */ new Map();
+  const found = /* @__PURE__ */ new Map(), asked = plus(relays);
+  let answered = 0;
   const since = Math.floor(Date.now() / 1e3) - RECORD_WINDOW;
-  await Promise.all(plus(relays).map(async (u) => {
+  await Promise.all(asked.map(async (u) => {
     let relay;
     try {
       relay = await withTimeout2(Relay.connect(u), ms);
@@ -54784,19 +55779,20 @@ async function fetchRecords(fingerprint, relays, ms = 8e3) {
         });
       }), ms);
       for (const e of (await readBack(ask2, since, { budget: ms })).events) {
-        const record = recordFromEvent(e, fingerprint);
-        if (!record) continue;
+        const record2 = recordFromEvent(e, fingerprint);
+        if (!record2) continue;
         let said = null;
         try {
           said = sinceSeconds(JSON.parse(e.content).since);
         } catch {
         }
         const at = Math.min(e.created_at, said ?? Infinity);
-        const key = JSON.stringify(record);
-        const before = found.get(key);
-        if (!before || at < before.at) found.set(key, { record, at, key, lastPosted: Math.max(before?.lastPosted ?? 0, e.created_at) });
+        const key2 = JSON.stringify(record2);
+        const before = found.get(key2);
+        if (!before || at < before.at) found.set(key2, { record: record2, at, key: key2, lastPosted: Math.max(before?.lastPosted ?? 0, e.created_at) });
         else before.lastPosted = Math.max(before.lastPosted, e.created_at);
       }
+      answered++;
     } catch {
     } finally {
       try {
@@ -54805,12 +55801,12 @@ async function fetchRecords(fingerprint, relays, ms = 8e3) {
       }
     }
   }));
-  return [...found.values()];
+  return Object.assign([...found.values()], { answered, asked: asked.length });
 }
 async function repostRecords(fingerprint, relays, items) {
   const day3 = (at) => Number.isFinite(at) && at > 0 ? new Date(at * 1e3).toISOString().slice(0, 10) : void 0;
   const now = Math.floor(Date.now() / 1e3);
-  const events = items.map(({ record, at }) => finalizeEvent2(recordEventTemplate({ ...record, since: day3(at) }, fingerprint, now), generateSecretKey2()));
+  const events = items.map(({ record: record2, at }) => finalizeEvent2(recordEventTemplate({ ...record2, since: day3(at) }, fingerprint, now), generateSecretKey2()));
   const took = /* @__PURE__ */ new Set();
   await Promise.all(plus(relays).map(async (url) => {
     let relay;
@@ -54837,7 +55833,7 @@ async function repostRecords(fingerprint, relays, items) {
 // method/js/pile.mjs
 var PER_LOCK = 100;
 var MOST_NOTICES = 200;
-async function readPile({ crowdlock, register, proposal: p, relayItems, screen, check: check15, payment, ownerPubkey = (
+async function readPile({ crowdlock, register, proposal: p, relayItems, screen, check: check15, payment, history, ownerPubkey = (
   /** @type {any} */
   null
 ), now = Date.now() }) {
@@ -54897,6 +55893,10 @@ async function readPile({ crowdlock, register, proposal: p, relayItems, screen, 
     let v;
     try {
       v = await check15(it.record);
+      if (v.valid) {
+        const on = (register?.locks ?? []).find((l) => l.address.toLowerCase() === it.record.lock.address.toLowerCase());
+        if (!await keyWasInUse(on, { crowdlock, register, hrp, now: Math.floor(now / 1e3), history })) v = { valid: false, reason: "its lock was made with a co-signer key that had already been retired" };
+      }
     } catch (e) {
       pile.uncertain++;
       pile.refused.push(`a commitment couldn't be checked just now (${String(e?.message ?? e)})`);
@@ -54938,9 +55938,14 @@ async function readPile({ crowdlock, register, proposal: p, relayItems, screen, 
   if (pile.notice && pile.sats + pile.paid + pile.sent >= p.target.sats) pile.noticeContradicted = true;
   return pile;
 }
-function planFor(pile, target, floor = pile.floor ?? null) {
+function planFor(pile, target, { floor = pile.floor ?? null, keys = (
+  /** @type {any} */
+  null
+) } = {}) {
   const settled = pile.paid + pile.sent;
-  const ready2 = floor === null ? pile.good : pile.good.filter((g) => g.rate >= floor);
+  const keyOf = (g) => String(g.record?.lock?.cosigner_pubkey ?? "").toLowerCase();
+  const able = keys === null ? pile.good : pile.good.filter((g) => keys.includes(keyOf(g)));
+  const ready2 = floor === null ? able : able.filter((g) => g.rate >= floor);
   const take = [];
   let sum = settled;
   for (const g of ready2) {
@@ -54948,7 +55953,7 @@ function planFor(pile, target, floor = pile.floor ?? null) {
     take.push(g);
     sum += g.sats;
   }
-  return { settled, take, sum, ready: ready2, low: pile.good.length - ready2.length };
+  return { settled, take, sum, ready: ready2, low: able.length - ready2.length, without: pile.good.length - able.length, needs: [...new Set(take.map(keyOf))] };
 }
 
 // app/src/cosigning.mjs
@@ -54977,11 +55982,11 @@ function usableDestinations(loaded, stamps, now = Date.now()) {
     stamps: stamps ?? {}
   }).permitted);
 }
-function draftProposal(crowdlock, { title, text, destination, price, currency, target, gatherDays, settleDays }, now = Date.now()) {
+function draftProposal(crowdlock, { title, text, destination: destination2, price, currency, target, gatherDays, settleDays }, now = Date.now()) {
   const cur = String(currency).trim();
   if (!title.trim()) return { problem: "Give it a title.", page: 0 };
   if (!text.trim()) return { problem: "Say what is being bought, from whom, and why.", page: 0 };
-  if (!destination) return { problem: "Choose a destination.", page: 1 };
+  if (!destination2) return { problem: "Choose a destination.", page: 1 };
   if (!/^[A-Z]{3}$/.test(cur)) return { problem: "Type the currency's three-letter code, like GBP, EUR or USD.", page: 2 };
   const digits = minorDigits(cur);
   const t = String(price).trim().replace(",", ".");
@@ -54996,7 +56001,7 @@ function draftProposal(crowdlock, { title, text, destination, price, currency, t
   const opens = isoOf(now), closes = isoOf(Date.parse(opens) + g * 864e5), settles_by = isoOf(Date.parse(closes) + st * 864e5);
   const p = (
     /** @type {any} */
-    { title: title.trim(), text: text.trim(), destination, requires: minor, currency: cur, opens, closes, settles_by }
+    { title: title.trim(), text: text.trim(), destination: destination2, requires: minor, currency: cur, opens, closes, settles_by }
   );
   const v = currentVersion(crowdlock).version;
   if (v !== crowdlock.declaration.version) p.declaration_version = v;
@@ -55020,15 +56025,56 @@ async function pileOf({ loaded, proposal, chain, network, ownerPubkey = (
     proposal,
     relayItems: () => fetch(crowdlock, proposal),
     screen: (records) => signedByOwners({ records, chain, network }),
-    check: (record) => checkCommitment({ record, crowdlock, proposal, destinations, chain, network }),
-    payment: (record) => commitmentPayment({ record, chain, crowdlock, proposal, network }),
+    check: (record2) => checkCommitment({ record: record2, crowdlock, proposal, destinations, chain, network }),
+    payment: (record2) => commitmentPayment({ record: record2, chain, crowdlock, proposal, network }),
+    history: (a) => readHistory(() => chain.txs(a), (last) => chain.txsAfter(a, last)),
     ownerPubkey
   });
   const met = pile.sats + pile.paid + pile.sent >= proposal.target.sats;
   return { ...pile, floor: met ? await chain.feeFloor().catch(() => null) : null };
 }
+function rulesWithAttested(previousFile, entry) {
+  const hrp = hrpFor(previousFile.network), rules2 = attestorsOf(previousFile, hrp), list = destinationsOf(previousFile);
+  const next = { ...list, updated: entry.added.slice(0, 10), entries: [...list.entries ?? [], entry] };
+  const chained = chainIsIntact(next.entries, rules2.instance);
+  const attested = attestationsAreValid(entry, { attestors: rules2.attestors, threshold: rules2.threshold, hrp });
+  if (!chained.ok || !attested.ok) throw new Error(`That would break the destinations list: ${[chained.reason, attested.reason].filter(Boolean).join("; ")}`);
+  return rulesWithDestinations(previousFile, next);
+}
+function versionProblem(versions, text, reason) {
+  const current = versions[versions.length - 1], sha = declarationHash(text);
+  return !text.trim() ? "Write the new version." : versions.some((v) => v.sha256 === sha) ? "Change the words first: this is the same as a version already published." : !reason.trim() ? "Say in one line why it is changing. Every member reads this first." : /\n/.test(reason) || reason.trim().length > 300 ? "Keep the reason to one line, up to 300 characters." : current.text?.includes(NO_RETURNS) && !canonicalise(text).includes(NO_RETURNS) ? "The line saying nobody receives anything financial must stay, word for word." : null;
+}
+async function coinsToCommit({ loaded, proposal: p, account, chain, network }) {
+  const committed = /* @__PURE__ */ new Set();
+  try {
+    const pile = await pileOf({ loaded, proposal: p, chain, network, ownerPubkey: account.publicKey });
+    for (const m of pile.mine) {
+      const k = commitmentCoin(m.record);
+      if (k) committed.add(k);
+    }
+  } catch {
+  }
+  const coins = [], now = Math.floor(Date.now() / 1e3);
+  let already = 0;
+  for (const l of locksOnRegister(loaded.register, account.address, loaded.crowdlock)) {
+    if (l.locktime <= now || l.locktime <= Date.parse(p.settles_by) / 1e3 + settleMargin(loaded.crowdlock.network)) continue;
+    for (const coin of (await chain.utxos(l.address)).filter((u) => u.confirmed)) {
+      if (committed.has(`${coin.txid}:${coin.vout}`)) {
+        already++;
+        continue;
+      }
+      coins.push({ lock: { ...l, cosignerXpub: xpubForKey(loaded.crowdlock, l.cosignerPubkey) }, coin });
+    }
+  }
+  coins.sort((a, b) => b.coin.value - a.coin.value);
+  return { coins, already };
+}
 var btc = (sats) => `${(Number(sats) / 1e8).toFixed(8)} BTC`;
-async function settleProposal({ load, proposal: p, take, words: askWords, chain, network, fetch = fetchCommitments, post = postCommitment, onProgress = (
+async function settleProposal({ load, proposal: p, take, keys = (
+  /** @type {any} */
+  null
+), words: askWords, chain, network, fetch = fetchCommitments, post = postCommitment, onProgress = (
   /** @type {any} */
   void 0
 ), options = {} }) {
@@ -55049,10 +56095,10 @@ async function settleProposal({ load, proposal: p, take, words: askWords, chain,
   if (pile.unreadable) return stop(`Nothing was completed: ${pile.unreadable}.`);
   if (pile.uncertain) return stop("Nothing was completed: some commitments or payments couldn't be checked just now. Check again and try once more.");
   if (pile.floor === null && pile.sats + pile.paid + pile.sent >= fp.target.sats) return stop("Nothing was completed: the lowest fee the network takes today couldn't be read. Try again in a few minutes.");
-  const { settled, ready: ready2, low } = planFor(pile, fp.target.sats);
+  const { settled, ready: ready2, low } = planFor(pile, fp.target.sats, { keys });
   let words;
   try {
-    words = await askWords();
+    words = await askWords([...new Set(take.map((g) => String(g.record.lock.cosigner_pubkey).toLowerCase()))]);
   } catch (e) {
     return stop(String(e?.message ?? e));
   }
@@ -55079,16 +56125,551 @@ async function settleProposal({ load, proposal: p, take, words: askWords, chain,
   return r.stopped === null ? { ok: true, sent: r.sent, words, text: `Completed and sent all ${r.sent}. They'll confirm over the next blocks.` } : { ok: false, sent: r.sent, words, text: `Sent ${r.sent} of ${r.of}, then stopped: ${r.stopped}. ${late() ? "The rest can't be completed now." : "The rest are still waiting. Check again, then complete again: it goes on from here, and nothing is sent twice."}` };
 }
 
+// method/tool/member.mjs
+var member_exports = {};
+__export(member_exports, {
+  commit: () => commit,
+  findLock: () => findLock,
+  home: () => home,
+  join: () => join,
+  lock: () => lock,
+  read: () => read,
+  record: () => record
+});
+
+// method/js/lockplan.mjs
+var DAY4 = 86400;
+var YEAR4 = 365.25 * DAY4;
+function lockDate(years, nowSeconds) {
+  const t = Math.ceil(nowSeconds + years * YEAR4);
+  return years * YEAR4 < DAY4 ? t : Math.ceil(t / DAY4) * DAY4;
+}
+function recoverKey(signatureBase64, message) {
+  try {
+    const bin = atob(String(signatureBase64).trim());
+    if (bin.length !== 65) return null;
+    const sig = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    const header = sig[0];
+    if (header < 31 || header > 42) return null;
+    const big2 = (b) => b.reduce((n, x) => n << 8n | BigInt(x), 0n);
+    const point = new Signature(big2(sig.slice(1, 33)), big2(sig.slice(33, 65)), header - 27 & 3).recoverPublicKey(messageHash(message));
+    return Array.from(point.toRawBytes(true), (b) => b.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return null;
+  }
+}
+function planLock({ crowdlock, register, member, years, now }) {
+  const no = (reason) => ({ ok: false, reason });
+  const hrp = hrpFor(crowdlock?.network);
+  if (!hrp) return no("this Crowdlock names a network this page does not know");
+  if (!Array.isArray(register?.members)) return no("the register is not in the expected shape");
+  const wanted = String(member ?? "").trim();
+  if (!wanted) return no("say which member you are \u2014 your address or your number");
+  const lower2 = wanted.toLowerCase();
+  const m = register.members.find((x) => String(x.n) === wanted || String(x.address).toLowerCase() === lower2);
+  if (!m) return no("that is not on this Crowdlock's register yet \u2014 sign the declaration first, then come back");
+  const offered = crowdlock.lock_lengths_years ?? [];
+  if (!offered.includes(years)) return no("that length is not one this Crowdlock offers");
+  const cosigners = crowdlock.cosigner_keys ?? [];
+  if (cosigners.length === 0) return no("this Crowdlock has not published a co-signer key, so nobody can lock yet");
+  const cosignerPubkey = cosigners[cosigners.length - 1];
+  const statement = membershipStatement(crowdlock, joinedVersion(crowdlock, m));
+  const v = verifyMembership({ address: m.address, signature: m.signature, message: statement, hrp });
+  const ownerPubkey = v.valid ? recoverKey(m.signature, statement) : null;
+  const addr = (a) => String(a).toLowerCase();
+  if (!ownerPubkey || addr(memberAddressForOwnerKey(ownerPubkey, hrp)) !== addr(m.address)) {
+    return no("this member's registered signature could not be checked, so a lock cannot be built for them");
+  }
+  const locktime = lockDate(years, now);
+  let prepared = prepareLock(
+    { owner_pubkey: ownerPubkey, cosigner_pubkey: cosignerPubkey, locktime },
+    { crowdlock, register, now }
+  );
+  let alreadyOnRegister = false;
+  if (!prepared.ok && prepared.status === 409 && /already on the register/.test(prepared.reason)) {
+    alreadyOnRegister = true;
+    prepared = prepareLock(
+      { owner_pubkey: ownerPubkey, cosigner_pubkey: cosignerPubkey, locktime },
+      { crowdlock, register: { ...register, locks: [] }, now }
+    );
+  }
+  if (!prepared.ok) return no(prepared.reason);
+  const { lock: lock2 } = prepared;
+  return {
+    ok: true,
+    address: lock2.address,
+    ownerPubkey,
+    cosignerPubkey,
+    locktime,
+    unlocks: lock2.unlocks,
+    member: lock2.member,
+    record: { type: "lock", owner_pubkey: ownerPubkey, cosigner_pubkey: cosignerPubkey, locktime, address: lock2.address },
+    minimumSats: crowdlock.minimum_counted_lock_sats ?? 0,
+    alreadyOnRegister
+  };
+}
+
+// method/tool/member.mjs
+var DAY5 = 86400;
+var date = (t) => new Date(t * 1e3).toISOString().slice(0, t % DAY5 ? 16 : 10).replace("T", " ") + (t % DAY5 ? " UTC" : "");
+var length2 = (y) => Number.isInteger(y) ? `${y} year${y === 1 ? "" : "s"}` : y * 365.25 < 1 ? `${Math.max(1, Math.round(y * 8766))} hour${Math.round(y * 8766) > 1 ? "s" : ""}` : `${Math.round(y * 365.25)} day${Math.round(y * 365.25) === 1 ? "" : "s"}`;
+var FIRST = "It must be that wallet's first receiving address: the app and this tool open locks with that key and no other.";
+var HOW = "Your wallet's backup words";
+async function read(t, link) {
+  const { c } = await t.open(link);
+  const v = c.versions[c.versions.length - 1];
+  t.say(`
+${v.text}
+
+Version ${v.version}. To join, a member signs this, exactly:
+
+  ${v.statement}`);
+}
+async function join(t, link) {
+  const { c } = await t.open(link);
+  const f2 = c.crowdlock, v = c.versions[c.versions.length - 1], hrp = hrpFor(f2.network);
+  t.say(`
+${v.text}
+
+Joining ${f2.name} means signing this. It is free and moves no money:
+
+  ${v.statement}
+
+The key you sign with is the key that will own your locks, so use a wallet you mean to keep.`);
+  const words = await t.wordsFor(null, `${HOW}, or press Enter to sign in another wallet`, { blank: true });
+  let address, signature2;
+  if (words) {
+    const account = accountFromWords(words, f2.network);
+    address = account.address;
+    signature2 = signStatement(account, v.statement);
+  } else {
+    t.say(`
+In your own wallet, sign the line above as a message, with an address starting ${hrp}1q. ${FIRST}`);
+    address = await t.ask("That address:");
+    signature2 = await t.ask("The signature it gave:");
+  }
+  const checked = verifyMembership({ address, signature: signature2, message: v.statement, hrp });
+  if (!checked.valid) throw new t.Stop(`That signature doesn't check: ${checked.reason}. Nothing was posted.`);
+  const me = membershipOf(c.register, address);
+  if (me && hasSigned(f2, me, currentVersion(f2).version)) throw new t.Stop(`${address} has already joined, and has signed this version.`);
+  await t.yes(`
+Post it for ${address}? It goes on a public register and can't be taken back.`);
+  const r = await postToRelays(f2, { type: "join", address, signature: signature2 });
+  if (!r.ok) throw new t.Stop("No relay took it just now. Your signature is fine. Try again on a better connection.");
+  t.say(`Joined: ${r.accepted} of ${r.total} relays have it.`);
+}
+async function lock(t, link, _more, options) {
+  const { c } = await t.open(link);
+  const f2 = c.crowdlock, network = f2.network, chain = t.chainFor(network, options), cosigner2 = newestCosigner(f2);
+  if (!cosigner2) throw new t.Stop("It hasn't published a co-signer key, so nothing can be locked for it yet.");
+  t.say(`
+Locking for ${f2.name}. Nobody outside the project has reviewed this code yet. The smallest lock that counts is ${t.btc(f2.minimum_counted_lock_sats)}.`);
+  const years = f2.lock_lengths_years.length === 1 ? f2.lock_lengths_years[0] : await t.choose(f2.lock_lengths_years, (y) => `${length2(y)}: opens ${date(lockDate(y, Math.floor(Date.now() / 1e3)))}`, "How long? Which number?");
+  t.say("\nUntil its date you can't touch it. If bitcoin's price halves, you cannot sell. Locking is public and permanent: anybody can see it, and link it to your address.");
+  const words = await t.wordsFor(null, `${HOW}, or press Enter to pay from another wallet`, { blank: true });
+  const remember = (l2) => t.keep((s) => {
+    (s.locks ??= []).push({ crowdlock: f2.declaration.sha256, network, address: l2.address, locktime: l2.locktime, cosignerPubkey: l2.cosignerPubkey });
+  });
+  if (!words) {
+    const member = await t.ask("The address you joined with:");
+    const plan = planLock({ crowdlock: f2, register: c.register, member, years, now: Math.floor(Date.now() / 1e3) });
+    if (!plan.ok) throw new t.Stop(`${plan.reason}. Nothing was done.`);
+    const terms = { address: plan.address, owner_pubkey: plan.ownerPubkey, cosigner_pubkey: plan.cosignerPubkey, locktime: plan.locktime };
+    const line = lockLine(f2.declaration.sha256, terms);
+    t.say(`
+It opens ${date(plan.locktime)}. An ordinary wallet can pay it but can't open it. To take it home you will need this wallet's backup words, here or in the app. ${FIRST}
+
+Sign this in your wallet too, with the same address, so nobody can crowd your lock out:
+
+  ${line}
+`);
+    const signature2 = await t.ask("The signature it gave (Enter to go without):");
+    if (signature2 && !verifyMembership({ address: member, signature: signature2, message: line, hrp: hrpFor(network) }).valid) throw new t.Stop("That signature doesn't check. Nothing was done.");
+    await t.yes("Post the lock's record, and show the address to pay?");
+    remember({ address: plan.address, locktime: plan.locktime, cosignerPubkey: plan.cosignerPubkey });
+    const r2 = await postToRelays(f2, { type: "lock", ...terms, ...signature2 ? { owner_signature: signature2 } : {} });
+    if (!r2.ok) throw new t.Stop("No relay took its record, so the address isn't shown: a lock nobody knows of can't count. Try again on a better connection.");
+    return t.say(`
+Posted to ${r2.accepted} of ${r2.total} relays. Now pay this address, within a few days, from your wallet:
+
+  ${plan.address}
+
+Keep a note of it with your backup words: with both, the lock can always be opened after ${date(plan.locktime)}.`);
+  }
+  const account = accountFromWords(words, network);
+  if (!membershipOf(c.register, account.address)) throw new t.Stop(`This wallet (${account.address}) hasn't joined ${f2.name} yet. Do that first, with "join".`);
+  const waiting2 = await waitingBalance(chain, account.address);
+  const minimum = BigInt(f2.minimum_counted_lock_sats);
+  if (waiting2.confirmed < minimum) throw new t.Stop(`${t.btc(waiting2.confirmed)} is waiting in this wallet, less than the smallest lock that counts. Send bitcoin to ${account.address} and wait for it to confirm.`);
+  const typed = await t.ask(`${t.btc(waiting2.confirmed)} is waiting. How much to lock, in BTC (Enter for all of it):`);
+  const sats = typed ? parseBtc(typed) : waiting2.confirmed;
+  if (sats === null || sats > waiting2.confirmed) throw new t.Stop("That isn't an amount this wallet holds. Nothing was done.");
+  if (sats < minimum) throw new t.Stop(`That is below ${t.btc(minimum)}, so it wouldn't count. Nothing was done.`);
+  const l = lockFor({ account, cosignerPubkey: cosigner2, locktime: lockDate(years, Math.floor(Date.now() / 1e3)) });
+  const tx = await buildLock({ account, chain, lock: l, feeRate: await chain.feeRate(), amount: sats === waiting2.confirmed ? "all" : sats });
+  await t.yes(`
+Lock ${t.btc(tx.sent)} until ${date(l.locktime)}?
+  In: ${l.address}
+  Network fee: ${t.btc(tx.fee)}`);
+  const { record: record2 } = await signedLockRecord(account, f2, { address: l.address, cosigner_pubkey: cosigner2, locktime: l.locktime });
+  remember(l);
+  await chain.broadcast(tx.hex);
+  const r = await postToRelays(f2, record2);
+  t.say(`Locked, in payment ${tx.txid}.
+The lock's address: ${l.address}
+Keep a note of it with your backup words.${r.ok ? ` Its record is on ${r.accepted} of ${r.total} relays, and it counts once it confirms.` : ` No relay took its record just now, so it doesn't count yet. Your bitcoin is safe. Run "record" with the link on a better connection.`}`);
+}
+async function record(t, link) {
+  const { c } = await t.open(link);
+  const f2 = c.crowdlock, account = accountFromWords(await t.wordsFor(null, HOW), f2.network);
+  const known = new Map(locksOnRegister(c.register, account.address, f2).map((l) => [l.address, l]));
+  const mine2 = [...known.values(), ...ownLocks(t, account, f2.network).filter((l) => l.crowdlock === f2.declaration.sha256 && !known.has(l.address))].filter((l) => !l.recordSigned);
+  if (!mine2.length) throw new t.Stop("Every lock this wallet is known to have here already has a signed record.");
+  await t.yes(`
+Sign and post the record${mine2.length === 1 ? "" : "s"} of:
+${mine2.map((l) => `  ${l.address}, until ${date(l.locktime)}`).join("\n")}`);
+  for (const l of mine2) {
+    const { record: signed } = await signedLockRecord(account, f2, { address: l.address, cosigner_pubkey: l.cosignerPubkey, locktime: l.locktime });
+    const r = await postToRelays(f2, signed);
+    t.say(r.ok ? `${l.address}: on ${r.accepted} of ${r.total} relays.` : `${l.address}: no relay took it. Try again on a better connection.`);
+  }
+}
+function ownLocks(t, account, network) {
+  return (t.store().locks ?? []).filter((l) => {
+    try {
+      return l.network === network && lockFor({ account, cosignerPubkey: l.cosignerPubkey, locktime: l.locktime }).address === l.address;
+    } catch {
+      return false;
+    }
+  });
+}
+async function commit(t, link, _more, options) {
+  const { c, load } = await t.open(link);
+  const f2 = c.crowdlock, fp = f2.declaration.sha256, network = f2.network, chain = t.chainFor(network, options);
+  const open2 = c.proposals.filter((p2) => phaseOf(p2) === "gathering");
+  if (!open2.length) throw new t.Stop("No proposal is gathering commitments just now.");
+  const seen = t.store().rules?.[fp] ?? null, moved = rulesChanges(seen, rulesOf(c));
+  if (moved.changed) await t.yes(`
+Its rules have changed since this computer last looked:
+${moved.notes.map((n) => `  ${n}`).join("\n")}
+Ask its founder why before going on. Go on?`);
+  t.keep((s) => {
+    (s.rules ??= {})[fp] = rulesKept(seen, rulesOf(c));
+  });
+  const p = await t.choose(open2, (x) => `${x.title}: ${t.btc(x.target.sats)}, gathering until ${t.day(x.closes)}`, "\nWhich number?");
+  const account = accountFromWords(await t.wordsFor(null, HOW), network), me = membershipOf(c.register, account.address);
+  if (!me) throw new t.Stop(`This wallet (${account.address}) hasn't joined ${f2.name}.`);
+  if (!mayCommitTo(c, me, p)) throw new t.Stop(`This proposal was published under version ${proposalVersion(p, f2)} of the declaration, which this wallet hasn't signed. Run "join" to sign it.`);
+  const { coins, already } = await coinsToCommit({ loaded: c, proposal: p, account, chain, network });
+  if (!coins.length) throw new t.Stop(already ? "Everything this wallet could commit to it is already committed." : `This wallet has no lock on the register that stays shut long enough: past ${t.day(p.settles_by)}, and a week more.`);
+  const pick = coins.length === 1 ? coins[0] : await t.choose(coins, (x) => `${t.btc(x.coin.value)}, locked until ${date(x.lock.locktime)}`, "Which lock? (Run this again for another.) Which number?");
+  const typed = await t.ask(`This lock holds ${t.btc(pick.coin.value)}. How much to commit, in BTC (Enter for all of it):`);
+  const amount = typed ? parseBtc(typed) : "all";
+  if (amount === null || amount !== "all" && amount > BigInt(pick.coin.value)) throw new t.Stop("That isn't an amount this lock holds. Nothing was done.");
+  const made = await buildCommitment({ account, chain, lock: pick.lock, coin: pick.coin, proposalHash: p.hash, destination: p.destination, amount, feeRate: await chain.feeRate(), maxFee: f2.max_commitment_fee });
+  await t.yes(`
+${p.title}
+
+${p.text}
+
+  You commit: ${t.btc(made.committed)}
+  It would pay: ${p.destination}
+  Network fee, paid only if it settles: ${t.btc(made.fee)}${made.remainder > 0n ? `
+  Stays locked, to the same date: ${t.btc(made.remainder)}` : ""}
+  Binding until ${t.day(p.closes)}
+
+A commitment can't be withdrawn. Nothing moves unless the target is reached and the co-signer completes it. Until your lock opens it stays valid, even if the proposal fails, so a dishonest co-signer could still complete it, but only to that seller and for that amount.`);
+  const fresh = await load();
+  if (!fresh.ok) throw new t.Stop("It couldn't be read again just now, so nothing was posted.");
+  const since = rulesChanges(rulesOf(c), rulesOf(fresh));
+  if (since.changed) throw new t.Stop(`Its rules changed just now, so nothing was posted: ${since.notes[0]}`);
+  const v = await checkCommitment({ record: made.record, crowdlock: fresh.crowdlock, proposal: p, destinations: fresh.destinations, chain, network });
+  if (!v.valid) throw new t.Stop(`The commitment didn't pass its own check, so nothing was posted: ${v.reason}`);
+  const r = await postCommitment(f2, { type: "commitment", proposal: p.hash, record: made.record });
+  if (!r.ok) throw new t.Stop("No relay took it just now, so it isn't committed. Try again on a better connection.");
+  t.say(`Committed: ${r.accepted} of ${r.total} relays have it. Nothing has moved.`);
+}
+function findLock({ address, ownerPubkey, cosigners, hrp, now = Math.floor(Date.now() / 1e3) }) {
+  const want = String(address).trim().toLowerCase(), first = Date.UTC(2026, 9, 1) / 1e3;
+  for (const cosignerPubkey of cosigners) for (let t = first; t <= now + 11 * 366 * DAY5; t += DAY5) {
+    try {
+      if (lockAddress({ ownerPubkey, cosignerPubkey, locktime: t }, hrp) === want) return { address: want, locktime: t, cosignerPubkey };
+    } catch {
+      break;
+    }
+  }
+  return null;
+}
+async function home(t, link, _more, options) {
+  let c = null;
+  try {
+    c = (await t.open(link)).c;
+  } catch (e) {
+    if (!(e instanceof t.Stop) || !signedTargetOf(link)) throw e;
+    t.say(`${e.message}
+Going on without it: you will need the lock's address.`);
+  }
+  let network = c?.crowdlock.network;
+  if (!network) network = (await t.ask("Real bitcoin or test bitcoin? (real/test)")).toLowerCase() === "test" ? "testnet4" : "mainnet";
+  const chain = t.chainFor(network, options), account = accountFromWords(await t.wordsFor(null, HOW), network);
+  const cosigners = c ? c.crowdlock.cosigner_keys : [signedTargetOf(link).key];
+  const locks = new Map([...ownLocks(t, account, network), ...c ? locksOnRegister(c.register, account.address, c.crowdlock) : []].map((l) => [l.address, l]));
+  const medianTime = await chain.medianTime(), ready2 = [];
+  const look = async (l) => {
+    const st = await lockState({ chain, lock: l, medianTime, quick: true });
+    if (st.state === "lapsed") ready2.push({ l, sats: st.confirmed });
+    else if (st.confirmed + st.arriving > 0n) t.say(`  ${t.btc(st.confirmed + st.arriving)} in ${l.address}: opens ${date(l.locktime)}`);
+  };
+  t.say("");
+  for (const l of locks.values()) await look(l);
+  while (!ready2.length) {
+    const typed = await t.ask("No lock of this wallet's that has opened was found. If you know one's address, type it (Enter to stop):");
+    if (!typed) throw new t.Stop("Nothing was done.");
+    let l = findLock({ address: typed, ownerPubkey: account.publicKey, cosigners, hrp: hrpFor(network) });
+    if (!l) {
+      const other = (await t.ask("That isn't a lock of this wallet's with the co-signer keys known here. If you know another co-signer key, type it (Enter to stop):")).toLowerCase();
+      l = other ? findLock({ address: typed, ownerPubkey: account.publicKey, cosigners: [other], hrp: hrpFor(network) }) : null;
+      if (!l) throw new t.Stop("It can't be opened with these words. Check the words are the right wallet's, and the address is the lock's.");
+    }
+    await look(l);
+    if (!ready2.length) throw new t.Stop(l.locktime > medianTime ? `That lock is yours. It opens ${date(l.locktime)}, and nothing can open it sooner.` : "That lock is yours, and there is nothing in it.");
+  }
+  const one = ready2.length === 1 ? ready2[0] : await t.choose(ready2, (x) => `${t.btc(x.sats)} in ${x.l.address}`, "Which to take home? (Run this again for another.) Which number?");
+  const to = await t.ask(`${t.btc(one.sats)} can come home. Where to? (Enter for this wallet, ${account.address}):`) || account.address;
+  const tx = await takeHome({ account, chain, lock: one.l, feeRate: await chain.feeRate(), medianTime, to });
+  await t.yes(`
+Send ${t.btc(tx.sent)}
+  To: ${to}
+  Network fee: ${t.btc(tx.fee)}
+It can't be undone.`);
+  await chain.broadcast(tx.hex);
+  t.say(`On its way home, in payment ${tx.txid}.`);
+}
+
+// method/tool/founder.mjs
+var founder_exports = {};
+__export(founder_exports, {
+  attestor: () => attestor,
+  cosigner: () => cosigner,
+  dead: () => dead,
+  destination: () => destination,
+  key: () => key,
+  version: () => version
+});
+import { existsSync, readFileSync } from "node:fs";
+var isAddressOn = (address, network) => {
+  try {
+    address_exports.toOutputScript(address, NETWORKS2[network].network);
+    return true;
+  } catch {
+    return false;
+  }
+};
+var sameKey = (a, b) => a.slice(2) === b.slice(2);
+async function key(t) {
+  t.say("A co-signer key is 12 words of its own, kept on paper only. Best made on a computer that is offline, with nobody watching the screen.");
+  await t.yes("The words will be shown here once. Have a pen and paper ready.");
+  const words = newCosignerWords();
+  t.say(`
+${words.split(" ").map((w, i3) => `${String(i3 + 1).padStart(4)}. ${w}`).join("\n")}
+
+Write them down in order, twice, and keep the two copies apart. Never photograph them or save them on a device.`);
+  await t.ask("Press Enter once they are written down. The screen is then cleared:");
+  if (process.stdout.isTTY) process.stdout.write("\x1B[2J\x1B[3J\x1B[H");
+  if (await t.wordsFor(null, "Now type them back, from the paper") !== words) throw new t.Stop("Those aren't the words that were shown. This key hasn't been used for anything: throw that paper away and make another.");
+  const k = cosignerKeyFromWords(words);
+  t.say(`They match. These are public, and safe to share:
+
+  Its public key:  ${k.publicKey}
+  Its xpub:        ${k.xpub}
+
+Give the xpub where a co-signer key is asked for: hardware wallets need it. The words are not kept here. Close this window when you have finished.`);
+}
+async function cosigner(t, link) {
+  const { c } = await t.open(link);
+  const keys = c.crowdlock.cosigner_keys;
+  t.say(`
+Its co-signer key${keys.length > 1 ? "s, the newest last" : ""}:
+${keys.map((k2) => `  ${k2}`).join("\n")}`);
+  const typed = await t.ask("The new one: its xpub, or its public key:");
+  const xpub = keyFromXpub(typed) ? typed : null, k = xpub ? keyFromXpub(xpub) : typed.toLowerCase();
+  if (!isPublicKey(k)) throw new t.Stop("That isn't a public key or an xpub. Copy it whole from where the key was made.");
+  if (!xpub) t.say("Without its xpub, members with a hardware wallet can't lock. It can be added later with this same command.");
+  const has = keys.some((x) => sameKey(x, k));
+  await t.signInto(c, (prev) => rulesWithCosignerKey(prev, k, xpub), () => t.say(has ? "\nThis Crowdlock already has that key. Its xpub will be added, and nothing else changes." : `
+New locks will use ${k}.
+The present key hands over to it, so the words of both are needed, this once. Locks already made keep counting, and a purchase from them still needs the older key's words: keep its paper. The older key is recorded as retired today, and a lock first paid more than a day after that, naming it, won't count.
+Make sure it isn't the key of a wallet that locks here: one person could then lock and approve alone.`));
+}
+async function attestor(t, link) {
+  const { c } = await t.open(link);
+  const f2 = c.crowdlock;
+  t.say(`
+An attestor approves each address a proposal may pay. It must never be a co-signer's key.
+Its attestors: ${(f2.attestor_keys ?? []).join(", ") || "none yet"}`);
+  const typed = (await t.ask("The new attestor's public key (02\u2026 or 03\u2026), or press Enter to use a wallet's words:")).toLowerCase();
+  const k = typed || accountFromWords(await t.wordsFor(null, "That wallet's backup words"), f2.network).publicKey;
+  if (!isPublicKey(k)) throw new t.Stop("That isn't a public key. Copy it whole: it starts 02 or 03.");
+  if (f2.cosigner_keys.some((x) => sameKey(x, k))) throw new t.Stop("That is a co-signer key. The key that approves where money may go must never be one that can send it there.");
+  const n = (f2.attestor_keys ?? []).length + 1;
+  await t.signInto(c, (prev) => rulesWithAttestorKey(prev, k), () => t.say(`
+Adding ${k} as an attestor.
+From then on a destination needs ${Math.floor(n / 2) + 1} of its ${n} attestor${n === 1 ? "" : "s"}. Once there is a destination, no more attestors can be added.`));
+}
+async function destination(t, link, options) {
+  const { c } = await t.open(link);
+  const f2 = c.crowdlock, network = f2.network, hrp = hrpFor(network), rules2 = attestorsOf(f2, hrp), chain = t.chainFor(network, options);
+  if (!rules2.attestors.length) throw new t.Stop('It has no attestors yet, so nobody can approve a destination. Add one first, with "attestor".');
+  for (const e of c.destinations.entries) t.say(`  ${e.index}. ${e.op === "revoke" ? "Revoked: " : ""}${e.text}: ${e.address}`);
+  const address = await t.ask("\nThe address a purchase would pay. Check it with the seller, not from a message:");
+  if (!isAddressOn(address, network)) throw new t.Stop(`That isn't a ${network === "mainnet" ? "bitcoin" : "test-network"} address. Paste the whole of it.`);
+  const text = await t.ask("Who it belongs to and what it's for:");
+  if (!text || /[|\n]/.test(text)) throw new t.Stop("Say who it belongs to in one line, without the | character.");
+  const { entry } = nextDestination(destinationsOf(c.crowdlock), { address, text });
+  const statement = attestationStatement(entry);
+  t.say(`
+It needs ${rules2.threshold} of these attestors to sign it:
+${rules2.attestors.map((a) => `  ${a}`).join("\n")}
+
+What each signs, exactly:
+
+  ${statement}
+`);
+  const attestations = [];
+  let payer = null;
+  while (attestations.length < rules2.threshold) {
+    const words = await t.wordsFor(null, `Attestor ${attestations.length + 1}'s backup words, or press Enter to sign it in another wallet`, { blank: true });
+    let one;
+    if (words) {
+      const account = accountFromWords(words, network);
+      one = { address: account.address, signature: signStatement(account, statement) };
+      payer ??= account;
+    } else one = { address: await t.ask("The attestor's address:"), signature: await t.ask("The signature that wallet gave:") };
+    if (!rules2.attestors.includes(one.address)) {
+      t.say("That isn't one of its attestors.");
+      continue;
+    }
+    if (attestations.some((a) => a.address === one.address)) {
+      t.say("That attestor has already signed. Another is needed.");
+      continue;
+    }
+    const v = verifyMembership({ ...one, message: statement, hrp });
+    if (!v.valid) {
+      t.say(`That signature doesn't check: ${v.reason}.`);
+      continue;
+    }
+    attestations.push(one);
+  }
+  const attested = { ...entry, attestations };
+  rulesWithAttested(c.crowdlock, attested);
+  t.say("\nNow it is stamped on the chain, so its date can't be faked: a small payment from a wallet back to itself. It costs only the network fee.");
+  let stamp = null;
+  if (payer) try {
+    stamp = await buildStamp({ account: payer, chain, script: stampScript(attested), feeRate: await chain.feeRate() });
+  } catch (e) {
+    t.say(`The attestor's wallet can't pay for it: ${e.message}.`);
+  }
+  if (!stamp) {
+    const account = accountFromWords(await t.wordsFor(null, "The backup words of a wallet with a little bitcoin in it, to pay the fee"), network);
+    stamp = await buildStamp({ account, chain, script: stampScript(attested), feeRate: await chain.feeRate() });
+  }
+  const wait = f2.destination_wait_days;
+  await t.signInto(
+    c,
+    (prev) => rulesWithAttested(prev, { ...attested, stamp: stamp.txid }),
+    () => t.say(
+      `
+Adding ${text}
+       ${entry.address}
+The stamp's network fee: ${t.btc(stamp.fee)}
+A proposal can pay it ${wait ? `${wait} days after` : "once"} the stamp is in a block.`
+    ),
+    { before: async () => {
+      await chain.broadcast(stamp.hex);
+      t.say(`Stamped: ${stamp.txid}`);
+    } }
+  );
+}
+async function version(t, link, [path]) {
+  const { c } = await t.open(link);
+  const current = c.versions[c.versions.length - 1];
+  if (!path || !existsSync(path)) throw new t.Stop(`Give the new version's text file after the link. Start from the present text, so nothing changes that you didn't mean to: "read" prints it.`);
+  const raw = readFileSync(path, "utf8"), text = canonicalise(raw), sha2568 = declarationHash(raw);
+  const reason = await t.ask("Why it is changing, in one line. Every member reads this first:");
+  const problem = versionProblem(c.versions, raw, reason);
+  if (problem) throw new t.Stop(problem);
+  const changes = lineChanges(current.text ?? "", text).filter((x) => x.kind !== "same");
+  await t.signInto(
+    c,
+    (prev) => rulesWithDeclarationVersion(prev, { sha256: sha2568, reason, today: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10) }),
+    () => t.say(
+      `
+Version ${current.version + 1}. What changes:
+
+${changes.map((x) => `${x.kind === "gone" ? "-" : "+"} ${x.text}`).join("\n")}
+
+Why: ${reason}
+
+Every signature and lock stands. New members sign this version, and only members who have signed it can back purchases proposed after this. It can't be undone.`
+    ),
+    { declarations: { [sha2568]: text } }
+  );
+}
+async function dead(t, link, options) {
+  const { c } = await t.open(link);
+  const network = c.crowdlock.network, chain = t.chainFor(network, options), short = [];
+  for (const p2 of c.proposals) {
+    if (!["settling", "over"].includes(phaseOf(p2))) continue;
+    const pile2 = await pileOf({ loaded: c, proposal: p2, chain, network });
+    if (pile2.unreadable || pile2.uncertain) {
+      t.say(`  ${p2.title}: couldn't be checked in full just now, so it is left out.`);
+      continue;
+    }
+    if (!pile2.notice && pile2.sats + pile2.paid + pile2.sent < p2.target.sats) short.push({ p: p2, pile: pile2 });
+  }
+  if (!short.length) throw new t.Stop("No proposal has closed short of its target without a notice, so there is nothing to declare dead.");
+  const { p, pile } = short.length === 1 ? short[0] : await t.choose(short, (x) => x.p.title, "Which number?");
+  t.say(`
+${p.title}
+  Committed: ${t.btc(pile.sats + pile.paid + pile.sent)} of ${t.btc(p.target.sats)}
+
+Nothing has to happen: without the co-signer no commitment can move. A notice tells every member so, and promises you will complete none of them.`);
+  await t.yes("Sign the notice and post it? It can't be taken back.");
+  const words = await t.wordsFor([signerOf(c.crowdlock)]);
+  const notice = signNoticeWith({ words, crowdlock: c.crowdlock, statement: noticeStatement(p.hash), network });
+  const r = await postCommitment(c.crowdlock, { type: "notice", proposal: p.hash, notice });
+  if (!r.ok) throw new t.Stop("Signed, but no relay took it. Try again on a better connection.");
+  t.say(`Posted to ${r.accepted} of ${r.total} relays.`);
+}
+
 // method/tool/crowdlock.mjs
-var HELP = `crowdlock: run a Crowdlock from a computer, without the app
+var HELP = `crowdlock: use or run a Crowdlock from a computer, without the app
 
-  node crowdlock.mjs show <link>              its rules and proposals
-  node crowdlock.mjs start                    start a new one
-  node crowdlock.mjs rules <link> [changes]   change its rules
-  node crowdlock.mjs propose <link>           publish a proposal
-  node crowdlock.mjs complete <link>          complete a funded proposal and send every payment
+For everybody
+  show <link>                  its rules, total and proposals
+  read <link>                  its declaration
 
-<link> is the Crowdlock's own link, as its Share page gives it. Put it in quotes.
+For members
+  join <link>                  sign the declaration, or a new version of it
+  lock <link>                  lock bitcoin
+  commit <link>                commit a lock to a proposal
+  home <link>                  take a lock home once its date has passed
+  record <link>                sign and post your locks' records again
+
+For founders and co-signers
+  key                          make a co-signer key
+  start                        start a Crowdlock
+  rules <link> [changes]       change its rules
+  attestor <link>              add a key that approves destinations
+  destination <link>           add an address a purchase may pay
+  propose <link>               publish a proposal
+  complete <link>              complete a funded proposal and send every payment
+  dead <link>                  declare a proposal that fell short dead
+  cosigner <link>              change the co-signer key
+  version <link> <file>        publish a new version of the declaration
+
+Type "node crowdlock.mjs" before each. <link> is the Crowdlock's own link, as its
+Share page gives it. Put it in quotes.
 
 Changes to its rules, as many as you like:
   fee=2%  minimum=0.002  lengths=1,3  gather=28  settle=14  wait=7
@@ -55099,10 +56680,11 @@ Options:
   --batch <n>            complete: payments sent at a time (25)
   --pause <seconds>      complete: wait between batches (15)
 
-Each job shows what it is about to do and asks before it does it. The
-co-signer key's words are asked for when they are needed and never saved.
-What it keeps is public: the newest signed rules it has seen, in
-${join(homedir(), ".crowdlock.json")}.`;
+Each job shows what it is about to do and asks before it does it. Backup words
+are asked for when they are needed and never saved. Joining and locking also
+work with another wallet, without its words. What this keeps is public: the
+newest signed rules it has seen, and the terms of locks it made, in
+${join2(homedir(), ".crowdlock.json")}.`;
 var Stop = class extends Error {
 };
 var say = (...x) => console.log(...x);
@@ -55139,29 +56721,30 @@ async function yes(question) {
   if ((await ask(`${question}
 Type yes to go ahead:`)).toLowerCase() !== "yes") throw new Stop("Nothing was done.");
 }
-async function wordsFor(keys, what = "The co-signer key's 12 words") {
+async function wordsFor(keys, what = "The co-signer key's 12 words", { blank = false } = {}) {
   for (let go = 0; go < 3; go++) {
     const words = tidyWords(await ask(`${what} (they won't show as you type):`, { secret: true }));
+    if (blank && !words) return null;
     if (!wordsAreValid(words)) {
       say("Those aren't valid backup words. Check the spelling and the order.");
       continue;
     }
     if (keys && !keys.includes(cosignerKeyFromWords(words).publicKey)) {
-      say("Those words don't make this Crowdlock's co-signer key.");
+      say(`Those words don't make this Crowdlock's co-signer key${keys.length === 1 ? `, ${keys[0]}` : ""}.`);
       continue;
     }
     return words;
   }
   throw new Stop("Nothing was done.");
 }
-var STORE = process.env.CROWDLOCK_STORE || join(homedir(), ".crowdlock.json");
+var STORE = process.env.CROWDLOCK_STORE || join2(homedir(), ".crowdlock.json");
 function store() {
-  if (!existsSync(STORE)) return { files: {}, anchors: {}, registers: {} };
+  if (!existsSync2(STORE)) return { files: {}, anchors: {}, registers: {} };
   try {
-    const s = JSON.parse(readFileSync(STORE, "utf8"));
-    return { files: s.files ?? {}, anchors: s.anchors ?? {}, registers: s.registers ?? {} };
+    const s = JSON.parse(readFileSync2(STORE, "utf8"));
+    return { ...s, files: s.files ?? {}, anchors: s.anchors ?? {}, registers: s.registers ?? {} };
   } catch {
-    throw new Stop(`${STORE} can't be read. It holds the newest rules this computer has seen, and nothing secret. Move it aside and try again.`);
+    throw new Stop(`${STORE} can't be read. It holds the newest rules this computer has seen and the terms of locks made on it, and nothing secret. Move it aside, don't delete it, and try again.`);
   }
 }
 function keep(change) {
@@ -55213,7 +56796,7 @@ function connect() {
     }
   });
 }
-function chainFor(network, options) {
+function chainFor2(network, options) {
   const api = options.explorer ?? EXPLORERS[network];
   if (!/^https?:\/\//.test(api ?? "")) throw new Stop(`There is no block explorer for ${network}. Name one with --explorer.`);
   return esploraChain(api, void 0, void 0, { minFee: network === "mainnet" ? 1 : 5, backup: options.explorer ? "" : BACKUP_EXPLORERS[api] ?? "" });
@@ -55231,7 +56814,8 @@ async function open(link) {
   if (!c.ok) throw new Stop(`It couldn't be opened: ${c.problems[0]}`);
   return { c, load };
 }
-async function signInto(c, makeRules, describe) {
+async function signInto(c, makeRules, describe, { declarations = {}, before = async () => {
+} } = {}) {
   const fp = c.crowdlock.declaration.sha256;
   const previous = store().files[fp];
   if (!previous || previous.file.revision !== c.signed.revision) throw new Stop("This computer doesn't hold its newest signed rules. Try again.");
@@ -55242,8 +56826,13 @@ async function signInto(c, makeRules, describe) {
   say(`
 It becomes revision ${previous.file.revision + 1}. If you have changed its rules anywhere else in the last few minutes, stop and run this again.`);
   await yes("Sign it and post it for everybody?");
-  const words = await wordsFor([signer]);
-  const bundle = signFileWith({ file: rules2, previous, anchor: ANCHORS[fp] ?? signer, declarations: previous.declarations, words });
+  const next = signerOf(rules2), handing = next !== signer;
+  const oldWords = await wordsFor([signer], handing ? "The present co-signer key's words" : void 0);
+  const words = handing ? await wordsFor([next], "The new co-signer key's words") : oldWords;
+  const make = () => signFileWith({ file: rules2, previous, anchor: ANCHORS[fp] ?? store().anchors[fp] ?? signer, declarations: { ...previous.declarations, ...declarations }, words, oldWords: handing ? oldWords : null });
+  make();
+  await before();
+  const bundle = make();
   await publish(bundle, previous.file);
 }
 async function publish(bundle, before = null) {
@@ -55279,12 +56868,24 @@ async function show(link, options) {
   say(`
 ${f2.name}  (${f2.network === "mainnet" ? "real bitcoin" : `test bitcoin, ${f2.network}`})`);
   say(`Revision ${c.signed.revision}, signed by ${c.signed.signer}`);
-  for (const [k, [key, label, , write]] of Object.entries(RULES)) say(`  ${k.padEnd(8)} ${label}: ${write(f2[key])}`);
+  for (const [k, [key2, label, , write]] of Object.entries(RULES)) say(`  ${k.padEnd(8)} ${label}: ${write(f2[key2])}`);
   say(`  Members: ${c.register.members.length}. Locks on the register: ${c.register.locks.length}. Destinations: ${c.destinations.entries.length}.`);
+  try {
+    const x = await committedTotal(c);
+    say(`  Locked: ${btc2(x.sats)} in ${x.locks} lock${x.locks === 1 ? "" : "s"} that count${x.locks === 1 ? "s" : ""}, by ${x.members} member${x.members === 1 ? "" : "s"}.`);
+  } catch {
+    say("  Locked: couldn't be read from the chain just now.");
+  }
+  try {
+    const x = await coSignerRecord(c);
+    say(`  Released early by the co-signer: ${x.releases.length || "none"}${x.unreadable ? ` (${x.unreadable} couldn't be checked)` : ""}.`);
+  } catch {
+    say("  Released early by the co-signer: couldn't be checked just now.");
+  }
   if (!c.proposals.length) return say("No proposals.");
   say("\nProposals, newest first:");
   for (const p of [...c.proposals].reverse()) {
-    const pile = await pileOf({ loaded: c, proposal: p, chain: chainFor(f2.network, options), network: f2.network });
+    const pile = await pileOf({ loaded: c, proposal: p, chain: chainFor2(f2.network, options), network: f2.network });
     say(`  ${p.title}: ${status(p, pile)}`);
   }
 }
@@ -55304,26 +56905,27 @@ async function start() {
   const name = await ask("Its name:"), about = await ask("What it's for, in one sentence:"), title = await ask("The declaration's title (no brackets):");
   const path = await ask("The declaration, as a plain text file. Its path (leave empty for a file to fill in):");
   if (!path) {
-    if (existsSync("declaration.txt")) throw new Stop("There is already a declaration.txt here. Give its path instead.");
+    if (existsSync2("declaration.txt")) throw new Stop("There is already a declaration.txt here. Give its path instead.");
     writeFileSync("declaration.txt", declarationSkeleton(title || void 0));
     throw new Stop("Wrote declaration.txt here, with the parts every declaration needs. Fill it in, then run this again.");
   }
-  if (!existsSync(path)) throw new Stop(`There is no file at ${path}. Nothing was done.`);
+  if (!existsSync2(path)) throw new Stop(`There is no file at ${path}. Nothing was done.`);
   const minimum = network === "mainnet" ? parseBtc(await ask("The smallest lock that counts, in BTC (0.002 is usual):")) : 10000n;
   if (minimum === null) throw new Stop("That isn't an amount in BTC. Nothing was done.");
-  say("\nIt needs a co-signer key of its own: 12 words made for this and nothing else, on paper. Never use a wallet's words.");
+  say(`
+It needs a co-signer key of its own: 12 words made for this and nothing else, on paper ("key" makes one). Never use a wallet's words.`);
   const words = await wordsFor(null);
-  const key = cosignerKeyFromWords(words);
+  const key2 = cosignerKeyFromWords(words);
   const built = buildCrowdlock({
     name,
     about,
     title,
-    declarationText: readFileSync(path, "utf8"),
+    declarationText: readFileSync2(path, "utf8"),
     network,
     minimumSats: Number(minimum),
     testCopy: false,
-    cosignerPubkey: key.xpub,
-    testCosignerPubkey: key.xpub,
+    cosignerPubkey: key2.xpub,
+    testCosignerPubkey: key2.xpub,
     siteBase: "https://crowdlock.org/open/",
     today: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10)
   });
@@ -55337,7 +56939,7 @@ async function start() {
 ${file.name}
   ${file.about}`);
   for (const [, [k, label, , write]] of Object.entries(RULES)) if (k !== "name" && k !== "about") say(`  ${label}: ${write(file[k])}`);
-  say(`  Co-signer key: ${key.publicKey}
+  say(`  Co-signer key: ${key2.publicKey}
 
 The declaration can never be changed, only followed by a new version. This is what members will sign:
 
@@ -55368,7 +56970,7 @@ async function rules(link, changes) {
     new: ${r[3](v)}`);
   }
   if (!changes.length) {
-    for (const [k, [key, label, , write]] of Object.entries(RULES)) say(`  ${k.padEnd(8)} ${label}: ${write(now[key])}`);
+    for (const [k, [key2, label, , write]] of Object.entries(RULES)) say(`  ${k.padEnd(8)} ${label}: ${write(now[key2])}`);
     return say("\nNothing was changed. Add what to change, like fee=2%");
   }
   await signInto(c, (prev) => rulesWithSettings(prev, next), () => say(`
@@ -55384,17 +56986,17 @@ async function choose(list, write, question) {
 }
 async function propose(link, _changes, options) {
   const { c } = await open(link);
-  const chain = chainFor(c.crowdlock.network, options);
+  const chain = chainFor2(c.crowdlock.network, options);
   const adds = c.destinations.entries.filter((e) => e.op === "add");
   const stamps = Object.assign({}, ...await Promise.all(adds.map((e) => stampsFor([e], [e.address], (id) => chain.tx(id)))));
   const usable = usableDestinations(c, stamps);
-  if (!usable.length) throw new Stop("No destination is ready, so there is nowhere for a proposal to pay. A destination is added and attested in the Crowdlock app, then waits.");
+  if (!usable.length) throw new Stop("No destination is ready, so there is nowhere for a proposal to pay. Add one with the destination command. It then waits before a proposal can use it.");
   say("\nWho does it pay? Check the address with the seller, not from a message.");
   const to = await choose(usable, (e) => `${e.text}
      ${e.address}`, "Which number?");
   const title = await ask("Title:");
   const path = await ask("What is being bought, from whom and why: type it, or give a text file's path:");
-  const text = path && path.length < 300 && existsSync(path) ? readFileSync(path, "utf8") : path;
+  const text = path && path.length < 300 && existsSync2(path) ? readFileSync2(path, "utf8") : path;
   const r = draftProposal(c.crowdlock, {
     title,
     text,
@@ -55424,7 +57026,7 @@ Once published it can't be changed.`
 }
 async function complete(link, _changes, options) {
   const { c, load } = await open(link);
-  const network = c.crowdlock.network, chain = chainFor(network, options);
+  const network = c.crowdlock.network, chain = chainFor2(network, options);
   say("Checking what is committed to each open proposal\u2026");
   const open_ = [];
   for (const p2 of c.proposals) {
@@ -55437,8 +57039,13 @@ async function complete(link, _changes, options) {
   const { p, pile } = open_.length === 1 ? open_[0] : await choose(open_, (x) => x.p.title, "Which number?");
   if (pile.unreadable || pile.uncertain) throw new Stop(`
 Nothing can be completed: ${pile.unreadable ?? "some commitments or payments couldn't be checked just now"}. Try again in a few minutes.`);
-  const { settled, take, sum, low } = planFor(pile, p.target.sats);
-  if (sum < p.target.sats) throw new Stop(`
+  let using = null;
+  for (const k of planFor(pile, p.target.sats).needs.length > 1 ? c.crowdlock.cosigner_keys.filter((x) => pile.good.some((g) => g.record.lock.cosigner_pubkey === x)) : []) {
+    if ((await ask(`Some of these locks name co-signer key ${k}. Do you have its words? (yes/no)`)).toLowerCase() !== "yes") using = (using ?? c.crowdlock.cosigner_keys).filter((x) => x !== k);
+  }
+  const { settled, take, sum, low, without } = planFor(pile, p.target.sats, { keys: using });
+  if (sum < p.target.sats) throw new Stop(without ? `
+Nothing can be completed: without the ${without} commitment${without === 1 ? "" : "s"} that need${without === 1 ? "s" : ""} the other key, the target isn't reached.` : `
 Nothing can be completed: ${low} commitment${low === 1 ? " pays" : "s pay"} a lower fee than the network takes today, and without ${low === 1 ? "it" : "them"} the target isn't reached. Fees may fall before settling ends.`);
   say(`
 ${p.title}
@@ -55446,7 +57053,7 @@ ${p.title}
   Target: ${btc2(p.target.sats)}${settled ? `
   Already sent: ${btc2(settled)}` : ""}
   To complete: ${take.length} commitment${take.length === 1 ? "" : "s"}, oldest first, coming to ${btc2(sum - settled)}
-  Held in reserve: ${pile.good.length - low - take.length}${low ? `
+  Held in reserve: ${pile.good.length - low - without - take.length}${low ? `
   Left out, paying a lower fee than the network takes today: ${low}` : ""}
   Settles by ${day2(p.settles_by)}`);
   await yes("\nThis completes them and sends the bitcoin to the seller. It can't be undone. Do it only if the proposal is genuine.");
@@ -55454,9 +57061,14 @@ ${p.title}
     load,
     proposal: p,
     take,
+    keys: using,
     chain,
     network,
-    words: () => wordsFor(c.crowdlock.cosigner_keys),
+    words: async (needed) => {
+      const all = [];
+      for (const k of needed) all.push(await wordsFor([k], needed.length > 1 ? `The words of co-signer key ${k}` : void 0));
+      return all;
+    },
     options: { batch: options.batch, pause: options.pause * 1e3 },
     onProgress: (x) => {
       if (x.waiting || x.sent === x.of) say(`  Sent ${x.sent} of ${x.of}${x.waiting ? ", waiting a moment" : ""}`);
@@ -55465,6 +57077,7 @@ ${p.title}
   if (!r.ok) throw new Stop(r.text);
   say(r.text);
 }
+var kit = { Stop, ask, btc: btc2, chainFor: chainFor2, choose, day: day2, keep, open, say, signInto, store, wordsFor, yes };
 async function main(argv) {
   const options = { explorer: null, batch: 25, pause: 15 }, rest = [];
   for (let i3 = 0; i3 < argv.length; i3++) {
@@ -55478,7 +57091,14 @@ async function main(argv) {
     else rest.push(a);
   }
   const [job, link, ...changes] = rest;
-  const jobs = { show: () => show(link, options), start, rules: () => rules(link, changes), propose: () => propose(link, changes, options), complete: () => complete(link, changes, options) };
+  const jobs = {
+    show: () => show(link, options),
+    start,
+    rules: () => rules(link, changes),
+    propose: () => propose(link, changes, options),
+    complete: () => complete(link, changes, options),
+    ...Object.fromEntries([...Object.entries(member_exports), ...Object.entries(founder_exports)].filter(([k]) => k !== "findLock").map(([k, f2]) => [k, () => f2(kit, link, changes, options)]))
+  };
   if (!Object.hasOwn(jobs, job ?? "")) {
     say(HELP);
     if (job && job !== "--help" && job !== "help") process.exitCode = 1;

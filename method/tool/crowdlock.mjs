@@ -1,16 +1,16 @@
 #!/usr/bin/env node
-// A founder's and co-signer's jobs from a computer, without the Crowdlock app:
-// starting a Crowdlock, changing its rules, publishing a proposal, and
-// completing a funded one.
+// Everything the Crowdlock app does, from a computer: a member's jobs
+// (member.mjs), and a founder's and co-signer's (founder.mjs and here).
 //
 // It is the app's own code with questions in a terminal in place of screens:
 // the wallet module (app/src/wallet), the loader (app/src/crowdlocks.mjs) and
 // the co-signer's jobs (app/src/cosigning.mjs). Nothing here handles a key,
 // signs or builds a transaction itself.
 //
-// The co-signer key's words are asked for when they are needed, not shown as
-// they are typed, and never saved, printed or sent anywhere. They are never
-// taken from the command line, where a computer keeps a history.
+// Backup words, a wallet's or a co-signer key's, are asked for when they are
+// needed, not shown as they are typed, and never saved, printed or sent
+// anywhere. (Only making a new co-signer key shows words: the new key's, once.)
+// They are never taken from the command line, where a computer keeps a history.
 //
 // Published as one file, get/tool/crowdlock.mjs, built by build.mjs.
 
@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { useWebSocketImplementation } from "nostr-tools/relay";
 import { buildCrowdlock, declarationSkeleton } from "../../app/src/start.mjs";
-import { loadCrowdlock, connectSignedFiles, signedTargetOf, fileUrlFromOpenLink, signedLinksFor, idFor, rulesWithSettings, rulesWithProposal, ANCHORS, DEFAULT_RELAYS } from "../../app/src/crowdlocks.mjs";
+import { loadCrowdlock, connectSignedFiles, signedTargetOf, fileUrlFromOpenLink, signedLinksFor, idFor, rulesWithSettings, rulesWithProposal, committedTotal, coSignerRecord, ANCHORS, DEFAULT_RELAYS } from "../../app/src/crowdlocks.mjs";
 import { cosignerKeyFromWords, signFileWith, tidyWords, wordsAreValid } from "../../app/src/wallet/core.mjs";
 import { esploraChain, EXPLORERS, BACKUP_EXPLORERS } from "../../app/src/wallet/esplora.mjs";
 import { fetchSignedFiles, fetchRecords, repostRecords, postSignedFile } from "../../app/src/relays.mjs";
@@ -28,16 +28,36 @@ import { draftProposal, usableDestinations, pileOf, settleProposal, parseBtc, mi
 import { planFor } from "../js/pile.mjs";
 import { stampsFor, phaseOf } from "../js/proposals.mjs";
 import { signerOf } from "../js/rulebook.mjs";
+import * as member from "./member.mjs";
+import * as founder from "./founder.mjs";
 
-const HELP = `crowdlock: run a Crowdlock from a computer, without the app
+const HELP = `crowdlock: use or run a Crowdlock from a computer, without the app
 
-  node crowdlock.mjs show <link>              its rules and proposals
-  node crowdlock.mjs start                    start a new one
-  node crowdlock.mjs rules <link> [changes]   change its rules
-  node crowdlock.mjs propose <link>           publish a proposal
-  node crowdlock.mjs complete <link>          complete a funded proposal and send every payment
+For everybody
+  show <link>                  its rules, total and proposals
+  read <link>                  its declaration
 
-<link> is the Crowdlock's own link, as its Share page gives it. Put it in quotes.
+For members
+  join <link>                  sign the declaration, or a new version of it
+  lock <link>                  lock bitcoin
+  commit <link>                commit a lock to a proposal
+  home <link>                  take a lock home once its date has passed
+  record <link>                sign and post your locks' records again
+
+For founders and co-signers
+  key                          make a co-signer key
+  start                        start a Crowdlock
+  rules <link> [changes]       change its rules
+  attestor <link>              add a key that approves destinations
+  destination <link>           add an address a purchase may pay
+  propose <link>               publish a proposal
+  complete <link>              complete a funded proposal and send every payment
+  dead <link>                  declare a proposal that fell short dead
+  cosigner <link>              change the co-signer key
+  version <link> <file>        publish a new version of the declaration
+
+Type "node crowdlock.mjs" before each. <link> is the Crowdlock's own link, as its
+Share page gives it. Put it in quotes.
 
 Changes to its rules, as many as you like:
   fee=2%  minimum=0.002  lengths=1,3  gather=28  settle=14  wait=7
@@ -48,9 +68,10 @@ Options:
   --batch <n>            complete: payments sent at a time (25)
   --pause <seconds>      complete: wait between batches (15)
 
-Each job shows what it is about to do and asks before it does it. The
-co-signer key's words are asked for when they are needed and never saved.
-What it keeps is public: the newest signed rules it has seen, in
+Each job shows what it is about to do and asks before it does it. Backup words
+are asked for when they are needed and never saved. Joining and locking also
+work with another wallet, without its words. What this keeps is public: the
+newest signed rules it has seen, and the terms of locks it made, in
 ${join(homedir(), ".crowdlock.json")}.`;
 
 // ---- Talking -----------------------------------------------------------------
@@ -85,11 +106,12 @@ async function yes(question) {
   if ((await ask(`${question}\nType yes to go ahead:`)).toLowerCase() !== "yes") throw new Stop("Nothing was done.");
 }
 /** The words of one of these keys, checked before they are used. */
-async function wordsFor(keys, what = "The co-signer key's 12 words") {
+async function wordsFor(keys, what = "The co-signer key's 12 words", { blank = false } = {}) {
   for (let go = 0; go < 3; go++) {
     const words = tidyWords(await ask(`${what} (they won't show as you type):`, { secret: true }));
+    if (blank && !words) return null;
     if (!wordsAreValid(words)) { say("Those aren't valid backup words. Check the spelling and the order."); continue; }
-    if (keys && !keys.includes(cosignerKeyFromWords(words).publicKey)) { say("Those words don't make this Crowdlock's co-signer key."); continue; }
+    if (keys && !keys.includes(cosignerKeyFromWords(words).publicKey)) { say(`Those words don't make this Crowdlock's co-signer key${keys.length === 1 ? `, ${keys[0]}` : ""}.`); continue; }
     return words;
   }
   throw new Stop("Nothing was done.");
@@ -100,8 +122,8 @@ async function wordsFor(keys, what = "The co-signer key's 12 words") {
 const STORE = process.env.CROWDLOCK_STORE || join(homedir(), ".crowdlock.json");
 function store() {
   if (!existsSync(STORE)) return { files: {}, anchors: {}, registers: {} };
-  try { const s = JSON.parse(readFileSync(STORE, "utf8")); return { files: s.files ?? {}, anchors: s.anchors ?? {}, registers: s.registers ?? {} }; }
-  catch { throw new Stop(`${STORE} can't be read. It holds the newest rules this computer has seen, and nothing secret. Move it aside and try again.`); }
+  try { const s = JSON.parse(readFileSync(STORE, "utf8")); return { ...s, files: s.files ?? {}, anchors: s.anchors ?? {}, registers: s.registers ?? {} }; }
+  catch { throw new Stop(`${STORE} can't be read. It holds the newest rules this computer has seen and the terms of locks made on it, and nothing secret. Move it aside, don't delete it, and try again.`); }
 }
 function keep(change) {
   const s = store(); change(s);
@@ -155,8 +177,13 @@ async function open(link) {
   return { c, load };
 }
 
-/** Sign the next revision of a Crowdlock's rules and post it. */
-async function signInto(c, makeRules, describe) {
+/**
+ * Sign the next revision of a Crowdlock's rules and post it. If the change makes
+ * another key the newest co-signer key, the present one hands over first, so both
+ * keys' words are asked for. `before` runs once everything has been agreed and
+ * the words are in hand, just before signing.
+ */
+async function signInto(c, makeRules, describe, { declarations = {}, before = async () => {} } = {}) {
   const fp = c.crowdlock.declaration.sha256;
   const previous = store().files[fp];
   if (!previous || previous.file.revision !== c.signed.revision) throw new Stop("This computer doesn't hold its newest signed rules. Try again.");
@@ -168,8 +195,13 @@ async function signInto(c, makeRules, describe) {
   describe();
   say(`\nIt becomes revision ${previous.file.revision + 1}. If you have changed its rules anywhere else in the last few minutes, stop and run this again.`);
   await yes("Sign it and post it for everybody?");
-  const words = await wordsFor([signer]);
-  const bundle = signFileWith({ file: rules, previous, anchor: ANCHORS[fp] ?? signer, declarations: previous.declarations, words });
+  const next = signerOf(rules), handing = next !== signer;
+  const oldWords = await wordsFor([signer], handing ? "The present co-signer key's words" : undefined);
+  const words = handing ? await wordsFor([next], "The new co-signer key's words") : oldWords;
+  const make = () => signFileWith({ file: rules, previous, anchor: ANCHORS[fp] ?? store().anchors[fp] ?? signer, declarations: { ...previous.declarations, ...declarations }, words, oldWords: handing ? oldWords : null });
+  make(); // it signs and checks, so nothing below can be for nothing
+  await before();
+  const bundle = make();
   await publish(bundle, previous.file);
 }
 async function publish(bundle, before = null) {
@@ -208,6 +240,10 @@ async function show(link, options) {
   say(`Revision ${c.signed.revision}, signed by ${c.signed.signer}`);
   for (const [k, [key, label, , write]] of Object.entries(RULES)) say(`  ${k.padEnd(8)} ${label}: ${write(f[key])}`);
   say(`  Members: ${c.register.members.length}. Locks on the register: ${c.register.locks.length}. Destinations: ${c.destinations.entries.length}.`);
+  try { const x = await committedTotal(c); say(`  Locked: ${btc(x.sats)} in ${x.locks} lock${x.locks === 1 ? "" : "s"} that count${x.locks === 1 ? "s" : ""}, by ${x.members} member${x.members === 1 ? "" : "s"}.`); }
+  catch { say("  Locked: couldn't be read from the chain just now."); }
+  try { const x = await coSignerRecord(c); say(`  Released early by the co-signer: ${x.releases.length || "none"}${x.unreadable ? ` (${x.unreadable} couldn't be checked)` : ""}.`); }
+  catch { say("  Released early by the co-signer: couldn't be checked just now."); }
   if (!c.proposals.length) return say("No proposals.");
   say("\nProposals, newest first:");
   for (const p of [...c.proposals].reverse()) {
@@ -239,7 +275,7 @@ async function start() {
   if (!existsSync(path)) throw new Stop(`There is no file at ${path}. Nothing was done.`);
   const minimum = network === "mainnet" ? parseBtc(await ask("The smallest lock that counts, in BTC (0.002 is usual):")) : 10000n;
   if (minimum === null) throw new Stop("That isn't an amount in BTC. Nothing was done.");
-  say("\nIt needs a co-signer key of its own: 12 words made for this and nothing else, on paper. Never use a wallet's words.");
+  say("\nIt needs a co-signer key of its own: 12 words made for this and nothing else, on paper (\"key\" makes one). Never use a wallet's words.");
   const words = await wordsFor(null);
   const key = cosignerKeyFromWords(words);
   const built = buildCrowdlock({
@@ -290,7 +326,7 @@ async function propose(link, _changes, options) {
   const adds = c.destinations.entries.filter((e) => e.op === "add");
   const stamps = Object.assign({}, ...(await Promise.all(adds.map((e) => stampsFor([e], [e.address], (id) => chain.tx(id))))));
   const usable = usableDestinations(c, stamps);
-  if (!usable.length) throw new Stop("No destination is ready, so there is nowhere for a proposal to pay. A destination is added and attested in the Crowdlock app, then waits.");
+  if (!usable.length) throw new Stop("No destination is ready, so there is nowhere for a proposal to pay. Add one with the destination command. It then waits before a proposal can use it.");
   say("\nWho does it pay? Check the address with the seller, not from a message.");
   const to = await choose(usable, (e) => `${e.text}\n     ${e.address}`, "Which number?");
   const title = await ask("Title:");
@@ -323,18 +359,28 @@ async function complete(link, _changes, options) {
   if (!open_.length) throw new Stop("\nNo open proposal has reached its target with payments still to send, so there is nothing to complete.");
   const { p, pile } = open_.length === 1 ? open_[0] : await choose(open_, (x) => x.p.title, "Which number?");
   if (pile.unreadable || pile.uncertain) throw new Stop(`\nNothing can be completed: ${pile.unreadable ?? "some commitments or payments couldn't be checked just now"}. Try again in a few minutes.`);
-  const { settled, take, sum, low } = planFor(pile, p.target.sats);
-  if (sum < p.target.sats) throw new Stop(`\nNothing can be completed: ${low} commitment${low === 1 ? " pays" : "s pay"} a lower fee than the network takes today, and without ${low === 1 ? "it" : "them"} the target isn't reached. Fees may fall before settling ends.`);
-  say(`\n${p.title}\n  Pays: ${p.destination}\n  Target: ${btc(p.target.sats)}${settled ? `\n  Already sent: ${btc(settled)}` : ""}\n  To complete: ${take.length} commitment${take.length === 1 ? "" : "s"}, oldest first, coming to ${btc(sum - settled)}\n  Held in reserve: ${pile.good.length - low - take.length}${low ? `\n  Left out, paying a lower fee than the network takes today: ${low}` : ""}\n  Settles by ${day(p.settles_by)}`);
+  // A lock can only be completed with the co-signer key it names. If the key has
+  // been changed, some may name an older one, whose words may be lost.
+  let using = null;
+  for (const k of planFor(pile, p.target.sats).needs.length > 1 ? c.crowdlock.cosigner_keys.filter((x) => pile.good.some((g) => g.record.lock.cosigner_pubkey === x)) : []) {
+    if ((await ask(`Some of these locks name co-signer key ${k}. Do you have its words? (yes/no)`)).toLowerCase() !== "yes") using = (using ?? c.crowdlock.cosigner_keys).filter((x) => x !== k);
+  }
+  const { settled, take, sum, low, without } = planFor(pile, p.target.sats, { keys: using });
+  if (sum < p.target.sats) throw new Stop(without ? `\nNothing can be completed: without the ${without} commitment${without === 1 ? "" : "s"} that need${without === 1 ? "s" : ""} the other key, the target isn't reached.` : `\nNothing can be completed: ${low} commitment${low === 1 ? " pays" : "s pay"} a lower fee than the network takes today, and without ${low === 1 ? "it" : "them"} the target isn't reached. Fees may fall before settling ends.`);
+  say(`\n${p.title}\n  Pays: ${p.destination}\n  Target: ${btc(p.target.sats)}${settled ? `\n  Already sent: ${btc(settled)}` : ""}\n  To complete: ${take.length} commitment${take.length === 1 ? "" : "s"}, oldest first, coming to ${btc(sum - settled)}\n  Held in reserve: ${pile.good.length - low - without - take.length}${low ? `\n  Left out, paying a lower fee than the network takes today: ${low}` : ""}\n  Settles by ${day(p.settles_by)}`);
   await yes("\nThis completes them and sends the bitcoin to the seller. It can't be undone. Do it only if the proposal is genuine.");
   const r = await settleProposal({
-    load, proposal: p, take, chain, network, words: () => wordsFor(c.crowdlock.cosigner_keys),
+    load, proposal: p, take, keys: using, chain, network,
+    words: async (needed) => { const all = []; for (const k of needed) all.push(await wordsFor([k], needed.length > 1 ? `The words of co-signer key ${k}` : undefined)); return all; },
     options: { batch: options.batch, pause: options.pause * 1000 },
     onProgress: (x) => { if (x.waiting || x.sent === x.of) say(`  Sent ${x.sent} of ${x.of}${x.waiting ? ", waiting a moment" : ""}`); },
   });
   if (!r.ok) throw new Stop(r.text);
   say(r.text);
 }
+
+// What the jobs in member.mjs and founder.mjs work with.
+const kit = { Stop, ask, btc, chainFor, choose, day, keep, open, say, signInto, store, wordsFor, yes };
 
 // ---- Starting up --------------------------------------------------------------------
 
@@ -351,7 +397,8 @@ async function main(argv) {
     else rest.push(a);
   }
   const [job, link, ...changes] = rest;
-  const jobs = { show: () => show(link, options), start, rules: () => rules(link, changes), propose: () => propose(link, changes, options), complete: () => complete(link, changes, options) };
+  const jobs = { show: () => show(link, options), start, rules: () => rules(link, changes), propose: () => propose(link, changes, options), complete: () => complete(link, changes, options),
+    ...Object.fromEntries([...Object.entries(member), ...Object.entries(founder)].filter(([k]) => k !== "findLock").map(([k, f]) => [k, () => f(kit, link, changes, options)])) };
   if (!Object.hasOwn(jobs, job ?? "")) { say(HELP); if (job && job !== "--help" && job !== "help") process.exitCode = 1; return; }
   // Words typed after a command would stay in the computer's history.
   if ([1, 2].some((n) => wordsAreValid(tidyWords(rest.slice(n).join(" "))))) throw new Stop("Never put the words after the command: your computer keeps a list of what you typed. Clear that list, and run it again with only the link.");

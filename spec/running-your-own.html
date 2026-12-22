@@ -65,7 +65,7 @@ will be another, with its own name and its own declaration.</p>
 a mechanism: how a crowd of strangers can commit money towards buying something,
 with nobody ever holding anybody else&#39;s money, and no way for anyone to be made
 to pay.</p>
-<p>Write your own declaration. Keep the six.</p>
+<p>Write your own declaration. Keep the seven.</p>
 <h2 id="what-crowdlock-is-for">What Crowdlock is for</h2>
 <p><strong>A crowd buying an asset it intends to hold permanently and never take income
 from, without a custodian.</strong></p>
@@ -126,7 +126,7 @@ will read it.</p>
 <p>The general documents are written against parameters rather than fixed
 numbers. Publish your values for all of these <strong>in one file, signed by your
 co-signer key</strong> (<code>signed-file.md</code>), and your instance is fully specified. The
-Crowdlock app writes the file, signs it and posts it to your relays. <strong>That
+Crowdlock app or the command-line tool writes the file, signs it and posts it to your relays. <strong>That
 signed file is the only thing that says what your rules are.</strong> A website is
 yours to have, to explain and to invite people, but no software takes a rule from
 one.</p>
@@ -142,6 +142,7 @@ one.</p>
 <tr><td><code>minimum_counted_lock_sats</code></td><td>Below this, a lock does not count towards the total</td><td>200,000</td></tr>
 <tr><td><code>cosigner_keys</code></td><td>Public keys for the lock&#39;s purchase exit</td><td><strong>Not yet chosen</strong> — an empty list</td></tr>
 <tr><td><code>cosigner_xpubs</code></td><td><em>Optional.</em> Each co-signer key&#39;s xpub, so members with a hardware wallet can lock (see below). Each must stand for one of <code>cosigner_keys</code></td><td>Left out</td></tr>
+<tr><td><code>cosigner_retired</code></td><td><em>Optional.</em> For each older co-signer key, the time (Unix seconds) it stopped being the one new locks use. A lock first paid after that, naming it, doesn&#39;t count. The app and the command-line tool write it when a key is changed, and never change it</td><td>Written with its next revision</td></tr>
 <tr><td><code>gathering_window_max_days</code></td><td>Longest a proposal may gather; each proposal chooses within it. Your choice; we recommend 28, long enough to reach supporters who only look now and then</td><td>28</td></tr>
 <tr><td><code>settlement_window_max_days</code></td><td>Longest settlement may take after that. Your choice; we recommend 14, room to pace the sending</td><td>14</td></tr>
 <tr><td><code>destination_wait_days</code></td><td>How long a destination must be public before a proposal may name it. Your choice; we recommend at least 7 on real bitcoin. A test copy may use 0</td><td>7</td></tr>
@@ -172,10 +173,11 @@ about it belongs to any one program, so make it whichever way you trust:</p>
 <li><strong>The Crowdlock app</strong>, under <em>Make a co-signer key</em>.</li>
 <li><strong><code>method/cosigner/generate.mjs</code></strong> in this repository, on a computer that is
 offline.</li>
+<li><strong>The command-line tool</strong>, <code>node crowdlock.mjs key</code>.</li>
 <li><strong>Sparrow or Electrum</strong>: make a new native segwit wallet, write down its
 words, and take the public key of its first receiving address.</li>
 </ul>
-<p>The same words give the same key in all three — the app&#39;s tests check this
+<p>The same words give the same key in all of them — the app&#39;s tests check this
 against the published BIP84 example. Publish only the public key, in
 <code>cosigner_keys</code>. The words go on paper, twice, one copy kept away from the
 other; they are never saved on a device.</p>
@@ -194,24 +196,36 @@ wallet&#39;s own key, and a lock refuses a co-signer that is its owner.</p>
 already signed, to destinations already attested — nothing else. It cannot
 take or keep anybody&#39;s money. Lose it and no purchase can happen, but every
 lock still goes home on its date. Signing, when a proposal is funded, can be
-done the same three ways, because commitments are standard partially signed
+done with the app or the command-line tool, or by any program that signs, because commitments are standard partially signed
 transactions in the published format.</p>
 <h2 id="without-the-app-or-with-your-own">Without the app, or with your own</h2>
 <p>The app is one program that follows these documents. Nothing in the method asks
 which program somebody used, so anybody may write another, for one Crowdlock or
 for all of them, and its members, locks and commitments count the same.</p>
+<p><strong>The command-line tool does every job the app does</strong>: one file,
+<a href="https://crowdlock.org/get/tool/">https://crowdlock.org/get/tool/</a>, that needs only Node. For software of your own,
+the last column is the code it calls.</p>
 <div class="scroller"><table>
-<thead><tr><th>Job</th><th>Without the app</th></tr></thead>
+<thead><tr><th>Job</th><th>The tool</th><th>Another way</th><th>In code</th></tr></thead>
 <tbody>
-<tr><td>Join</td><td>Any wallet that signs a Bitcoin message with a <code>bc1q</code> address</td></tr>
-<tr><td>Lock</td><td>Any wallet can pay a lock&#39;s address. <code>method/js/lockplan.mjs</code> works the address out</td></tr>
-<tr><td>Take it home</td><td><code>takeHome</code> in <code>app/src/wallet/locks.mjs</code>, or <code>buildSpend</code> in <code>method/lock/lock.mjs</code>. The spend is a standard one, but no other wallet has been shown to make it</td></tr>
-<tr><td>Commit</td><td><code>buildCommitment</code> in <code>method/lock/commitment.mjs</code></td></tr>
-<tr><td>Read a Crowdlock, its register and its totals</td><td><code>method/js/rulebook.mjs</code>, <code>rebuild.mjs</code>, <code>counted.mjs</code>, <code>pile.mjs</code></td></tr>
-<tr><td>Make a co-signer key</td><td><code>method/cosigner/generate.mjs</code>, Sparrow or Electrum</td></tr>
-<tr><td>Start one, change its rules, publish a proposal, complete a funded one</td><td>The command-line tool, <code>get/tool/crowdlock.mjs</code> (<a href="https://crowdlock.org/get/tool/">https://crowdlock.org/get/tool/</a>)</td></tr>
-<tr><td>Add a destination, a co-signer key or an attestor key</td><td>The <code>rulesWith…</code> functions in <code>app/src/crowdlocks.mjs</code> and <code>signFileWith</code>. <strong>No ready-made tool outside the app yet</strong></td></tr>
+<tr><td>Read a Crowdlock, its total and the co-signer&#39;s record</td><td><code>show</code>, <code>read</code></td><td></td><td><code>rulebook.mjs</code>, <code>rebuild.mjs</code>, <code>counted.mjs</code>, <code>pile.mjs</code>, <code>release.mjs</code> in <code>method/js</code></td></tr>
+<tr><td>Join, or sign a new version</td><td><code>join</code></td><td>Sign the line in any wallet that signs messages with a <code>bc1q</code> address, and give the tool the signature</td><td><code>membershipStatement</code> in <code>method/js/crowdlock.mjs</code></td></tr>
+<tr><td>Lock</td><td><code>lock</code></td><td>Pay the address the tool gives from any wallet</td><td><code>method/js/lockplan.mjs</code></td></tr>
+<tr><td>Take it home</td><td><code>home</code></td><td></td><td><code>takeHome</code> in <code>app/src/wallet/locks.mjs</code>, or <code>buildSpend</code> in <code>method/lock/lock.mjs</code></td></tr>
+<tr><td>Commit</td><td><code>commit</code></td><td></td><td><code>buildCommitment</code> in <code>app/src/wallet/commitments.mjs</code></td></tr>
+<tr><td>Make a co-signer key</td><td><code>key</code></td><td><code>method/cosigner/generate.mjs</code>, Sparrow or Electrum</td><td></td></tr>
+<tr><td>Start one, change its rules</td><td><code>start</code>, <code>rules</code></td><td></td><td><code>buildCrowdlock</code> in <code>app/src/start.mjs</code>, <code>rulesWithSettings</code> in <code>app/src/crowdlocks.mjs</code></td></tr>
+<tr><td>Add an attestor, a destination, a co-signer key, a declaration version</td><td><code>attestor</code>, <code>destination</code>, <code>cosigner</code>, <code>version</code></td><td>An attestor may sign in any wallet and give the tool the signature</td><td>The <code>rulesWith…</code> functions in <code>app/src/crowdlocks.mjs</code>, and <code>signFileWith</code></td></tr>
+<tr><td>Publish a proposal, complete it, or declare it dead</td><td><code>propose</code>, <code>complete</code>, <code>dead</code></td><td></td><td><code>app/src/cosigning.mjs</code></td></tr>
 </tbody></table></div>
+<p>Two limits, said plainly. <strong>Committing and taking a lock home need the wallet&#39;s
+backup words typed into the computer</strong>, because an ordinary wallet can&#39;t open a
+lock; a hardware wallet does both in the app, not in the tool. And the wallet must
+be a standard one whose <strong>first receiving address</strong> is the one that joined.</p>
+<p><strong>A lock can be opened with no Crowdlock at all.</strong> Your backup words, the lock&#39;s
+address and the co-signer&#39;s public key are enough once its date has passed. The key
+is in the Crowdlock&#39;s own link, so <code>home</code> works from the link when no relay
+answers. Keep the lock&#39;s address and that link with your words.</p>
 <p>All of it runs in Node or a browser, under the MIT licence.</p>
 <p><strong>What to post, and how to read it.</strong> Everything goes to the relays the signed
 rules name, as Nostr events. The Nostr key that signs an event means nothing: use
@@ -246,10 +260,11 @@ It is read straight from the chain, the whole of each lock&#39;s history
 (<code>method/js/release.mjs</code>). A co-signer cannot keep one off it.
 Choose co-signers who would rather refuse than appear there.</p>
 <h2 id="putting-the-key-in-and-changing-it-later">Putting the key in, and changing it later</h2>
-<p><strong>Starting a Crowdlock in the app:</strong> it asks for the public key and will not
+<p><strong>Starting a Crowdlock, in the app or with the command-line tool:</strong> it asks for the public key and will not
 go on without one, then signs your Crowdlock&#39;s rules with it and posts them to
 public relays (<code>signed-file.md</code>). No account or website is needed.</p>
-<p><strong>Adding one to a Crowdlock that already exists:</strong> in the app, open the
+<p><strong>Adding one to a Crowdlock that already exists:</strong> <code>node crowdlock.mjs cosigner</code>,
+or in the app, open the
 Crowdlock, then &quot;Look after it&quot; → &quot;Co-signer keys&quot; → paste its xpub (or the
 public key) → &quot;Add this co-signer key&quot;. The current key hands over and the new
 one signs the next revision of the rules, so both keys&#39; words are needed, once.
@@ -266,7 +281,10 @@ co-signer it names. If your Crowdlock has locks, <strong>add the new key alongsi
 the old one</strong> rather than replacing it. <code>cosigner_keys</code> is a list for exactly
 this reason.</li>
 <li><strong>New locks use the newest key — the last in the list</strong>, so the old key stays
-in service only for the locks already made. It can come out of the list once
+in service only for the locks already made. <strong>Keep its paper</strong>: a purchase that
+includes any of those locks needs the old key&#39;s words as well as the new
+one&#39;s. When it was retired is recorded in the signed rules, and a lock first
+paid after that, naming it, doesn&#39;t count. It can come out of the list once
 the last of them has lapsed.</li>
 <li><strong>Plan the change for a renewal.</strong> Members re-lock when a lock reaches its
 date anyway, so a key change costs nobody an extra transaction if it rides
@@ -309,7 +327,7 @@ Crowdlock keeps its identity, its members keep their numbers, and nobody&#39;s
 lock is touched; members are asked to sign the new version, with no deadline.
 The rules are in the registration format, under &quot;Versioning&quot;.</p>
 <p>The Crowdlock app does this for you (Look after it → New version of the
-declaration): the co-signer key signs the new text into the rules.
+declaration), and so does <code>node crowdlock.mjs version</code>: the co-signer key signs the new text into the rules.
 <strong>Nothing needs the app.</strong> The new text&#39;s fingerprint can be worked out on any
 computer with Node, and does exactly what every phone does:</p>
 <pre><code>node method/declaration/fingerprint.mjs declaration-v2.txt --fix

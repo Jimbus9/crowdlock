@@ -192,9 +192,10 @@ const sinceSeconds = (d) => (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test
  * genuine: rebuildRegister checks them.
  */
 export async function fetchRecords(fingerprint, relays, ms = 8000) {
-  const found = new Map();
+  const found = new Map(), asked = plus(relays);
+  let answered = 0;
   const since = Math.floor(Date.now() / 1000) - RECORD_WINDOW;
-  await Promise.all(plus(relays).map(async (u) => {
+  await Promise.all(asked.map(async (u) => {
     let relay;
     try {
       relay = await withTimeout(Relay.connect(u), ms);
@@ -218,10 +219,12 @@ export async function fetchRecords(fingerprint, relays, ms = 8000) {
         if (!before || at < before.at) found.set(key, { record, at, key, lastPosted: Math.max(before?.lastPosted ?? 0, e.created_at) });
         else before.lastPosted = Math.max(before.lastPosted, e.created_at);
       }
+      answered++;
     } catch {}
     finally { try { relay?.close(); } catch {} }
   }));
-  return [...found.values()];
+  // How many relays answered, so that none found can be told from none asked.
+  return Object.assign([...found.values()], { answered, asked: asked.length });
 }
 
 /**

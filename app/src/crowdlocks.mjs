@@ -26,7 +26,7 @@ import { esploraChain, EXPLORERS, BACKUP_EXPLORERS } from "./wallet/esplora.mjs"
 import { earlyReleases, readHistory, clocksFor, locksToWatch as watchLocks, locksSeen as seenLocks, everHeld } from "../../method/js/release.mjs";
 import { checkCosignerXpubs, isPublicKey, NETWORKS } from "./wallet/core.mjs";
 import { lockIsGenuine, hrpFor } from "../../method/js/lockrecord.mjs";
-import { runsLongEnough } from "../../method/js/counted.mjs";
+import { runsLongEnough, keyWasInUse } from "../../method/js/counted.mjs";
 import { memberAddressForOwnerKey } from "../../method/js/verify.mjs";
 
 // The prefix a Crowdlock's addresses carry, as the wallet knows its network.
@@ -251,7 +251,14 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
   // The destinations list travels in the signed rules, each entry still
   // checked against the attestor keys and its stamp on the chain.
   const destinations = crowdlock.destinations ?? emptyDestinations(crowdlock);
-  if (!items.length && !saved) return null;
+  if (!items.length && !saved) {
+    // Nobody has joined yet, if enough of its relays answered and none holds a
+    // record: a Crowdlock just started, which has to open for its first member.
+    // Fewer than half answering proves nothing. Not kept, either way.
+    const { answered = 0, asked = 0 } = onRelays;
+    if (!asked || answered * 2 < asked) return null;
+    return { registrations: rebuildRegister([], crowdlock).register, destinations };
+  }
   const { register } = rebuildRegister(items, crowdlock, { proven });
   if (peek || !signedFiles?.saveRegister) return { registrations: register, destinations };
   try { await signedFiles.saveRegister(fp, { registrations: register, destinations }); } catch {}
@@ -368,8 +375,19 @@ export function rulesWithDestinations(previousFile, destinations) {
   return { ...rules, destinations };
 }
 
+/**
+ * The rules with a time against every older co-signer key that has none: a lock
+ * first paid after its key was retired doesn't count (counted.mjs). A time once
+ * written is never changed.
+ */
+function withRetirements(rules, now = Math.floor(Date.now() / 1000)) {
+  const older = (rules.cosigner_keys ?? []).slice(0, -1), had = rules.cosigner_retired ?? {};
+  if (older.every((k) => had[k] !== undefined)) return rules;
+  return { ...rules, cosigner_retired: Object.fromEntries(older.map((k) => [k, had[k] ?? now])) };
+}
+
 /** The rules with a new co-signer key (and its xpub, if given) added as the newest. Adding never removes one. */
-export function rulesWithCosignerKey(previousFile, key, xpub = null) {
+export function rulesWithCosignerKey(previousFile, key, xpub = null, now = undefined) {
   const { revision: _r, ...rules } = previousFile;
   const k = String(key).trim().toLowerCase();
   const keys = rules.cosigner_keys ?? [], xpubs = rules.cosigner_xpubs ?? [];
@@ -384,7 +402,7 @@ export function rulesWithCosignerKey(previousFile, key, xpub = null) {
   if (!isPublicKey(k)) throw new Error("That isn't a real public key.");
   const xc = checkCosignerXpubs(next);
   if (!xc.ok) throw new Error(`That can't be added: ${xc.problems[0]}`);
-  return next;
+  return withRetirements(next, now);
 }
 
 /** The rules with a new attestor key; a destination then needs a majority of them. Refused once destinations exist. */
@@ -427,11 +445,13 @@ export const SETTINGS = ["name", "about", "max_commitment_fee", "minimum_counted
  *  - the gathering and settling limits must still fit every proposal;
  *  - the shortest lock length can't go up: a lock counts only if it runs at
  *    least that long, so locks already made would stop counting;
+ *  - the smallest amount that counts can't go up, for the same reason;
  *  - at least one relay must stay, or phones would lose the way from the old
  *    list to the new one.
  * Locks already made are never affected: their terms are in their own script.
+ * An older co-signer key with no retirement time on record is given one.
  */
-export function rulesWithSettings(previousFile, changes) {
+export function rulesWithSettings(previousFile, changes, now = undefined) {
   const { revision: _r, ...rules } = previousFile;
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const next = { ...rules };
@@ -451,6 +471,9 @@ export function rulesWithSettings(previousFile, changes) {
   if (shortest(next.lock_lengths_years) > shortest(rules.lock_lengths_years)) {
     throw new Error("The shortest lock length can't be taken away: locks already made at that length would stop counting.");
   }
+  if (next.minimum_counted_lock_sats > rules.minimum_counted_lock_sats) {
+    throw new Error("The smallest amount that counts can't be raised: smaller locks already made would stop counting. It can be lowered.");
+  }
   if (next.destination_wait_days !== rules.destination_wait_days) {
     if ((rules.destinations?.entries ?? []).length) throw new Error("The waiting period can't change once there are destinations: each was approved under it.");
     if (rules.destinations) next.destinations = { ...rules.destinations, minimum_age_days: next.destination_wait_days };
@@ -465,7 +488,7 @@ export function rulesWithSettings(previousFile, changes) {
     const pc = checkProposals(rules.proposals, next);
     if (pc.problems?.length) throw new Error(`That would break a proposal already published: ${pc.problems[0]}`);
   }
-  return next;
+  return withRetirements(next, now);
 }
 
 /** Are two links the same file? Host case and a trailing slash aside. */
@@ -705,14 +728,15 @@ const chainFor = (crowdlock, fetchImpl) => {
  * signature costs nothing to make; anyone who wants that number can count the
  * published register.
  *
- * `tooShort` lists the locks left out only because they run too short.
+ * `tooShort` lists the locks left out only because they run too short, and
+ * `underOldKey` those made with a co-signer key already retired.
  */
 export async function committedTotal(loaded, fetchImpl = globalThis.fetch, now = Math.floor(Date.now() / 1000)) {
   const { crowdlock, register } = loaded;
   const chain = chainFor(crowdlock, fetchImpl);
   const seen = new Set();
   const committed = new Set();
-  const tooShort = [];
+  const tooShort = [], underOldKey = [];
   let sats = 0n, counted = 0, notLocks = 0;
   for (const lock of register.locks ?? []) {
     const address = String(lock.address).toLowerCase();
@@ -728,17 +752,19 @@ export async function committedTotal(loaded, fetchImpl = globalThis.fetch, now =
     const total = coins.reduce((s, c) => s + BigInt(c.value), 0n);
     if (total >= BigInt(crowdlock.minimum_counted_lock_sats)) {
       const times = coins.map((c) => c.at).filter((t) => Number.isFinite(t));
-      if (!(await runsLongEnough(lock, {
+      const context = {
         crowdlock, register, hrp: lockHrp(crowdlock), now, arrived: times.length ? Math.min(...times) : null,
         history: (a) => readHistory(() => chain.txs(a), (last) => chain.txsAfter(a, last)),
-      }))) { tooShort.push(address); continue; }
+      };
+      if (!(await runsLongEnough(lock, context))) { tooShort.push(address); continue; }
+      if (!(await keyWasInUse(lock, context))) { underOldKey.push(address); continue; }
       sats += total; counted++;
       // Its owner, worked out from the lock's own key and not read from the
       // record's label, is a committed member if they are a member at all.
       if (genuine.member) committed.add(genuine.owner);
     }
   }
-  return { sats, locks: counted, members: committed.size, notLocks, tooShort };
+  return { sats, locks: counted, members: committed.size, notLocks, tooShort, underOldKey };
 }
 
 const CLOSED_AFTER = 3 * 3600;

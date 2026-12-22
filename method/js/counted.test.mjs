@@ -2,7 +2,7 @@
 //
 // Run:  node method/js/counted.test.mjs      (from the repo root; needs no installs)
 
-import { runsLongEnough, shortestRun, ALLOWANCE } from "./counted.mjs";
+import { runsLongEnough, keyWasInUse, shortestRun, ALLOWANCE, RETIRED_GRACE } from "./counted.mjs";
 import { lockAddress } from "./lockrecord.mjs";
 import { getPublicKey } from "./vendor/noble-secp256k1.js";
 
@@ -62,6 +62,24 @@ check("…nor if it was somebody else's", (await run(others, { [source.address]:
 check("…nor if ordinary bitcoin came in with it", (await run(rest, { [source.address]: [made], [rest.address]: [pay(rest.address, NOW - DAY, [source.address, "bc1qloose"])] }, both)).ok === false);
 const opened = lockOf(5, NOW - 2 * DAY), again = lockOf(5, NOW + 7 * DAY);
 check("A lock taken home and put back for a week does not count", (await run(again, { [opened.address]: [pay(opened.address, opened.locktime - YEAR)], [again.address]: [pay(again.address, NOW - DAY, [opened.address])] }, { locks: [opened, again] })).ok === false);
+
+// A lock under a co-signer key since retired.
+{
+  const newer = key(8), OUT = NOW - 100 * DAY;
+  const changed = { ...crowdlock, cosigner_keys: [cosigner, newer], cosigner_retired: { [cosigner]: OUT } };
+  const inUse = async (lock, histories, extra = {}) => { const asked = []; return { ok: await keyWasInUse(lock, { crowdlock: extra.crowdlock ?? changed, register: { members: [], locks: extra.locks ?? [lock] }, now: NOW, history: async (a) => { asked.push(a); return { txs: histories[a] ?? [], complete: true }; } }), asked }; };
+  const old = lockOf(11, OUT + YEAR);
+  check("A lock made before its co-signer key was retired still counts", (await inUse(old, { [old.address]: [pay(old.address, OUT - DAY)] })).ok === true);
+  check("…and one whose payment was already on its way", (await inUse(old, { [old.address]: [pay(old.address, OUT + RETIRED_GRACE)] })).ok === true);
+  check("One first paid after that doesn't", (await inUse(old, { [old.address]: [pay(old.address, OUT + RETIRED_GRACE + 1)] })).ok === false);
+  const mine = { ...lockOf(12, NOW + YEAR), cosigner_pubkey: newer };
+  const r = await inUse(mine, {});
+  check("A lock under the newest key asks nothing", r.ok === true && r.asked.length === 0);
+  const r2 = await inUse(old, {}, { crowdlock: { ...changed, cosigner_retired: undefined } });
+  check("With no retirement on record, nothing is asked and it counts", r2.ok === true && r2.asked.length === 0);
+  const left = lockOf(11, OUT + YEAR + DAY), split = pay(left.address, NOW - DAY, [old.address]);
+  check("What a purchase left over from an older lock still counts", (await inUse(left, { [old.address]: [pay(old.address, OUT - DAY), split], [left.address]: [split] }, { locks: [old, left] })).ok === true);
+}
 
 console.log(failures === 0 ? "\nA lock counts for as long as it was really made for, and a week's lock doesn't." : `\n${failures} check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);
