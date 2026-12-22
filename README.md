@@ -23,6 +23,7 @@ General to any Crowdlock. Nothing in these files names Liverpool.
 | Anchoring the declaration in Bitcoin | `method/anchor/` |
 | Signing a Crowdlock's rules, and telling the real ones from a copy | `method/js/rulebook.mjs` (`spec/signed-file.md`) |
 | Building the register, and a proposal's pile, from the records on the relays | `method/js/rebuild.mjs`, `method/js/pile.mjs` |
+| The command-line tool: a founder's and co-signer's jobs without the app | `method/tool/crowdlock.mjs`, over `app/src/cosigning.mjs`. Built into one file, `get/tool/crowdlock.mjs`, by `method/tool/build.mjs` |
 | Whether the test Crowdlock's file here checks out | `method/check-crowdlocks.mjs` |
 | The licence: code MIT, documents CC BY 4.0 | `LICENSE`, `spec/LICENSE` |
 
@@ -55,6 +56,7 @@ Each app lists, opens and starts only Crowdlocks on its own network. Which one a
 | Reading the chain and sending payments, through a block explorer and its backup | `app/src/wallet/esplora.mjs` |
 | Talking to a Ledger (an adapter that carries messages; it never sees a key) | `app/src/ledgerLink.mjs`, `app/src/ledgerDevice.ts`, `app/plugins/` |
 | Loading a Crowdlock from its signed rules and checking it, counting its total, sharing | `app/src/crowdlocks.mjs` |
+| Writing a proposal, adding up its pile and completing it, for the app and the tool alike | `app/src/cosigning.mjs` |
 | Which of the six steps Home offers next | `app/src/nextStep.mjs` |
 | Finding Crowdlocks, and posting records and signed rules, through public relays; reading a relay back past its newest posts | `app/src/relays.mjs`, `method/js/readback.mjs` |
 | Your own block explorer and relays | `app/src/advanced.mjs` |
@@ -82,6 +84,8 @@ To run them yourself, install each part's dependencies first with `npm ci` in th
 | `app/`, then `app/test-chain/` (use `npm ci --ignore-scripts` there) | in `app/test-chain/`: `npm test`; in `app/`: `npx tsc --noEmit -p .` |
 
 The tests do not bundle the app. After moving or renaming any app file, also run `npx expo export --platform android --output-dir <a folder outside the repository>` in `app/`.
+
+**After changing anything under `app/src/` or `method/js/`,** run `node method/tool/build.mjs` (after `npm ci` in `app/` and `method/tool/`): the published tool is built from them, and the checks fail if it is behind.
 
 **When you change shared code:** The Kop Fund's site carries a copy of some of it. `node method/check-kop-fund-copy.mjs <path to a clone of that site>` compares the copies byte for byte and names any that differ. Carry the same change across by hand, or put new logic in a new file instead. The checks no longer do this by themselves: that site is no longer in a GitHub repository.
 

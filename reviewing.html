@@ -75,7 +75,8 @@
 <tr><td>Changing signed rules (a proposal, a destination, a key, a setting)</td><td>the <code>rulesWith…</code> functions in <code>app/src/crowdlocks.mjs</code></td></tr>
 <tr><td>The register, built from records on the relays</td><td><code>method/js/rebuild.mjs</code></td></tr>
 <tr><td>A proposal&#39;s pile: sorting members&#39; commitments from junk, and the order they settle in</td><td><code>method/js/pile.mjs</code>, <code>signedByOwners</code> in <code>app/src/wallet/commitments.mjs</code>, <code>method/js/readback.mjs</code></td></tr>
-<tr><td>Completing a funded proposal and sending every payment</td><td><code>completeAndSend</code> in <code>app/src/wallet/commitments.mjs</code></td></tr>
+<tr><td>Completing a funded proposal and sending every payment</td><td><code>settleProposal</code> in <code>app/src/cosigning.mjs</code> (what is read again and checked first), <code>completeAndSend</code> in <code>app/src/wallet/commitments.mjs</code></td></tr>
+<tr><td>The command-line tool: the same jobs from a computer</td><td><code>method/tool/crowdlock.mjs</code>, published as <code>get/tool/crowdlock.mjs</code></td></tr>
 <tr><td>How a record is posted and read back</td><td><code>method/js/records.mjs</code></td></tr>
 <tr><td>Whether a record on a register really is a lock</td><td><code>lockIsGenuine</code> in <code>method/js/lockrecord.mjs</code></td></tr>
 <tr><td>Making and restoring a co-signer key on a computer</td><td><code>method/cosigner/generate.mjs</code>, <code>method/cosigner/restore.mjs</code></td></tr>
@@ -83,7 +84,7 @@
 <tr><td>App: where recovery words are kept and read</td><td><code>app/src/storage.ts</code>, <code>signingAccount</code> in <code>app/src/screens/shared.tsx</code></td></tr>
 <tr><td>App: the source of randomness for new words</td><td><code>app/src/polyfills.ts</code> (<code>crypto.getRandomValues</code> from expo-crypto)</td></tr>
 <tr><td>App: block explorers, and which one is believed</td><td><code>app/src/wallet/esplora.mjs</code>, <code>explorerFor</code> in <code>app/src/crowdlocks.mjs</code></td></tr>
-<tr><td>App: the co-signer&#39;s screen</td><td><code>CoSign</code> in <code>app/src/screens/proposals.tsx</code></td></tr>
+<tr><td>App: the co-signer&#39;s screen</td><td><code>CoSign</code> in <code>app/src/screens/proposals.tsx</code>, over <code>app/src/cosigning.mjs</code></td></tr>
 <tr><td>App tests on a private chain</td><td><code>app/test-chain/</code></td></tr>
 <tr><td>Ledger adapter (app and website)</td><td><code>app/src/ledgerLink.mjs</code>, <code>app/src/ledgerDevice.ts</code>, <code>method/ledger-web/</code></td></tr>
 <tr><td>The written specification</td><td><code>spec/lock-format.md</code>, <code>spec/commitment-format.md</code>, <code>spec/registration-format.md</code>, <code>spec/counting-rule.md</code>, <code>spec/proposal-and-settlement.md</code>, <code>spec/destinations-format.md</code>, <code>spec/signed-file.md</code></td></tr>

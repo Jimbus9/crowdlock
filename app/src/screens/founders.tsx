@@ -3,7 +3,6 @@
 // destinations, its rules, co-signer and attestor keys, a new version of its
 // declaration). Everything a founder does is signed into the Crowdlock's
 // rules with its co-signer key and posted to its relays.
-import { canonicalAddress } from "../../../method/js/verify.mjs";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, Share, Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
@@ -13,15 +12,14 @@ import {
   tidyWords, newCosignerWords, cosignerKeyFromWords, COSIGNER_PATH, isPublicKey, keyFromXpub, xpubForKey, signStatementWith, NETWORKS, buildStamp, signFileWith,
 } from "../wallet/core.mjs";
 import { address as bitcoinAddress } from "bitcoinjs-lib";
-import {
-  proposalHash, fieldsOf, nextDestination, attestationStatement, destinationIsPermitted, chainIsIntact, attestationsAreValid,
+import { nextDestination, attestationStatement, chainIsIntact, attestationsAreValid,
   attestorsOf, stampScript, stampsFor, stampedAt,
 } from "../../../method/js/proposals.mjs";
 import { ledgerAppFor } from "../ledgerDevice";
 // @ts-ignore — plain modules shared with the tests
 import { buildCrowdlock, declarationSkeleton, NO_RETURNS } from "../start.mjs";
 // @ts-ignore — plain module shared with the tests
-import { canonicalise, declarationHash, currentVersion } from "../../../method/js/crowdlock.mjs";
+import { canonicalise, declarationHash } from "../../../method/js/crowdlock.mjs";
 // @ts-ignore — plain module shared with the tests
 import { signerOf } from "../../../method/js/rulebook.mjs";
 // @ts-ignore — plain module shared with the chain tests
@@ -34,7 +32,9 @@ import { loadAddedCrowdlocks, saveAddedCrowdlocks, loadExpectedKeys, saveExpecte
 import { NETWORK, IS_TEST_MONEY, chain } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
 import { Btn, NavRow, NoScreenshots, Warning } from "../ui/parts";
-import { whileOpen, allLinks, useBack, Input, walletAccount, minorDigits, money, btc, parseBtc, SumRow, Confirm, Changes, s, signingAccount } from "./shared";
+// @ts-ignore — plain module shared with the command-line tool
+import { draftProposal, usableDestinations } from "../cosigning.mjs";
+import { whileOpen, allLinks, useBack, Input, walletAccount, money, btc, parseBtc, SumRow, Confirm, Changes, s, signingAccount } from "./shared";
 import type { Go, Loaded } from "./shared";
 import { CheckEveryWord, WordsInput } from "./wallet";
 import { useCosignerWords } from "./cosigner";
@@ -869,46 +869,9 @@ function WriteProposal({ c, onChange }: { c: Extract<Loaded, { ok: true }>; onCh
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const d = c.destinations ?? { entries: [] };
-  const hrp = c.crowdlock.network === "mainnet" ? "bc" : "tb";
-  const nowIso = () => new Date(Math.floor(Date.now() / 1000) * 1000).toISOString().replace(".000Z", "Z");
   const stamps = useStamps(d.entries ?? []);
-  // Each address once, by its newest entry: a proposal pays an address, and
-  // an address is judged by its newest entry.
-  const newest = (d.entries ?? []).filter((e: any) => e.op === "add")
-    .filter((e: any, i: number, all: any[]) => !all.slice(i + 1).some((x: any) => canonicalAddress(x.address) === canonicalAddress(e.address)));
-  const usable = newest.filter((e: any) => destinationIsPermitted({
-    address: e.address, entries: d.entries, opensAt: nowIso(), minimumAgeDays: c.crowdlock.destination_wait_days,
-    ...attestorsOf(c.crowdlock, hrp), stamps: stamps ?? {},
-  }).permitted);
-  const draft = (): { p?: any; problem?: string; page?: number } => {
-    const cur = currency.trim();
-    if (!title.trim()) return { problem: "Give it a title.", page: 0 };
-    if (!text.trim()) return { problem: "Say what is being bought, from whom, and why.", page: 0 };
-    if (!dest) return { problem: "Choose a destination.", page: 1 };
-    if (!/^[A-Z]{3}$/.test(cur)) return { problem: "Type the currency's three-letter code, like GBP, EUR or USD.", page: 2 };
-    const digits = minorDigits(cur);
-    const t = price.trim().replace(",", ".");
-    if (!new RegExp(`^\\d+(\\.\\d{0,${digits}})?$`).test(t)) return { problem: `Write the price in ${cur}, with at most ${digits} decimal places.`, page: 2 };
-    const [w, f = ""] = t.split(".");
-    const minor = Number(w) * 10 ** digits + Number((f + "0".repeat(digits)).slice(0, digits) || "0");
-    const sats = parseBtc(target);
-    if (!sats || sats <= 0n) return { problem: "Give the target in BTC — what the price is in bitcoin today.", page: 2 };
-    const g = Number(days), st = Number(settle);
-    if (!Number.isInteger(g) || g < 1 || g > c.crowdlock.gathering_window_max_days) return { problem: `Gathering is 1 to ${c.crowdlock.gathering_window_max_days} days.`, page: 3 };
-    if (!Number.isInteger(st) || st < 0 || st > c.crowdlock.settlement_window_max_days) return { problem: `Settling is 0 to ${c.crowdlock.settlement_window_max_days} days.`, page: 3 };
-    const opens = nowIso();
-    const closes = new Date(Date.parse(opens) + g * 86400000).toISOString().replace(".000Z", "Z");
-    const settlesBy = new Date(Date.parse(closes) + st * 86400000).toISOString().replace(".000Z", "Z");
-    const p: any = { title: title.trim(), text: text.trim(), destination: dest, requires: minor, currency: cur, opens, closes, settles_by: settlesBy };
-    // Published under the current version of the declaration; only members who
-    // signed it may commit. Version 1 is left unsaid, as it always was.
-    const v = currentVersion(c.crowdlock).version;
-    if (v !== c.crowdlock.declaration.version) p.declaration_version = v;
-    try { p.hash = proposalHash(fieldsOf(p, c.crowdlock.declaration.sha256)); } catch (e: any) { return { problem: e.message, page: 0 }; }
-    const rate = Number(sats) > 0 ? (minor / 10 ** digits) / (Number(sats) / 1e8) : 0;
-    p.target = { sats: Number(sats), rate: `1 BTC = ${rate.toFixed(digits)} ${cur}`, at: opens };
-    return { p };
-  };
+  const usable = usableDestinations(c, stamps);
+  const draft = () => draftProposal(c.crowdlock, { title, text, destination: dest, price, currency, target, gatherDays: days, settleDays: settle });
   const { p: preview, problem, page: problemPage } = draft();
   const [asking, setAsking] = useState(false);
   const sign = useSignInto(c);

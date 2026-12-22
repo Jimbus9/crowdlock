@@ -1,0 +1,8 @@
+{
+  "name": "crowdlock-tool",
+  "private": true,
+  "type": "module",
+  "description": "Builds the command-line tool (get/tool/crowdlock.mjs): a founder's and co-signer's jobs without the app.",
+  "scripts": { "build": "node build.mjs" },
+  "devDependencies": { "esbuild": "0.25.12" }
+}

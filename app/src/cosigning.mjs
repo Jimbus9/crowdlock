@@ -1,0 +1,151 @@
+// The co-signer's jobs, with no screen: writing a proposal, adding up what is
+// committed to one, and completing it. The app's screens and the command-line
+// tool (method/tool) both do them through this file, so the two can't differ.
+// Keys are only ever touched by the wallet module, which this calls.
+
+import {
+  checkCommitment, commitmentPayment, signedByOwners, commitmentsToComplete, completeAndSend,
+} from "./wallet/core.mjs";
+import { readPile, planFor } from "../../method/js/pile.mjs";
+import { canonicalAddress } from "../../method/js/verify.mjs";
+import { currentVersion } from "../../method/js/crowdlock.mjs";
+import { proposalHash, fieldsOf, destinationIsPermitted, attestorsOf } from "../../method/js/proposals.mjs";
+import { hrpFor } from "../../method/js/lockrecord.mjs";
+import { fetchCommitments, postCommitment } from "./relays.mjs";
+
+/** How many decimal places a currency is written with. */
+export function minorDigits(currency) {
+  try { return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2; } catch { return 2; }
+}
+
+/** An amount typed in BTC, in sats, or null if it isn't one. */
+export function parseBtc(text) {
+  const t = String(text).trim().replace(",", ".");
+  if (!/^\d*\.?\d{0,8}$/.test(t) || t === "" || t === ".") return null;
+  const [w, f = ""] = t.split(".");
+  return BigInt(w || "0") * 100000000n + BigInt((f + "00000000").slice(0, 8));
+}
+
+const isoOf = (ms) => new Date(Math.floor(ms / 1000) * 1000).toISOString().replace(".000Z", "Z");
+
+/**
+ * The destinations a proposal opening now may pay: each address once, by its
+ * newest entry, attested, stamped and past its waiting period.
+ */
+export function usableDestinations(loaded, stamps, now = Date.now()) {
+  const entries = loaded.destinations?.entries ?? [];
+  return entries.filter((e) => e.op === "add")
+    .filter((e, i, all) => !all.slice(i + 1).some((x) => canonicalAddress(x.address) === canonicalAddress(e.address)))
+    .filter((e) => destinationIsPermitted({
+      address: e.address, entries, opensAt: isoOf(now), minimumAgeDays: loaded.crowdlock.destination_wait_days,
+      ...attestorsOf(loaded.crowdlock, hrpFor(loaded.crowdlock.network)), stamps: stamps ?? {},
+    }).permitted);
+}
+
+/**
+ * A proposal from what somebody typed: { p }, or { problem, page } where
+ * `page` is which question it is about (0 what, 1 where, 2 how much, 3 how long).
+ * It opens now.
+ * @returns {{ p?: any, problem?: string, page?: number }}
+ */
+export function draftProposal(crowdlock, { title, text, destination, price, currency, target, gatherDays, settleDays }, now = Date.now()) {
+  const cur = String(currency).trim();
+  if (!title.trim()) return { problem: "Give it a title.", page: 0 };
+  if (!text.trim()) return { problem: "Say what is being bought, from whom, and why.", page: 0 };
+  if (!destination) return { problem: "Choose a destination.", page: 1 };
+  if (!/^[A-Z]{3}$/.test(cur)) return { problem: "Type the currency's three-letter code, like GBP, EUR or USD.", page: 2 };
+  const digits = minorDigits(cur);
+  const t = String(price).trim().replace(",", ".");
+  if (!new RegExp(`^\\d+(\\.\\d{0,${digits}})?$`).test(t)) return { problem: `Write the price in ${cur}, with at most ${digits} decimal places.`, page: 2 };
+  const [w, f = ""] = t.split(".");
+  const minor = Number(w) * 10 ** digits + Number((f + "0".repeat(digits)).slice(0, digits) || "0");
+  const sats = parseBtc(target);
+  if (!sats || sats <= 0n) return { problem: "Give the target in BTC — what the price is in bitcoin today.", page: 2 };
+  const g = Number(gatherDays), st = Number(settleDays);
+  if (!Number.isInteger(g) || g < 1 || g > crowdlock.gathering_window_max_days) return { problem: `Gathering is 1 to ${crowdlock.gathering_window_max_days} days.`, page: 3 };
+  if (!Number.isInteger(st) || st < 0 || st > crowdlock.settlement_window_max_days) return { problem: `Settling is 0 to ${crowdlock.settlement_window_max_days} days.`, page: 3 };
+  const opens = isoOf(now), closes = isoOf(Date.parse(opens) + g * 86400000), settles_by = isoOf(Date.parse(closes) + st * 86400000);
+  const p = /** @type {any} */ ({ title: title.trim(), text: text.trim(), destination, requires: minor, currency: cur, opens, closes, settles_by });
+  // Published under the current version of the declaration; only members who
+  // signed it may commit. Version 1 is left unsaid, as it always was.
+  const v = currentVersion(crowdlock).version;
+  if (v !== crowdlock.declaration.version) p.declaration_version = v;
+  try { p.hash = proposalHash(fieldsOf(p, crowdlock.declaration.sha256)); } catch (e) { return { problem: e.message, page: 0 }; }
+  const rate = (minor / 10 ** digits) / (Number(sats) / 1e8);
+  p.target = { sats: Number(sats), rate: `1 BTC = ${rate.toFixed(digits)} ${cur}`, at: opens };
+  return { p };
+}
+
+/** What is committed to a proposal and what has been paid, read from the relays and the chain. */
+export function pileOf({ loaded, proposal, chain, network, ownerPubkey = /** @type {any} */ (null), fetch = fetchCommitments }) {
+  const { crowdlock, register, destinations } = loaded;
+  return readPile({
+    crowdlock, register, proposal,
+    relayItems: () => fetch(crowdlock, proposal),
+    screen: (records) => signedByOwners({ records, chain, network }),
+    check: (record) => checkCommitment({ record, crowdlock, proposal, destinations, chain, network }),
+    payment: (record) => commitmentPayment({ record, chain, crowdlock, proposal, network }),
+    ownerPubkey,
+  });
+}
+
+const btc = (sats) => `${(Number(sats) / 1e8).toFixed(8)} BTC`;
+
+/**
+ * Complete a funded proposal and send every payment, once somebody has seen the
+ * plan and said yes.
+ *
+ * Everything is read again now, not taken from what they looked at: the
+ * rules, the proposal and destinations, the pile, any failure notice and the
+ * clock. If any of it changes what would be done, nothing is done.
+ *
+ *   load        async () => the Crowdlock, loaded afresh
+ *   proposal    the proposal as it was shown
+ *   take        the commitments confirmed (planFor(...).take)
+ *   words       async () => the co-signer key's words, asked for only once
+ *               everything else has checked
+ *
+ * Returns { ok, sent, words, text }: `text` says what happened, in plain words.
+ */
+export async function settleProposal({ load, proposal: p, take, words: askWords, chain, network, fetch = fetchCommitments, post = postCommitment, onProgress = /** @type {any} */ (undefined), options = {} }) {
+  const stop = (text) => ({ ok: false, sent: 0, words: null, text });
+  let fresh, fp, pile;
+  try {
+    fresh = await load();
+    if (!fresh.ok) return stop(`Nothing was completed: this Crowdlock couldn't be read again just now (${fresh.problems?.[0] ?? "it didn't load"}).`);
+    fp = (fresh.proposals ?? []).find((x) => x.hash === p.hash);
+    if (!fp) return stop("Nothing was completed: this proposal is no longer published.");
+    pile = await pileOf({ loaded: fresh, proposal: fp, chain, network, fetch });
+  } catch (e) { return stop(`Nothing was completed: ${String(e?.message ?? e)}`); }
+  const late = () => Date.now() > Date.parse(fp.settles_by);
+  if (late()) return stop("Nothing was completed: its settling time has ended.");
+  if (pile.notice) return stop("Nothing was completed: the co-signer's failure notice for it has been published.");
+  if (pile.unreadable) return stop(`Nothing was completed: ${pile.unreadable}.`);
+  if (pile.uncertain) return stop("Nothing was completed: some commitments or payments couldn't be checked just now. Check again and try once more.");
+  const { settled } = planFor(pile, fp.target.sats);
+  // The words now, once, for every signature below.
+  let words;
+  try { words = await askWords(); } catch (e) { return stop(String(e?.message ?? e)); }
+  // Every commitment checked again, with these words, in order; the total added
+  // up again. Short of the target, nothing is done.
+  let again;
+  try {
+    again = await commitmentsToComplete({ words, records: pile.good.map((g) => g.record), crowdlock: fresh.crowdlock, register: fresh.register, proposal: fp, destinations: fresh.destinations, chain, network, alreadyPaid: settled });
+  } catch (e) { again = { ok: false, still: [], total: settled, problems: [String(e?.message ?? e)] }; }
+  if (!again.ok) return stop(`Nothing was completed. Checked again just now, the commitments add up to ${btc(again.total)}, short of the ${btc(fp.target.sats)} target.${again.problems[0] ? ` ${again.problems[0]}` : ""}`);
+  // The plan must be the one confirmed: the same commitments, nothing swapped in.
+  const confirmed = new Set(take.map((g) => g.record.tx));
+  if (again.still.length !== take.length || again.still.some((r) => !confirmed.has(r.tx)) || fp.target.sats !== p.target.sats || fp.destination !== p.destination) {
+    return stop(`Nothing was completed: what would be completed has changed since you confirmed (now ${again.still.length} commitment${again.still.length === 1 ? "" : "s"}). Look at the new plan and confirm again.`);
+  }
+  // Every one is completed and sent from here, a batch at a time, stopping at
+  // the first that can't be sent. Members' phones are told of each, and see
+  // it on the chain whether told or not.
+  const r = await completeAndSend({
+    words, records: again.still, chain, late, onProgress, ...options,
+    publish: (hex) => post(fresh.crowdlock, { type: "completed", proposal: fp.hash, tx: hex }),
+  });
+  return r.stopped === null
+    ? { ok: true, sent: r.sent, words, text: `Completed and sent all ${r.sent}. They'll confirm over the next blocks.` }
+    : { ok: false, sent: r.sent, words, text: `Sent ${r.sent} of ${r.of}, then stopped: ${r.stopped}. ${late() ? "The rest can't be completed now." : "The rest are still waiting. Check again, then complete again: it goes on from here, and nothing is sent twice."}` };
+}

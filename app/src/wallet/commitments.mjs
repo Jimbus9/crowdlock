@@ -677,10 +677,11 @@ const willPass = (e) => /is busy|didn't answer|couldn't reach|answered 5\d\d/.te
  *                    the network has the payment.
  *   late()           has the settling time ended? Asked before every signature
  *   onProgress({ sent, of, waiting })
+ *   batch, pause     how many at a time, and how long between (milliseconds)
  *
  * Returns { sent, of, stopped }: `stopped` is null, or why it stopped.
  */
-export async function completeAndSend({ words, records, chain, publish = /** @type {(hex: string) => Promise<any>} */ (async () => {}), late = () => false, onProgress = /** @type {(p: { sent: number, of: number, waiting: boolean }) => void} */ (() => {}), batch = SEND_BATCH, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+export async function completeAndSend({ words, records, chain, publish = /** @type {(hex: string) => Promise<any>} */ (async () => {}), late = () => false, onProgress = /** @type {(p: { sent: number, of: number, waiting: boolean }) => void} */ (() => {}), batch = SEND_BATCH, pause = BETWEEN_BATCHES, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const of = records.length;
   let sent = 0;
   const patiently = async (job) => {
@@ -694,7 +695,7 @@ export async function completeAndSend({ words, records, chain, publish = /** @ty
     }
   };
   for (const record of records) {
-    if (sent > 0 && sent % batch === 0) { onProgress({ sent, of, waiting: true }); await sleep(BETWEEN_BATCHES); }
+    if (sent > 0 && sent % batch === 0) { onProgress({ sent, of, waiting: true }); await sleep(pause); }
     if (late()) return { sent, of, stopped: "its settling time ended part way" };
     onProgress({ sent, of, waiting: false });
     try {

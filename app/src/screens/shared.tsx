@@ -6,6 +6,9 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { ComponentRef } from "react";
 import type { TextInputProps } from "react-native";
+// @ts-ignore — plain module shared with the command-line tool
+import { minorDigits, parseBtc } from "../cosigning.mjs";
+export { minorDigits, parseBtc };
 // @ts-ignore — plain module shared with the chain tests
 import { accountFromWords, ledgerAccountFrom } from "../wallet/core.mjs";
 import { isLedgerWallet, readLedgerWallet, ledgerUser, ledgerAppFor } from "../ledgerDevice";
@@ -321,20 +324,9 @@ export function lengthLabel(years: number) {
   return `${hours} hour${hours === 1 ? "" : "s"} (test)`;
 }
 
-export function minorDigits(currency: string) {
-  try { return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2; } catch { return 2; }
-}
-
 export function money(minor: number, currency: string) {
   const d = minorDigits(currency);
   return `${(minor / 10 ** d).toFixed(d)} ${currency}`;
-}
-
-export function parseBtc(text: string): bigint | null {
-  const t = text.trim().replace(",", ".");
-  if (!/^\d*\.?\d{0,8}$/.test(t) || t === "" || t === ".") return null;
-  const [w, f = ""] = t.split(".");
-  return BigInt(w || "0") * 100000000n + BigInt((f + "00000000").slice(0, 8));
 }
 
 export const atUtc = (iso: string) => iso.slice(0, 16).replace("T", " ") + " UTC";

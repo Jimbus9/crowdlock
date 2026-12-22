@@ -44,7 +44,8 @@ Crowdlock is a method for a fund that nobody pools money into: each fan locks th
 | Changing signed rules (a proposal, a destination, a key, a setting) | the `rulesWith…` functions in `app/src/crowdlocks.mjs` |
 | The register, built from records on the relays | `method/js/rebuild.mjs` |
 | A proposal's pile: sorting members' commitments from junk, and the order they settle in | `method/js/pile.mjs`, `signedByOwners` in `app/src/wallet/commitments.mjs`, `method/js/readback.mjs` |
-| Completing a funded proposal and sending every payment | `completeAndSend` in `app/src/wallet/commitments.mjs` |
+| Completing a funded proposal and sending every payment | `settleProposal` in `app/src/cosigning.mjs` (what is read again and checked first), `completeAndSend` in `app/src/wallet/commitments.mjs` |
+| The command-line tool: the same jobs from a computer | `method/tool/crowdlock.mjs`, published as `get/tool/crowdlock.mjs` |
 | How a record is posted and read back | `method/js/records.mjs` |
 | Whether a record on a register really is a lock | `lockIsGenuine` in `method/js/lockrecord.mjs` |
 | Making and restoring a co-signer key on a computer | `method/cosigner/generate.mjs`, `method/cosigner/restore.mjs` |
@@ -52,7 +53,7 @@ Crowdlock is a method for a fund that nobody pools money into: each fan locks th
 | App: where recovery words are kept and read | `app/src/storage.ts`, `signingAccount` in `app/src/screens/shared.tsx` |
 | App: the source of randomness for new words | `app/src/polyfills.ts` (`crypto.getRandomValues` from expo-crypto) |
 | App: block explorers, and which one is believed | `app/src/wallet/esplora.mjs`, `explorerFor` in `app/src/crowdlocks.mjs` |
-| App: the co-signer's screen | `CoSign` in `app/src/screens/proposals.tsx` |
+| App: the co-signer's screen | `CoSign` in `app/src/screens/proposals.tsx`, over `app/src/cosigning.mjs` |
 | App tests on a private chain | `app/test-chain/` |
 | Ledger adapter (app and website) | `app/src/ledgerLink.mjs`, `app/src/ledgerDevice.ts`, `method/ledger-web/` |
 | The written specification | `spec/lock-format.md`, `spec/commitment-format.md`, `spec/registration-format.md`, `spec/counting-rule.md`, `spec/proposal-and-settlement.md`, `spec/destinations-format.md`, `spec/signed-file.md` |

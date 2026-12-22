@@ -51,6 +51,10 @@ jobs:
           (cd app && npm ci --no-audit --no-fund)
           cd app/test-chain && npm ci --ignore-scripts --no-audit --no-fund && npm test
 
+      - name: The published command-line tool is what its source makes
+        working-directory: method/tool
+        run: npm ci --no-audit --no-fund && node build.mjs --check
+
       - name: The app — type check
         working-directory: app
         run: npx tsc --noEmit -p .
