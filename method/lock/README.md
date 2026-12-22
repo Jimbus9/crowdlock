@@ -103,7 +103,8 @@ lock behaves exactly this way.
 
 Settled on 22 October 2026:
 
-- **Lock lengths are fixed options** — one, three or five years. Not free
+- **Lock lengths are fixed options** — one or three years (five was dropped on
+  22 December 2026; see the quantum note in `REVIEWING.md`). Not free
   choice, which would scatter expiry dates across a register nobody could read.
 - **A top-up is a new lock**, not an extension. Simpler to build and verify; a
   fan may hold several, and the register adds them up.

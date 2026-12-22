@@ -120,13 +120,13 @@ honoured.
 
 **A short list of fixed lengths, chosen by the supporter at the moment of
 locking.** The list is the instance's own, published as `lock_lengths_years` in
-its Crowdlock file — The Kop Fund offers **one, three or five years**; a test
+its Crowdlock file — The Kop Fund offers **one or three years**; a test
 copy offers fractions of a year, so that expiry can be watched happening.
 
 Fixed options rather than free choice: free choice scatters expiry dates across
 a register nobody can read at a glance, and the point of the register is that
 it can be read. **What is general here is "a few fixed options", not the
-particular three.** An instance with a nearer goal may sensibly offer shorter
+particular lengths.** An instance with a nearer goal may sensibly offer shorter
 ones, as long as it is honest that a shorter lock counts for less and must be
 renewed more often.
 

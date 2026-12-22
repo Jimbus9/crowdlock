@@ -53474,7 +53474,7 @@ var DEFAULT_RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.prim
 var DEFAULT_SPARES = ["wss://relay.snort.social", "wss://nostr-pub.wellorder.net", "wss://relay.nostr.bg"];
 var CHAIN = { mainnet: "https://mempool.space/api", testnet4: "https://mempool.space/testnet4/api" };
 var TEST_LENGTHS = [1 / 8766, 1 / 365.25, 1];
-var REAL_LENGTHS = [1, 3, 5];
+var REAL_LENGTHS = [1, 3];
 function declarationSkeleton(title = "OUR DECLARATION") {
   return [
     title.toUpperCase(),
@@ -55030,7 +55030,7 @@ var HELP = `crowdlock: run a Crowdlock from a computer, without the app
 <link> is the Crowdlock's own link, as its Share page gives it. Put it in quotes.
 
 Changes to its rules, as many as you like:
-  fee=2%  minimum=0.002  lengths=1,3,5  gather=28  settle=14  wait=7
+  fee=2%  minimum=0.002  lengths=1,3  gather=28  settle=14  wait=7
   name="\u2026"  about="\u2026"  relays=wss://one,wss://two
 
 Options:

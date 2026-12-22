@@ -28,7 +28,7 @@ export const DEFAULT_SPARES = ["wss://relay.snort.social", "wss://nostr-pub.well
 
 const CHAIN = { mainnet: "https://mempool.space/api", testnet4: "https://mempool.space/testnet4/api" };
 const TEST_LENGTHS = [1 / 8766, 1 / 365.25, 1];   // an hour, a day, a year
-const REAL_LENGTHS = [1, 3, 5];
+const REAL_LENGTHS = [1, 3];
 
 /** A skeleton declaration with the no-returns line already in it. */
 export function declarationSkeleton(title = "OUR DECLARATION") {

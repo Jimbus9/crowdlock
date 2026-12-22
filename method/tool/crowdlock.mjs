@@ -40,7 +40,7 @@ const HELP = `crowdlock: run a Crowdlock from a computer, without the app
 <link> is the Crowdlock's own link, as its Share page gives it. Put it in quotes.
 
 Changes to its rules, as many as you like:
-  fee=2%  minimum=0.002  lengths=1,3,5  gather=28  settle=14  wait=7
+  fee=2%  minimum=0.002  lengths=1,3  gather=28  settle=14  wait=7
   name="…"  about="…"  relays=wss://one,wss://two
 
 Options:

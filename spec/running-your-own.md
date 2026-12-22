@@ -128,7 +128,7 @@ one.
 | `declaration_versions` | *Optional.* Later versions of the declaration, oldest first, each with its file, SHA-256, date and a one-line reason. The newest is the one new members sign; the founding SHA-256 stays your identity. See the registration format, "Versioning" | Left out: there is only version 1 |
 | `network` | Which chain | `mainnet` |
 | `unit` | Unit of account for every published figure | `BTC` |
-| `lock_lengths_years` | The fixed options a member may choose. Whole years on real bitcoin; a test Crowdlock may offer fractions (an hour is `1/8766`) so a lock can be made and taken home in one sitting | 1, 3 or 5 |
+| `lock_lengths_years` | The fixed options a member may choose. Whole years on real bitcoin; a test Crowdlock may offer fractions (an hour is `1/8766`) so a lock can be made and taken home in one sitting | 1 or 3 |
 | `minimum_counted_lock_sats` | Below this, a lock does not count towards the total | 200,000 |
 | `cosigner_keys` | Public keys for the lock's purchase exit | **Not yet chosen** — an empty list |
 | `cosigner_xpubs` | *Optional.* Each co-signer key's xpub, so members with a hardware wallet can lock (see below). Each must stand for one of `cosigner_keys` | Left out |
