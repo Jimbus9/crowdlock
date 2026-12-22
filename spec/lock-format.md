@@ -250,9 +250,9 @@ Bitcoin Signed Message, by the member's own address, over the line
 It is optional, and not kept on the register. A signature that is there must
 check, or the record is refused; a signed record is asked about ahead of
 unsigned ones naming the same key, so a flood of records naming somebody's key
-can't hold their own lock up (decided 18 November 2026). The phone signs every
-lock it posts when the key is on the phone; a Ledger's lock, and one posted
-from a website, go unsigned and are still taken.
+can't hold their own lock up (decided 18 November 2026). Software should sign
+every lock it posts, on a hardware wallet too (22 December 2026). One without a
+signature is still taken, and can be signed and posted again later.
 
 Before a lock is published, the register checks that:
 
@@ -275,7 +275,8 @@ not a validity rule; such a lock is shown and not counted.
 **A lock record need carry no signature**, so anybody can post any number of
 them naming a member's published key, each for an address nobody has paid. A
 reader keeps at most 500 a member, and counts those the owner signed and those
-nobody signed separately, so junk never pushes out a lock its owner signed.
+nobody signed separately, so junk never pushes out a lock its owner signed. It
+can push out one that went unsigned.
 
 **Submit** by posting the record to the Crowdlock's relays. Every phone finds it
 there and adds the lock to its own copy of the register. Nobody can invent a lock

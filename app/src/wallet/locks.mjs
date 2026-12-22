@@ -18,7 +18,7 @@ import { destinationIsPermitted, attestorsOf, stampsFor, SETTLE_MARGIN, commitme
 import { isCosignerOf } from "../../../method/js/crowdlock.mjs";
 
 import { DUST_SATS, TOO_SMALL, fromHex, worthSpending } from "./base.mjs";
-import { keyFromXpub, signStatement, xpubForNetwork } from "./keys.mjs";
+import { keyFromXpub, signStatement, xpubForNetwork, signStatementWith } from "./keys.mjs";
 import { buildSend, coinSource } from "./sending.mjs";
 
 // ---------------------------------------------------------------------------
@@ -301,9 +301,9 @@ export async function relock({ account, chain, lock, newLock, feeRate, medianTim
 /**
  * The record a lock is posted to the relays as. Signed by the owner when the
  * key is on this phone, so a flood of records naming this member's key can't
- * hold it up (method/js/lockrecord.mjs, lockLine). A Ledger's lock goes
- * unsigned rather than ask for a second approval; it is still taken, only
- * not ahead of others.
+ * hold it up (method/js/lockrecord.mjs, lockLine). Asks nobody anything, so a
+ * screen can post a lock again by itself; a Ledger's then goes unsigned
+ * (signedLockRecord asks the Ledger).
  */
 export function lockRecordFor(account, crowdlock, { address, cosigner_pubkey, locktime }) {
   const record = { type: "lock", owner_pubkey: account.publicKey, cosigner_pubkey, locktime, address };
@@ -315,4 +315,25 @@ export function lockRecordFor(account, crowdlock, { address, cosigner_pubkey, lo
   // it signed.
   try { return { ...record, owner_signature: signStatement(account, lockLine(crowdlock.declaration.sha256, record)) }; }
   catch { return record; }
+}
+
+/**
+ * The same record, signed whatever the wallet: a Ledger is asked to approve the
+ * line on its own screen. An unsigned record can be pushed off the register by
+ * somebody posting hundreds in its owner's name (method/js/rebuild.mjs).
+ *
+ * Returns { record, signed, reason }. If the Ledger says no, or drops out, the
+ * record comes back unsigned and `signed` is false: it says where a lock is,
+ * and holds no money up. It can be signed later. The signature is checked here
+ * before it is believed.
+ */
+export async function signedLockRecord(account, crowdlock, terms) {
+  const { owner_signature: _s, ...record } = lockRecordFor({ ...account, kind: "ledger" }, crowdlock, terms);
+  const line = lockLine(crowdlock.declaration.sha256, record);
+  try {
+    const owner_signature = await signStatementWith(account, line);
+    const v = verifyMembership({ address: account.address, signature: owner_signature, message: line, hrp: account.network.bech32 });
+    if (!v.valid) throw new Error("the signature didn't check");
+    return { record: { ...record, owner_signature }, signed: true, reason: "" };
+  } catch (e) { return { record, signed: false, reason: String(e?.message ?? e) }; }
 }

@@ -6,7 +6,7 @@ import { ActivityIndicator, Linking, Pressable, Share, Text, View } from "react-
 import * as Clipboard from "expo-clipboard";
 import QRCode from "react-native-qrcode-svg";
 // @ts-ignore — plain module shared with the chain tests
-import { waitingBalance, lockState, xpubForKey, lockRecordFor } from "../wallet/core.mjs";
+import { waitingBalance, lockState, xpubForKey, lockRecordFor, signedLockRecord } from "../wallet/core.mjs";
 // @ts-ignore — plain modules shared with the tests
 import { DEFAULT_RELAYS } from "../start.mjs";
 // @ts-ignore — plain module shared with the chain tests
@@ -23,7 +23,7 @@ import { loadAddedCrowdlocks, saveAddedCrowdlocks, loadSavedLocks, loadSeenKeys,
 import { NETWORK, IS_TEST_MONEY, chain } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
 import { Btn, NavRow, Warning } from "../ui/parts";
-import { useMemberSince, finishedLocks, signedHere, SIGNED_WAIT_MS, signedJustNow, allLinks, useRefresh, CheckedLine, Input, walletAccount, LedgerHint, btc, when, s } from "./shared";
+import { useMemberSince, finishedLocks, signedHere, SIGNED_WAIT_MS, signedJustNow, allLinks, useRefresh, CheckedLine, Input, walletAccount, LedgerHint, signingAccount, btc, when, s } from "./shared";
 import type { Go, Loaded, LockTerms, LockRow } from "./shared";
 import { Proposals } from "./proposals";
 
@@ -287,6 +287,22 @@ function MyLocks({ account, c, onLock, onHome, onAll, all = false, paused = fals
     return sent;
   }, [account.publicKey, c]);
 
+  // Sign the record of a lock already on the register, so nobody can push it off.
+  const [signing, setSigning] = useState<string | null>(null);
+  const [signedNow, setSignedNow] = useState<string[]>([]);
+  const signRecord = async (l: LockTerms) => {
+    setSigning(l.address); setMessage(null);
+    try {
+      const r = await signedLockRecord(await signingAccount(account), c.crowdlock, { cosigner_pubkey: l.cosignerPubkey, locktime: l.locktime, address: l.address });
+      if (!r.signed) throw new Error(`It wasn't signed: ${r.reason}`);
+      const p = await postToRelays(c.crowdlock, r.record);
+      if (!p.ok) throw new Error("Signed, but it couldn't be sent just now. Check your connection and try again.");
+      setSignedNow((old) => [...old, l.address]);
+      setMessage({ ok: true, text: "Signed and sent. Your lock keeps its place on the register." });
+    } catch (e: any) { setMessage({ ok: false, text: String(e.message ?? e) }); }
+    setSigning(null);
+  };
+
   const refresh = useCallback(async () => {
     try {
       setWaiting(await waitingBalance(chain, account.address));
@@ -366,6 +382,10 @@ function MyLocks({ account, c, onLock, onHome, onAll, all = false, paused = fals
           {r.confirmed > 0n && <Text style={r.onRegister ? s.good : s.note}>{r.note ?? (r.onRegister ? "On the register" : "Goes on the register once it confirms")}</Text>}
           {r.state === "arriving" && <Text style={s.note}>Goes on the register once it confirms.</Text>}
           {all && <Text style={[s.mono, { fontSize: 12 }]} selectable>{r.address}</Text>}
+          {all && r.onRegister && r.state === "locked" && r.recordSigned === false && !signedNow.includes(r.address) && <>
+            <Text style={s.note}>This lock's record isn't signed, so somebody could crowd it off the register with fake ones. Your bitcoin isn't at risk either way. Signing moves no money.</Text>
+            <Btn kind="second" label={signing === r.address ? (account.kind === "ledger" ? "Approve it on your Ledger…" : "Signing…") : "Sign its record"} disabled={!!signing} onPress={() => signRecord(r)} />
+          </>}
           {r.state === "lapsed" && <>
             <Btn label="Take it home" onPress={() => onHome(r.address)} />
             <Btn label="Lock it again" kind="second" disabled={paused || noLedgerXpub} onPress={() => onHome(r.address, true)} />

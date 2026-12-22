@@ -900,7 +900,7 @@ export function locksOnRegister(register, memberAddress, crowdlock) {
   const a = String(memberAddress).toLowerCase();
   return (register.locks ?? [])
     .filter((l) => { const g = lockIsGenuine(l, { crowdlock, register, hrp: lockHrp(crowdlock) }); return g.ok && g.owner === a; })
-    .map((l) => ({ address: String(l.address).toLowerCase(), locktime: l.locktime, cosignerPubkey: l.cosigner_pubkey }));
+    .map((l) => ({ address: String(l.address).toLowerCase(), locktime: l.locktime, cosignerPubkey: l.cosigner_pubkey, recordSigned: typeof l.owner_signature === "string" }));
 }
 
 // ---------------------------------------------------------------------------

@@ -196,6 +196,37 @@ take or keep anybody&#39;s money. Lose it and no purchase can happen, but every
 lock still goes home on its date. Signing, when a proposal is funded, can be
 done the same three ways, because commitments are standard partially signed
 transactions in the published format.</p>
+<h2 id="without-the-app-or-with-your-own">Without the app, or with your own</h2>
+<p>The app is one program that follows these documents. Nothing in the method asks
+which program somebody used, so anybody may write another, for one Crowdlock or
+for all of them, and its members, locks and commitments count the same.</p>
+<div class="scroller"><table>
+<thead><tr><th>Job</th><th>Without the app</th></tr></thead>
+<tbody>
+<tr><td>Join</td><td>Any wallet that signs a Bitcoin message with a <code>bc1q</code> address</td></tr>
+<tr><td>Lock</td><td>Any wallet can pay a lock&#39;s address. <code>method/js/lockplan.mjs</code> works the address out</td></tr>
+<tr><td>Take it home</td><td><code>takeHome</code> in <code>app/src/wallet/locks.mjs</code>, or <code>buildSpend</code> in <code>method/lock/lock.mjs</code>. The spend is a standard one, but no other wallet has been shown to make it</td></tr>
+<tr><td>Commit</td><td><code>buildCommitment</code> in <code>method/lock/commitment.mjs</code></td></tr>
+<tr><td>Read a Crowdlock, its register and its totals</td><td><code>method/js/rulebook.mjs</code>, <code>rebuild.mjs</code>, <code>pile.mjs</code></td></tr>
+<tr><td>Make a co-signer key</td><td><code>method/cosigner/generate.mjs</code>, Sparrow or Electrum</td></tr>
+<tr><td>Start one, change its rules, publish a proposal</td><td><code>signFileWith</code> in <code>app/src/wallet/commitments.mjs</code> signs the file. <strong>There is no ready-made tool for it outside the app yet</strong></td></tr>
+<tr><td>Complete a funded proposal</td><td><code>completeAndSend</code> in the same file. <strong>No ready-made tool outside the app yet</strong></td></tr>
+</tbody></table></div>
+<p>All of it runs in Node or a browser, under the MIT licence.</p>
+<p><strong>What to post, and how to read it.</strong> Everything goes to the relays the signed
+rules name, as Nostr events. The Nostr key that signs an event means nothing: use
+a throwaway. What counts is the signature inside, or the chain.</p>
+<div class="scroller"><table>
+<thead><tr><th>What</th><th>Kind</th><th>Tags</th><th>Content (JSON)</th></tr></thead>
+<tbody>
+<tr><td>The signed rules</td><td>3715</td><td><code>x</code> = declaration fingerprint, <code>t</code> = <code>crowdlock</code>, <code>revision</code></td><td>The bundle (<code>signed-file.md</code>)</td></tr>
+<tr><td>A registration</td><td>3713</td><td><code>x</code> = declaration fingerprint, <code>t</code> = <code>crowdlock</code></td><td><code>crowdlock</code> (the fingerprint), <code>type</code>: <code>join</code>, <code>address</code>, <code>signature</code></td></tr>
+<tr><td>A lock</td><td>3713</td><td>the same</td><td><code>crowdlock</code>, <code>type</code>: <code>lock</code>, <code>owner_pubkey</code>, <code>cosigner_pubkey</code>, <code>locktime</code>, <code>address</code>, <code>owner_signature</code></td></tr>
+<tr><td>A commitment</td><td>3713</td><td>the same, and <code>y</code> = the proposal&#39;s hash</td><td><code>crowdlock</code>, <code>type</code>: <code>commitment</code>, <code>proposal</code>, <code>record</code> (<code>commitment-format.md</code>)</td></tr>
+<tr><td>A completed payment</td><td>3713</td><td>the same as a commitment</td><td><code>crowdlock</code>, <code>type</code>: <code>completed</code>, <code>proposal</code>, <code>tx</code></td></tr>
+<tr><td>A failure notice</td><td>3713</td><td>the same as a commitment</td><td><code>crowdlock</code>, <code>type</code>: <code>notice</code>, <code>proposal</code>, <code>notice</code> (<code>address</code>, <code>signature</code>)</td></tr>
+</tbody></table></div>
+<p>A registration or lock posted again carries <code>since</code>, the day it was first seen.</p>
 <h2 id="the-co-signers-record">The co-signer&#39;s record</h2>
 <p>A lock opens two ways: by its owner alone once its date has passed, or by its
 owner and the co-signer together at any time. The second is meant only for a

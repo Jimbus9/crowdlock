@@ -60,7 +60,7 @@ export type Go = (s: Screen) => void;
 export type Loaded = { ok: true; url: string; crowdlock: any; declarationText: string; versions: any[]; statement: string; register: any; destinations: any; proposals: any[]; proposalProblems: string[]; signed: { revision: number; signer: string } }
   | { ok: false; url: string; problems: string[] };
 
-export type LockTerms = { address: string; locktime: number; cosignerPubkey: string; cosignerXpub?: string; name?: string };
+export type LockTerms = { address: string; locktime: number; cosignerPubkey: string; cosignerXpub?: string; name?: string; recordSigned?: boolean };
 
 export type LockRow = LockTerms & { state: string; confirmed: bigint; arriving: bigint; onRegister: boolean; note?: string };
 

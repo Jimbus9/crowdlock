@@ -193,6 +193,40 @@ lock still goes home on its date. Signing, when a proposal is funded, can be
 done the same three ways, because commitments are standard partially signed
 transactions in the published format.
 
+## Without the app, or with your own
+
+The app is one program that follows these documents. Nothing in the method asks
+which program somebody used, so anybody may write another, for one Crowdlock or
+for all of them, and its members, locks and commitments count the same.
+
+| Job | Without the app |
+| --- | --- |
+| Join | Any wallet that signs a Bitcoin message with a `bc1q` address |
+| Lock | Any wallet can pay a lock's address. `method/js/lockplan.mjs` works the address out |
+| Take it home | `takeHome` in `app/src/wallet/locks.mjs`, or `buildSpend` in `method/lock/lock.mjs`. The spend is a standard one, but no other wallet has been shown to make it |
+| Commit | `buildCommitment` in `method/lock/commitment.mjs` |
+| Read a Crowdlock, its register and its totals | `method/js/rulebook.mjs`, `rebuild.mjs`, `pile.mjs` |
+| Make a co-signer key | `method/cosigner/generate.mjs`, Sparrow or Electrum |
+| Start one, change its rules, publish a proposal | `signFileWith` in `app/src/wallet/commitments.mjs` signs the file. **There is no ready-made tool for it outside the app yet** |
+| Complete a funded proposal | `completeAndSend` in the same file. **No ready-made tool outside the app yet** |
+
+All of it runs in Node or a browser, under the MIT licence.
+
+**What to post, and how to read it.** Everything goes to the relays the signed
+rules name, as Nostr events. The Nostr key that signs an event means nothing: use
+a throwaway. What counts is the signature inside, or the chain.
+
+| What | Kind | Tags | Content (JSON) |
+| --- | --- | --- | --- |
+| The signed rules | 3715 | `x` = declaration fingerprint, `t` = `crowdlock`, `revision` | The bundle (`signed-file.md`) |
+| A registration | 3713 | `x` = declaration fingerprint, `t` = `crowdlock` | `crowdlock` (the fingerprint), `type`: `join`, `address`, `signature` |
+| A lock | 3713 | the same | `crowdlock`, `type`: `lock`, `owner_pubkey`, `cosigner_pubkey`, `locktime`, `address`, `owner_signature` |
+| A commitment | 3713 | the same, and `y` = the proposal's hash | `crowdlock`, `type`: `commitment`, `proposal`, `record` (`commitment-format.md`) |
+| A completed payment | 3713 | the same as a commitment | `crowdlock`, `type`: `completed`, `proposal`, `tx` |
+| A failure notice | 3713 | the same as a commitment | `crowdlock`, `type`: `notice`, `proposal`, `notice` (`address`, `signature`) |
+
+A registration or lock posted again carries `since`, the day it was first seen.
+
 ## The co-signer's record
 
 A lock opens two ways: by its owner alone once its date has passed, or by its

@@ -20,7 +20,7 @@ import * as ledgerApi from "@bitcoinerlab/descriptors/ledger";
 import * as bitcoinApi from "@ledgerhq/ledger-bitcoin";
 import TransportBase from "@ledgerhq/hw-transport";
 import {
-  NETWORKS, readLedgerAccount, ledgerAccountFrom, lockFor, buildLock, takeHome, lockState,
+  NETWORKS, readLedgerAccount, ledgerAccountFrom, lockFor, buildLock, takeHome, lockState, signedLockRecord,
   xpubForKey, checkLedgerKey, buildCommitment, checkCommitment, commitmentPaid, commitmentPayment, commitmentTxid, signedByOwners, signStatementWith,
 } from "../../app/src/wallet/core.mjs";
 import { esploraChain } from "../../app/src/wallet/esplora.mjs";
@@ -120,4 +120,4 @@ export async function connectLedger(network) {
   } catch (e) { throw new Error(plain(e, network)); }
 }
 
-export { lockFor, buildLock, takeHome, lockState, xpubForKey, checkLedgerKey, esploraChain, buildCommitment, checkCommitment, commitmentPaid, commitmentPayment, commitmentTxid, signedByOwners, signStatementWith };
+export { lockFor, buildLock, takeHome, lockState, signedLockRecord, xpubForKey, checkLedgerKey, esploraChain, buildCommitment, checkCommitment, commitmentPaid, commitmentPayment, commitmentTxid, signedByOwners, signStatementWith };

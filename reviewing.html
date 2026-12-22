@@ -314,6 +314,10 @@ the lock opens, even after its proposal closes or fails.</li>
 </li>
 <li><p><strong>A member&#39;s signature can be re-posted as a second member.</strong> A signature made with a compressed key, with its first byte changed, verifies for the address of the same key written uncompressed, and every register adds it. It can own no lock, so no counted figure moves; the signatory count, which is never a headline, grows.</p>
 </li>
+<li><p><strong>A big enough flood on the relays can hold a purchase up.</strong> The app reads up to 20,000 posts from each relay, and works out signatures for 20 seconds at a time, remembering what it has done. Until it has read at least one relay to the end it says the figures may be incomplete, and the co-signer&#39;s phone completes nothing. More posts in one second than a relay hands over at once has the same effect. No money can be taken. The way out is one relay the flood isn&#39;t on, which the co-signer can add to the signed rules.</p>
+</li>
+<li><p><strong>A lock whose record nobody signed can be pushed off the register</strong> by 500 junk records naming its owner&#39;s key. The bitcoin is untouched and still comes home, but the lock isn&#39;t counted and can&#39;t back a purchase until its record is signed. The app and the website&#39;s Ledger page sign it when the lock is made, and the app can sign an older one (All your locks). A lock sent from any other wallet through the website is still published unsigned.</p>
+</li>
 <li><p><strong>A very large settlement is not paced properly.</strong> The app waits 15 seconds between batches of 25. That is fine for hundreds of payments, and wrong for many thousands.</p>
 </li>
 <li><p><strong>An address with more than 1,000 payments in its history cannot be read in full.</strong> The app reads 40 pages. Beyond that a lock&#39;s coins cannot be listed when the explorer also refuses its coin list.</p>

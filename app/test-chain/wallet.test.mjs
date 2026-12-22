@@ -423,6 +423,28 @@ rule("MILESTONE 4: A LEDGER WALLET — JOIN, LOCK, TAKE IT HOME, LOCK AGAIN");
   check("Locking asks the device to approve the lock's rules first, then signs the payment",
     device.log.registered.length === 1 && device.log.registered[0].name === lockPolicyName(LT)
       && device.log.order.join() === "register,sign", device.log.order.join());
+  {
+    // The lock's record, signed on the device too (22 December 2026). On
+    // testnet4's address prefix, which the register knows; the private
+    // chain's is bcoin's own.
+    const { signedLockRecord } = await import("../src/wallet/core.mjs");
+    const { rebuildRegister } = await import("../../method/js/rebuild.mjs");
+    const { membershipStatement } = await import("../../method/js/crowdlock.mjs");
+    const cl = { network: "testnet4", cosigner_keys: [coKey], declaration: { title: "Test", version: 1, sha256: "ab".repeat(32) } };
+    const ledT = ledgerAccountFrom({ keyExpression, network: "testnet4", useLedger });
+    const terms = { address: lockFor({ account: ledT, cosignerPubkey: coKey, locktime: LT }).address, cosigner_pubkey: coKey, locktime: LT };
+    const r = await signedLockRecord(ledT, cl, terms);
+    const join = { type: "join", address: ledT.address, signature: await signStatementWith(ledT, membershipStatement(cl, 1)) };
+    const reg = rebuildRegister([{ record: join, at: 1 }, { record: r.record, at: 2 }], cl).register;
+    check("The Ledger signs its lock's record, and the register keeps the signature", r.signed && reg.locks.length === 1 && reg.locks[0].owner_signature === r.record.owner_signature, r.reason);
+    const { owner_signature: _o, ...bare } = r.record;
+    const later = rebuildRegister([{ record: join, at: 1 }, { record: bare, at: 2 }, { record: r.record, at: 9 }], cl).register;
+    check("…also when it is signed after an unsigned one is already there", later.locks.length === 1 && later.locks[0].owner_signature === r.record.owner_signature);
+    const no = await signedLockRecord({ ...ledT, useLedger: async () => { throw new Error("denied by the user"); } }, cl, terms);
+    check("A Ledger that says no gives an unsigned record and a reason, and stops nothing", !no.signed && !("owner_signature" in no.record) && no.record.address === terms.address && /denied/.test(no.reason));
+    const wrong = await signedLockRecord({ ...ledT, useLedger: async () => sig }, cl, terms);
+    check("A signature over something else is not believed", !wrong.signed && !("owner_signature" in wrong.record));
+  }
   await chain.broadcast(sentIn.hex);
   await rpc("generatetoaddress", [1, miner.address]);
   const ledState = async (l) => lockState({ chain, lock: l, medianTime: await chain.medianTime() });

@@ -10,7 +10,7 @@ import { ActivityIndicator, Pressable, Text, View } from "react-native";
 // @ts-ignore — plain module shared with the chain tests
 import {
   waitingBalance, lockFor, lockDate, buildLock, lockState, takeHome, relock, xpubForKey, signStatementWith,
-  lockRecordFor,
+  signedLockRecord,
 } from "../wallet/core.mjs";
 // @ts-ignore — plain module shared with the chain tests
 import {
@@ -32,6 +32,9 @@ import type { Go, Loaded, LockTerms, LockRow } from "./shared";
 // Step 2: sign to join. Its own page, with its two warnings above the button.
 // The wallet signs the Crowdlock's statement (signStatementWith) and the
 // signature is posted to its relays or its join address.
+// Said when a Ledger didn't sign a lock's record. The lock itself is unaffected.
+const UNSIGNED_RECORD = "Your Ledger didn't sign the lock's record. Your bitcoin is locked and safe. To sign it, open the Crowdlock's page, then All your locks.";
+
 // ---------------------------------------------------------------------------
 
 export function SignScreen({ words, url, go }: { words: string; url: string; go: Go }) {
@@ -181,7 +184,7 @@ export function LockFlow({ words, url, go }: { words: string; url: string; go: G
   useEffect(() => { lockNotesSeen().then((seen) => setFirstNotes(!seen)).catch(() => {}); }, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ sent: bigint; fee: bigint; locktime: number } | null>(null);
+  const [done, setDone] = useState<{ sent: bigint; fee: bigint; locktime: number; signed: boolean } | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -270,15 +273,15 @@ export function LockFlow({ words, url, go }: { words: string; url: string; go: G
       const feeRate = await chain.feeRate(whileOpen.feeSpeed);
       const signer = await signingAccount(account);
       const tx = await buildLock({ account: signer, chain, lock, feeRate, amount: chosen.amount });
-      // Signed now, with the same unlocked wallet, before any money moves.
-      const record = lockRecordFor(signer, c.crowdlock, { cosigner_pubkey: cosigner!, locktime, address: lock.address });
+      // Signed now, with the same unlocked wallet or Ledger, before any money moves.
+      const { record, signed } = await signedLockRecord(signer, c.crowdlock, { cosigner_pubkey: cosigner!, locktime, address: lock.address });
       // The terms are saved before the money moves, and checked saved.
       await saveLock({ crowdlock: c.url, address: lock.address, locktime, cosignerPubkey: cosigner!, cosignerXpub: lock.cosignerXpub ?? undefined, name: c.crowdlock.name });
       await chain.broadcast(tx.hex);
       await postToRelays(c.crowdlock, record).catch(() => {});
       whileOpen.overview = null;   // Home reads afresh
       saveLockNotesSeen().catch(() => {});
-      setDone({ sent: tx.sent, fee: tx.fee, locktime });
+      setDone({ sent: tx.sent, fee: tx.fee, locktime, signed });
       setPage(4);
     } catch (e: any) { setError(String(e.message ?? e)); }
     setBusy(false);
@@ -289,7 +292,8 @@ export function LockFlow({ words, url, go }: { words: string; url: string; go: G
       <Text style={s.kick}>Step 4 of 6: Lock</Text>
       <Text style={s.h1}>Locked</Text>
       <Text style={s.good}>Locked {btc(done.sent)} for {name} until {when(done.locktime)}. The network fee was {btc(done.fee)}.</Text>
-      <Text style={s.p}>Once it confirms it goes on the register by itself. You don't need to do anything.</Text>
+      <Text style={s.p}>Once it confirms it goes on the register by itself.{done.signed ? " You don't need to do anything." : ""}</Text>
+      {!done.signed && <Text style={s.p}>{UNSIGNED_RECORD}</Text>}
       <Text style={s.note}>Steps 1 to 4 are done. Committing to a purchase and taking it home come later.</Text>
       <Btn label="Back to Home" onPress={() => go({ name: "home", words })} />
     </View>
@@ -355,7 +359,7 @@ export function LockFlow({ words, url, go }: { words: string; url: string; go: G
         Your lock goes on the register, with your membership and the amount, for anyone to see. It can't be undone. Anyone can work out your lock address from your public key. If you don't want this to be public, don't lock.
       </Warning>
       <LedgerHint account={account} />
-      {account.kind === "ledger" && <Text style={s.note}>Your Ledger will first ask you to approve the lock's rules, then the payment. If it refuses the rules, nothing is sent.</Text>}
+      {account.kind === "ledger" && <Text style={s.note}>Your Ledger will ask three times: the lock's rules, the payment, then a line of text that puts the lock on the register in your name. If you refuse either of the first two, nothing is sent.</Text>}
       {error && <Text style={s.error}>{error}</Text>}
       <Btn label={busy ? (account.kind === "ledger" ? "Approve it on your Ledger…" : "Locking…") : "Lock my bitcoin"} disabled={busy} onPress={lockIt} />
     </View>
@@ -542,17 +546,17 @@ export function HomeFlow({ words, url, address, again, go }: { words: string; ur
     try {
       const newLock = { ...lockFor({ account, cosignerPubkey: cosigner, locktime }), cosignerXpub: xpubForKey(cl, cosigner!) };
       const signer = await signingAccount(account);
-      const record = lockRecordFor(signer, cl, { cosigner_pubkey: cosigner!, locktime, address: newLock.address });
       const tx = await relock({
         account: signer, chain, lock: oldLock, newLock, addWaiting: extra > 0n,
         feeRate: await chain.feeRate(whileOpen.feeSpeed), medianTime: await chain.medianTime(),
       });
+      const { record, signed } = await signedLockRecord(signer, cl, { cosigner_pubkey: cosigner!, locktime, address: newLock.address });
       // The new terms are saved before the money moves.
       await saveLock({ crowdlock: c.url, address: newLock.address, locktime, cosignerPubkey: cosigner!, cosignerXpub: newLock.cosignerXpub ?? undefined, name });
       await chain.broadcast(tx.hex);
       await postToRelays(cl, record).catch(() => {});
       whileOpen.overview = null;
-      setDone(`Locked ${btc(tx.sent)} again for ${name} until ${when(locktime)}. The network fee was ${btc(tx.fee)}. Once it confirms it goes on the register by itself.`);
+      setDone(`Locked ${btc(tx.sent)} again for ${name} until ${when(locktime)}. The network fee was ${btc(tx.fee)}. Once it confirms it goes on the register by itself.${signed ? "" : ` ${UNSIGNED_RECORD}`}`);
       setPage("done");
     } catch (e: any) { setError(String(e.message ?? e)); }
     setBusy(false);
