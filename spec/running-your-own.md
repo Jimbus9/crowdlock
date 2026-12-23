@@ -130,9 +130,9 @@ one.
 | `unit` | Unit of account for every published figure | `BTC` |
 | `lock_lengths_years` | The fixed options a member may choose. Whole years on real bitcoin; a test Crowdlock may offer fractions (an hour is `1/8766`) so a lock can be made and taken home in one sitting | 1 or 3 |
 | `minimum_counted_lock_sats` | Below this, a lock does not count towards the total | 200,000 |
-| `cosigner_keys` | Public keys for the lock's purchase exit | **Not yet chosen** — an empty list |
-| `cosigner_xpubs` | *Optional.* Each co-signer key's xpub, so members with a hardware wallet can lock (see below). Each must stand for one of `cosigner_keys` | Left out |
-| `cosigner_retired` | *Optional.* For each older co-signer key, the time (Unix seconds) it stopped being the one new locks use. A lock first paid after that, naming it, doesn't count. The app and the command-line tool write it when a key is changed, and never change it | Written with its next revision |
+| `cosigner_keys` | Public keys for the lock's purchase exit | Two: `03f67aa1…4a015149`, which new locks use, and `03811ead…9c86baf68b`, retired but still listed for the lock that names it |
+| `cosigner_xpubs` | *Optional.* Each co-signer key's xpub, so members with a hardware wallet can lock (see below). Each must stand for one of `cosigner_keys` | One for each key |
+| `cosigner_retired` | *Optional.* For each older co-signer key, the time (Unix seconds) it stopped being the one new locks use. A lock first paid after that, naming it, doesn't count. The app and the command-line tool write it when a key is changed, and never change it | 23 December 2026, for the older key |
 | `gathering_window_max_days` | Longest a proposal may gather; each proposal chooses within it. Your choice; we recommend 28, long enough to reach supporters who only look now and then | 28 |
 | `settlement_window_max_days` | Longest settlement may take after that. Your choice; we recommend 14, room to pace the sending | 14 |
 | `destination_wait_days` | How long a destination must be public before a proposal may name it. Your choice; we recommend at least 7 on real bitcoin. A test Crowdlock may use 0 | 7 |

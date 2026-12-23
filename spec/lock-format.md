@@ -6,6 +6,8 @@
 
 **17 November 2026, security loop:** a lock dated by block height is a lock only on a private test chain. The register's inbox always refused one on a real network; readers and commitment checkers now refuse it too. The format itself is unchanged.
 
+**23 December 2026:** two descriptions brought up to date: how the co-signer signs, and who approves a destination. The format itself is unchanged.
+
 A lock is how a supporter commits money without anyone taking custody of it.
 It is an ordinary Bitcoin output with a script that permits exactly two ways
 out and no others.
@@ -56,11 +58,11 @@ with no code of ours.
 
 That matters most for the co-signer. A purchase may gather tens of thousands of
 commitments, each a separate transaction needing its own co-signature. No
-hardware wallet will approve that many one at a time. Instead the co-signing key
-lives on a dedicated computer that is never connected to the internet, running
-Bitcoin Core: the commitments arrive on a USB stick, every one is checked and
-signed automatically, and the signatures leave the same way. The co-signer makes
-one decision per proposal, which is all the role was ever meant to be.
+hardware wallet will approve that many one at a time. Instead the co-signer signs
+in software: the app or the command-line tool checks every commitment and signs
+them one after another, and any other software that understands miniscript could
+do the same. The co-signer makes one decision per proposal, which is all the
+role was ever meant to be.
 
 An earlier form of this lock named the owner's key in both branches. It behaved
 identically but is not valid miniscript, because miniscript refuses a key that
@@ -159,10 +161,10 @@ proposal to be put up.
 
 The list is part of the Crowdlock's signed rules, and it has its own
 specification: **published destinations format**. In short, it is append-only
-and hash-chained, each entry is separately signed by keys that are **never** the
-co-signing key, and an address must have been publicly visible for the
-Crowdlock's waiting period (its own choice; seven days is recommended on real
-bitcoin) before a proposal may name it.
+and hash-chained, each entry is separately approved by the Crowdlock's co-signer
+key, and an address must have been stamped on the chain for the Crowdlock's
+waiting period (its own choice; seven days is recommended on real bitcoin) before
+a proposal may name it.
 
 ## Expiry
 

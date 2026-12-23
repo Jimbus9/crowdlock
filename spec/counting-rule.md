@@ -130,7 +130,7 @@ week, make the total jump, and take it home again.
 - **A longer lock than any on offer counts** like the rest.
 
 A shorter lock is not invalid. It is published, and can back a proposal under
-the same rule as any other: it must stay shut past the end of settling. It is
+the same rule as any other: it must stay shut until more than a week after settling ends. It is
 only left out of the total.
 
 **One way round it is known.** Somebody could put a small amount into a one-year

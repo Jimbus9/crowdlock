@@ -509,7 +509,7 @@ Anyone, with no permission and no account:
 2. Check the lock address re-derives from the owner key, co-signer key and
    locktime, exactly as the lock format specifies.
 3. Check the coin is **still unspent, and has confirmed**, and that the lock
-   stays shut until the proposal's settling ends. A supporter whose lock has lapsed may have
+   stays shut until more than a week after the proposal's settling ends. A supporter whose lock has lapsed may have
    taken it home, which voids their commitment.
 4. Check the destination matches the proposal, and that the proposal's destination
    is on the published list.
