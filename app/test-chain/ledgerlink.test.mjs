@@ -1,7 +1,7 @@
-// The adapter between Ledger's Device Management Kit and the Bitcoin library's
-// Ledger support (src/ledgerLink.mjs), driven through the library's own
-// connection code with a pretend kit. A real kit carries the same bytes to a
-// real device; what this proves is that the adapter carries them faithfully
+// The Bitcoin library's own connection to a Ledger through Ledger's Device
+// Management Kit, driven with a pretend kit, and our code for finding a Ledger
+// (src/ledgerLink.mjs). A real kit carries the same bytes to a real device;
+// what this proves is that they are carried faithfully
 // and that the library's checks — the right app, the right version, the same
 // Ledger as before — still run on top of it.
 
@@ -9,10 +9,7 @@ import { Buffer } from "buffer";
 import * as ledgerApi from "@bitcoinerlab/descriptors/ledger";
 import * as bitcoinApi from "@ledgerhq/ledger-bitcoin";
 import { networks } from "@bitcoinerlab/descriptors";
-import { transportFor as transportForKit, findLedger, withTimeout } from "../src/ledgerLink.mjs";
-import { createRequire } from "node:module";
-const TransportBase = createRequire(import.meta.url)("@ledgerhq/hw-transport");
-const transportFor = (kit) => transportForKit(kit, TransportBase);
+import { findLedger, withTimeout } from "../src/ledgerLink.mjs";
 
 let failures = 0;
 const check = (name, ok, detail = "") => { console.log(`${ok ? "PASS" : "FAIL"}  ${name.padEnd(76)} ${detail}`); if (!ok) failures++; };
@@ -53,7 +50,7 @@ function pretendKit({ app = "Bitcoin Test", version = "2.4.1", fingerprint = "f0
 }
 
 const connectWith = (kit, store = {}, app = "Bitcoin Test") => ledgerApi.connect({
-  driver: { transport: Promise.resolve({ default: transportFor(kit) }), bitcoinApi: Promise.resolve(bitcoinApi), device: { id: "dev-1" }, app: { name: app, minVersion: "2.1.0" } },
+  driver: { dmk: kit, bitcoinApi, device: { id: "dev-1" }, app: { name: app, minVersion: "2.1.0" } },
   network: networks.testnet, store,
 });
 
@@ -61,7 +58,7 @@ const connectWith = (kit, store = {}, app = "Bitcoin Test") => ledgerApi.connect
   const kit = pretendKit();
   const store = {};
   const session = await connectWith(kit, store);
-  check("Through the adapter, the library checks the open app and reads the Ledger's fingerprint",
+  check("Through the kit, the library checks the open app and reads the Ledger's fingerprint",
     store.masterFingerprint === "f00dbabe" && kit.log.sent[0].startsWith("b001") && kit.log.sent.some((h) => h.startsWith("e105")));
   check("…connecting to the device it was given, with the kit's background polling off",
     kit.log.connected[0].device.id === "dev-1" && kit.log.connected[0].refresher?.isRefresherDisabled === true);
@@ -117,5 +114,5 @@ const connectWith = (kit, store = {}, app = "Bitcoin Test") => ledgerApi.connect
   check("A refusal passes through as itself, with no reset and no late timeout", msg === "0x6985" && resets === 0, msg);
 }
 
-console.log(failures === 0 ? "\nThe adapter carries the library's Ledger conversation faithfully over Ledger's maintained kit." : `\n${failures} check(s) failed.`);
+console.log(failures === 0 ? "\nThe library's Ledger conversation is carried faithfully over Ledger's maintained kit." : `\n${failures} check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

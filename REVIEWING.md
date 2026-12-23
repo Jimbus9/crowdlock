@@ -18,7 +18,7 @@ Crowdlock is a method for a fund that nobody pools money into: each fan locks th
 2. **Commitments and settlement.** Each fan pre-signs a spend of their lock to a listed destination with nLockTime 0. The co-signer completes them when a proposal is funded. There is no vote.
 3. **The lock record checker.** Rebuilds a lock's address from its terms without bitcoinjs, and must match the proven code byte for byte.
 4. **The app's wallet module and key handling.** Builds, signs and refuses spends using bitcoinjs-lib and @bitcoinerlab/descriptors; makes new recovery words; keeps them in the phone's keystore.
-5. **The Ledger adapter.** The join between Ledger's Device Management Kit and the Bitcoin library, in the app and in the browser.
+5. **The Ledger connection.** The join between Ledger's Device Management Kit and the Bitcoin library, in the app and in the browser.
 6. **The signed rules and the relays.** A Crowdlock's file, with its proposals and destinations inside, is signed by its newest co-signer key and posted to public Nostr relays. Each phone checks it, then builds the register itself from the signed records it finds there. That is the only way a Crowdlock runs: no server, website or repository takes part. (Until December 2026 a job on GitHub, the relay inbox, did this. It has been removed.)
 7. **The co-signer.** What the key can and cannot do, how it is made, and what its holder is trusted for.
 
@@ -56,7 +56,7 @@ Crowdlock is a method for a fund that nobody pools money into: each fan locks th
 | App: block explorers, and which one is believed | `app/src/wallet/esplora.mjs`, `explorerFor` in `app/src/crowdlocks.mjs` |
 | App: the co-signer's screen | `CoSign` in `app/src/screens/proposals.tsx`, over `app/src/cosigning.mjs` |
 | App tests on a private chain | `app/test-chain/` |
-| Ledger adapter (app and website) | `app/src/ledgerLink.mjs`, `app/src/ledgerDevice.ts`, `method/ledger-web/` |
+| Ledger connection (app and website) | `app/src/ledgerLink.mjs`, `app/src/ledgerDevice.ts`, `method/ledger-web/` |
 | The written specification | `spec/lock-format.md`, `spec/commitment-format.md`, `spec/registration-format.md`, `spec/counting-rule.md`, `spec/proposal-and-settlement.md`, `spec/destinations-format.md`, `spec/signed-file.md` |
 | Method overview | `spec/running-your-own.md`, `README.md` |
 

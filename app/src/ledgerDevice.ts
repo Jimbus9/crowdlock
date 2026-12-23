@@ -13,11 +13,10 @@ import { RNBleTransportFactory, rnBleTransportIdentifier } from "@ledgerhq/devic
 import { RNHidTransportFactory, rnHidTransportIdentifier } from "@ledgerhq/device-transport-kit-react-native-hid";
 import * as ledgerApi from "@bitcoinerlab/descriptors/ledger";
 import * as bitcoinApi from "@ledgerhq/ledger-bitcoin";
-import TransportBase from "@ledgerhq/hw-transport";
 // @ts-ignore — plain modules shared with the tests
 import { NETWORKS } from "./wallet/core.mjs";
 // @ts-ignore
-import { transportFor, findLedger, withTimeout } from "./ledgerLink.mjs";
+import { findLedger, withTimeout } from "./ledgerLink.mjs";
 import { loadLedgerStore, saveLedgerStore } from "./storage";
 
 export const LEDGER_PREFIX = "ledger:";
@@ -94,8 +93,8 @@ export async function withLedger<T>(w: { deviceId: string; device?: any }, netwo
       stage = `talking to the Ledger over ${(device as any)?.transport === rnBleTransportIdentifier ? "Bluetooth" : "the cable"} (checking its app and key)`;
       return ledgerApi.connect({
         driver: {
-          transport: Promise.resolve({ default: transportFor(dmk(), TransportBase) }),
-          bitcoinApi: Promise.resolve(bitcoinApi),
+          dmk: dmk(),
+          bitcoinApi,
           device,
           app: { name: ledgerAppFor(network), minVersion: MIN_APP },
         } as any,
