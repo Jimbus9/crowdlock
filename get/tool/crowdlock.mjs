@@ -53507,6 +53507,37 @@ function commitmentVsize({ destinationScript, scriptLength, withRemainder }) {
   const witness = 2 + 1 + (1 + SIGNATURE_BYTES) + 1 + (1 + SIGNATURE_BYTES) + (1 + scriptLength);
   return Math.ceil((base2 * 4 + witness) / 4);
 }
+function splitCommitment({ value: value2, amount, feeRate, maxFee = 0.01, destinationScript, backScript, scriptLength }) {
+  const feeFor = (withRemainder) => BigInt(Math.ceil(commitmentVsize({ destinationScript, scriptLength, withRemainder }) * feeRate));
+  const leastCommitted = dustFor(destinationScript), leastBack = dustFor(backScript);
+  const whole = feeFor(false), part = feeFor(true);
+  const result = (problem, over = false, smallest = (
+    /** @type {bigint | "all" | null} */
+    null
+  )) => ({ fee, committed, remainder, problem, over, smallest });
+  let committed = value2 - whole, remainder = 0n, fee = whole;
+  if (amount !== "all") {
+    committed = BigInt(amount);
+    fee = part;
+    remainder = value2 - committed - fee;
+    if (committed <= 0n) return result("commit an amount above nothing");
+    if (remainder < 0n) return result("that is more than this coin holds, after the fee");
+    if (remainder < leastBack) {
+      fee = whole;
+      committed = value2 - fee;
+      remainder = 0n;
+    }
+  }
+  if (committed < leastCommitted) return result("too little left to commit after the fee");
+  const tooBig = (f2, c) => Number(f2) > Number(c) * maxFee;
+  if (tooBig(fee, committed)) {
+    const least = BigInt(Math.ceil(Number(part) / maxFee / 100) * 100);
+    const smallest = value2 - least - part >= leastBack ? least : tooBig(whole, value2 - whole) ? null : "all";
+    const btc3 = (v) => (Number(v) / 1e8).toFixed(8).replace(/0+$/, "").replace(/\.$/, "");
+    return result(`the fee (${fee} sats at ${feeRate} sat/vB) would be more than ${+(maxFee * 100).toFixed(4)}% of what is committed. ${smallest === null ? "At this fee rate this lock holds too little to commit any of it. Choose a slower fee, or wait for fees to fall" : smallest === "all" ? "At this fee rate only the whole of it can be committed. Commit all of it, or choose a slower fee" : `At this fee rate the smallest commitment is about ${btc3(smallest)} BTC. Commit at least that, or choose a slower fee`}`, true, smallest);
+  }
+  return result(null);
+}
 function completedVsize(tx) {
   return Math.ceil((tx.weight() + SIGNATURE_BYTES) / 4);
 }
@@ -53535,31 +53566,8 @@ async function buildCommitment({ account, chain, lock: lock2, coin, proposalHash
   const destinationScript = dest.getScriptPubKey();
   const lockScriptLength = out.getWitnessScript()?.length;
   if (!lockScriptLength) throw new Error("the lock's script is missing \u2014 refusing");
-  const feeFor = (withRemainder) => BigInt(Math.ceil(commitmentVsize({ destinationScript, scriptLength: lockScriptLength, withRemainder }) * feeRate));
-  const leastCommitted = dustFor(destinationScript), leastBack = dustFor(back.getScriptPubKey());
-  let committed, remainder, fee;
-  if (amount === "all") {
-    fee = feeFor(false);
-    committed = value2 - fee;
-    remainder = 0n;
-  } else {
-    committed = BigInt(amount);
-    if (committed <= 0n) throw new Error("commit an amount above nothing");
-    fee = feeFor(true);
-    remainder = value2 - committed - fee;
-    if (remainder < 0n) throw new Error("that is more than this coin holds, after the fee");
-    if (remainder < leastBack) {
-      fee = feeFor(false);
-      committed = value2 - fee;
-      remainder = 0n;
-    }
-  }
-  if (committed < leastCommitted) throw new Error("too little left to commit after the fee");
-  if (Number(fee) > Number(committed) * maxFee) {
-    const smallest = BigInt(Math.ceil(Number(fee) / maxFee));
-    const btc3 = (v) => (Number(v) / 1e8).toFixed(8).replace(/0+$/, "").replace(/\.$/, "");
-    throw new Error(`the fee (${fee} sats at ${feeRate} sat/vB) would be more than ${maxFee * 100}% of what is committed. At this fee rate the smallest commitment is about ${btc3(smallest)} BTC \u2014 commit at least that, or choose a slower fee`);
-  }
+  const { fee, committed, remainder, problem } = splitCommitment({ value: value2, amount, feeRate, maxFee, destinationScript, backScript: back.getScriptPubKey(), scriptLength: lockScriptLength });
+  if (problem) throw new Error(problem);
   const psbt = new import_descriptors5.Psbt({ network: net });
   out.updatePsbtAsInput({ psbt, txHex: await coinSource(chain, coin), vout: coin.vout });
   dest.updatePsbtAsOutput({ psbt, value: committed });

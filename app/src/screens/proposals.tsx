@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 // @ts-ignore — plain module shared with the chain tests
 import {
-  cosignerKeyFromWords, buildCommitment, checkCommitment, signNoticeWith, SEND_BATCH,
+  cosignerKeyFromWords, buildCommitment, commitmentCost, checkCommitment, signNoticeWith, SEND_BATCH,
 } from "../wallet/core.mjs";
 import { phaseOf, noticeStatement, proposalVersion } from "../../../method/js/proposals.mjs";
 // @ts-ignore — plain module shared with the website
@@ -23,7 +23,7 @@ import { NETWORK, chain } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
 import { Btn, NavRow, Warning } from "../ui/parts";
 import {
-  whileOpen, useBack, useRefresh, CheckedLine, Input, walletAccount, LedgerHint, btc, when, money, parseBtc, atUtc, VB_COMMIT, VB_COMMIT_PART, useFeeRate, aboutFee,
+  whileOpen, useBack, useRefresh, CheckedLine, Input, walletAccount, LedgerHint, btc, when, money, parseBtc, atUtc, VB_COMMIT, VB_COMMIT_PART, useFeeRate, aboutFee, SPEED_LABEL,
   FeeChoice, SumRow, Confirm, s, signingAccount,
 } from "./shared";
 import type { Go, Loaded } from "./shared";
@@ -153,8 +153,8 @@ function ProposalDetail({ c, p, account, member, onCommit, paused = false }: { c
         </> : <>
           <Text style={s.big}>{btc(BigInt(pile.sats + pile.paid + pile.sent))}</Text>
           <Text style={[s.p, { marginBottom: 0 }]}>of the {btc(BigInt(p.target.sats))} target ({money(p.requires, p.currency)})</Text>
-          <Text style={s.note}>{pile.count === 0 && !pile.sentCount && !pile.paidCount ? "No commitments yet" : `${pile.count} waiting`}{pile.sentCount ? ` · ${pile.sentCount} sent by the co-signer and waiting for a block (${btc(BigInt(pile.sent))})` : ""}{pile.paidCount ? ` · ${pile.paidCount} paid (${btc(BigInt(pile.paid))})` : ""}{pile.count || pile.sentCount || pile.paidCount ? ", each checked on this phone" : ""}{pile.refused.length ? ` · ${pile.refused.length} refused` : ""}. {met ? "The target is met." : `${btc(BigInt(Math.max(0, p.target.sats - pile.sats - pile.paid)))} to go.`}</Text>
-          {met && !funded ? <Text style={s.good}>Target met. Commitments past it are held in reserve: they are used only if the price moves or one ahead of them no longer counts, and otherwise their bitcoin simply stays locked.</Text> : null}
+          <Text style={s.note}>{pile.count === 0 && !pile.sentCount && !pile.paidCount ? "No commitments yet" : `${pile.count} waiting`}{pile.sentCount ? ` · ${pile.sentCount} sent by the co-signer and waiting for a block (${btc(BigInt(pile.sent))})` : ""}{pile.paidCount ? ` · ${pile.paidCount} paid (${btc(BigInt(pile.paid))})` : ""}{pile.count || pile.sentCount || pile.paidCount ? ", each checked on this phone" : ""}{pile.refused.length ? ` · ${pile.refused.length} refused` : ""}.{met ? "" : ` ${btc(BigInt(Math.max(0, p.target.sats - pile.sats - pile.paid)))} to go.`}</Text>
+          {met && !funded ? <Text style={s.good}>Target met. Nothing more is needed.</Text> : null}
         </>}
         {(pile.unreadable || pile.uncertain > 0) && <Text style={s.error}>{pile.unreadable ? `These figures may be incomplete: ${pile.unreadable}.` : `These figures may be incomplete: ${pile.uncertain} commitment${pile.uncertain === 1 ? "" : "s"} or payment${pile.uncertain === 1 ? "" : "s"} couldn't be checked just now.`} Pull down to try again.</Text>}
         {pile.refused.slice(0, 3).map((r, i) => <Text key={i} style={s.note}>Refused: {r}</Text>)}
@@ -165,7 +165,12 @@ function ProposalDetail({ c, p, account, member, onCommit, paused = false }: { c
       {phase === "settling" && <Text style={[s.p, { marginBottom: 0 }]}>Closed. Settles by {atUtc(p.settles_by)}.</Text>}
       {phase === "over" && <Text style={[s.p, { marginBottom: 0 }]}>Over. It closed {atUtc(p.closes)}.</Text>}
       </View>
-      {member && phase === "gathering" && !paused && <Btn label={met ? "Commit as a reserve" : pile && pile.mine.length > 0 ? "Commit more to this purchase" : "Commit to this purchase"} onPress={onCommit} />}
+      {/* The target met, nothing more is asked of anybody: a backup is a link, not the page's main button. */}
+      {member && phase === "gathering" && !paused && met && <>
+        <Btn kind="link" label="Add a backup commitment" onPress={onCommit} />
+        <Text style={s.note}>A backup is used only if the price moves or an earlier commitment stops counting. Otherwise its bitcoin just stays locked.</Text>
+      </>}
+      {member && phase === "gathering" && !paused && !met && <Btn label={pile && pile.mine.length > 0 ? "Commit more to this purchase" : "Commit to this purchase"} onPress={onCommit} />}
       {!member && phase === "gathering" && <Text style={s.note}>Only members can commit. Join this Crowdlock and lock bitcoin first.</Text>}
       {member && phase === "soon" && <Text style={s.note}>You can commit once it opens.</Text>}
 
@@ -318,6 +323,21 @@ export function CommitFlow({ words, url, hash, go }: { words: string; url: strin
   const problem = chosen.length === 0 ? "Tick at least one lock."
     : !several && amount.trim() && sats === null ? "Type the amount in BTC, like 0.001."
     : sats !== null && sats > BigInt(chosen[0].coin.value) ? "That's more than this lock holds." : null;
+  // What signing would come to at today's fee, worked out by the code that
+  // signs (commitmentCost). Too large a fee is said here, before the button.
+  const costs = rate === null || problem ? [] : chosen.map((x) => ({ x, ...commitmentCost({ account, lock: x.lock, value: x.coin.value, destination: p.destination, amount: sats === null ? "all" : sats, feeRate: rate, maxFee: c.crowdlock.max_commitment_fee }) }));
+  const bad = costs.find((k) => k.problem) ?? null;
+  const limit = +((c.crowdlock.max_commitment_fee ?? 0.01) * 100).toFixed(4);
+  const feeProblem = !bad ? null
+    : !bad.over ? `This can't be signed: ${bad.problem}.`
+    : `The network fee is too large a share of this commitment: about ${bad.fee.toLocaleString("en-GB")} sats, and ${c.crowdlock.name} allows ${limit}% at most. ${
+      several ? `Go back and untick the lock holding ${btc(BigInt(bad.x.coin.value))}, or wait for fees to fall.`
+      : bad.smallest === null ? "This lock holds too little to commit any of it at today's fee. Wait for fees to fall."
+      : bad.smallest === "all" ? "Go back and commit all of this lock instead."
+      : `Go back and commit at least ${btc(bad.smallest)}.`}`;
+  const feeTotal = costs.reduce((n, k) => n + k.fee, 0n);
+  // Part of a lock pays its fee from the part that stays behind.
+  const fromTheRest = costs.length === 1 && costs[0].remainder > 0n;
   const toggle = (i: number) => setPicks((old) => (old.includes(i) ? old.filter((x) => x !== i) : [...old, i]));
 
   // Each lock is its own commitment, signed one after another. If one fails,
@@ -392,8 +412,9 @@ export function CommitFlow({ words, url, hash, go }: { words: string; url: strin
       <SumRow label="Binding until" value={atUtc(p.closes)} />
       <Text style={s.label}>It would pay this address (the seller)</Text>
       <Text style={s.mono} selectable>{p.destination}</Text>
-      <SumRow label="Network fee" value={aboutFee(rate, sats === null ? VB_COMMIT * chosen.length : VB_COMMIT_PART)} />
-      <Text style={s.note}>The fee comes out of what you commit, and is paid only if it settles. The exact fee is shown as soon as you have signed. If the fee would be too large a share, nothing is signed.</Text>
+      <SumRow label="Network fee" value={costs.length && rate ? `about ${feeTotal.toLocaleString("en-GB")} sats (${SPEED_LABEL[whileOpen.feeSpeed]})` : aboutFee(rate, sats === null ? VB_COMMIT * chosen.length : VB_COMMIT_PART)} />
+      <Text style={s.note}>{fromTheRest ? "The fee comes out of the rest of this lock, so the seller gets all of what you commit." : "The fee comes out of what you commit."} It's paid only if the purchase settles. The exact fee is shown once you've signed.</Text>
+      {feeProblem && <Text style={s.error}>{feeProblem}</Text>}
       {!showSpeeds
         ? <Btn kind="link" label="Change the fee speed" onPress={() => setShowSpeeds(true)} />
         : <FeeChoice onChange={readRate} />}
@@ -405,7 +426,7 @@ export function CommitFlow({ words, url, hash, go }: { words: string; url: strin
       {account.kind === "ledger" && <Text style={s.note}>Your Ledger will show the payment to the seller: approve it only if the address matches the one above.</Text>}
       {error && <Text style={s.error}>{error}</Text>}
       {busy && progress && <Text style={s.note}>{progress}</Text>}
-      <Btn label={busy ? (account.kind === "ledger" ? "Approve it on your Ledger…" : "Signing…") : several ? `Sign ${chosen.length} commitments` : "Sign the commitment"} disabled={busy} onPress={commit} />
+      <Btn label={busy ? (account.kind === "ledger" ? "Approve it on your Ledger…" : "Signing…") : several ? `Sign ${chosen.length} commitments` : "Sign the commitment"} disabled={busy || !!feeProblem} onPress={commit} />
     </View>
   );
 }
@@ -469,6 +490,8 @@ function CoSign({ c, p, pile, onDone }: { c: Extract<Loaded, { ok: true }>; p: a
   const blocked = pile.unreadable ? `Nothing can be completed: ${pile.unreadable}.`
     : pile.uncertain ? `Nothing can be completed: ${pile.uncertain} commitment${pile.uncertain === 1 ? "" : "s"} or payment${pile.uncertain === 1 ? "" : "s"} couldn't be checked just now. Pull down to try again.`
     : null;
+  // Everything went: the button goes at once, not when the page next reads the chain.
+  const [allSent, setAllSent] = useState(false);
   const [asking, setAsking] = useState(false);
   const [progress, setProgress] = useState<{ sent: number; of: number; waiting: boolean } | null>(null);
   const askSend: [string, string] = ["Complete and send?",
@@ -491,8 +514,10 @@ function CoSign({ c, p, pile, onDone }: { c: Extract<Loaded, { ok: true }>; p: a
     setProgress(null);
     if (r.sent > 0) for (const w of (r.words ?? []) as string[]) await cos[keys.indexOf(cosignerKeyFromWords(w).publicKey.toLowerCase())]?.done(w);
     setMsg({ ok: r.ok, text: r.text });
+    if (r.ok) setAllSent(true);
     setBusy(false); onDone();
   };
+  if (allSent && msg) return <View style={s.panel}><Text style={s.good}>{msg.text}</Text></View>;
   return (
     <View>
       {!open ? <Btn label="For the co-signer" kind="second" onPress={() => setOpen(true)} /> : <View style={s.panel}>
@@ -501,7 +526,7 @@ function CoSign({ c, p, pile, onDone }: { c: Extract<Loaded, { ok: true }>; p: a
         {!met && <Text style={s.error}>The target isn't met yet: {btc(BigInt(pile.sats))} of {btc(BigInt(p.target.sats))}. Nothing should be completed.</Text>}
         {blocked && <Text style={s.error}>{blocked}</Text>}
         {low > 0 && <Text style={s.note}>{low} commitment{low === 1 ? " pays" : "s pay"} a lower fee than the network takes today, so {low === 1 ? "it is" : "they are"} left out for now.{enough ? "" : " Without them the target isn't reached, so nothing can be sent. Fees may fall before settling ends."}</Text>}
-        {met && enough && take.length > 0 && <Text style={s.note}>The plan: {take.length} commitment{take.length === 1 ? "" : "s"}, oldest first, coming to {btc(BigInt(sum - settledSoFar))}{sum > p.target.sats ? `, ${btc(BigInt(sum - p.target.sats))} over the target because the last can't be split` : ""}. {pile.good.length - low - without - take.length} more held in reserve.</Text>}
+        {met && enough && take.length > 0 && <Text style={s.note}>The plan: {take.length} commitment{take.length === 1 ? "" : "s"}, oldest first, coming to {btc(BigInt(sum - settledSoFar))}{sum > p.target.sats ? `, ${btc(BigInt(sum - p.target.sats))} over the target because the last can't be split` : ""}.{pile.good.length - low - without - take.length > 0 ? ` ${pile.good.length - low - without - take.length} more held as backup.` : ""}</Text>}
         {needs.length > 1 && <Text style={s.note}>These locks name {needs.length} different co-signer keys, because the key has been changed since some were made. It needs the words of each.</Text>}
         {(needs.length ? needs : [keys[keys.length - 1]]).filter(Boolean).map((k: string) => <View key={k}>
           {several && <Text style={s.label}>Co-signer key {nameOf(k)}</Text>}

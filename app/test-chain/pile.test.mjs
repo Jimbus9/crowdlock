@@ -6,7 +6,7 @@
 
 import { readFileSync } from "node:fs";
 import { Transaction, address as baddress } from "bitcoinjs-lib";
-import { newWords, accountFromWords, approveDestination, newCosignerWords, cosignerKeyFromWords, signStatement, lockFor, buildCommitment, checkCommitment, commitmentPayment, commitmentTxid,
+import { newWords, accountFromWords, approveDestination, newCosignerWords, cosignerKeyFromWords, signStatement, lockFor, buildCommitment, commitmentCost, checkCommitment, commitmentPayment, commitmentTxid,
   commitmentsToComplete, signedByOwners, completeAndSend, NETWORKS } from "../src/wallet/core.mjs";
 import { readPile, planFor } from "../../method/js/pile.mjs";
 import { membershipStatement } from "../../method/js/crowdlock.mjs";
@@ -241,6 +241,27 @@ check("…and they cost the explorer one question about the lock's coins, not 40
   check("Nor is one with more in a single second than it gives at once", (await readBack(relay(same, 300), 100)).complete === false);
   const none = await readBack(relay([], 300), 100);
   check("A relay with nothing is complete, and empty", none.complete && none.events.length === 0);
+}
+
+// --- The fee, said on the Commit page before anything is signed ---
+{
+  const l = lockOf(7000), c = fund(l.address, 200000);
+  const cost = (amount, feeRate = 5, value = 200000, maxFee = 0.01) => commitmentCost({ account: owner, lock: l, value, destination: proposal.destination, amount, feeRate, maxFee });
+  const sign = async (amount, feeRate = 5, coin = c, maxFee = 0.01) => { try { return await buildCommitment({ account: owner, chain, lock: l, coin, proposalHash: proposal.hash, destination: proposal.destination, amount, feeRate, maxFee }); } catch (e) { return String(e.message); } };
+  const over = cost(100000n);
+  check("Part of a lock whose fee is over the limit: said before signing", over.over && over.fee === 1130n && over.smallest === 113000n, over.problem);
+  check("…and signing refuses it in the same words", (await sign(100000n)) === over.problem);
+  const least = cost(over.smallest), made = await sign(over.smallest);
+  check("…the smallest amount it names can be signed", least.problem === null && made.committed === over.smallest);
+  check("…and a sat less than the limit's own figure can't", cost(112999n).over);
+  check("What it says before is what is signed: seller, fee and the rest", made.fee === least.fee && made.remainder === least.remainder && least.committed + least.fee + least.remainder === 200000n);
+  const all = cost("all"), signed = await sign("all");
+  check("All of a lock: the fee comes out of what is committed", all.problem === null && all.remainder === 0n && all.committed + all.fee === 200000n && signed.committed === all.committed && signed.fee === all.fee);
+  check("Where only the whole of a lock would do, it says so", cost(50000n, 5, 100000).smallest === "all" && cost("all", 5, 100000).problem === null);
+  const never = cost("all", 5, 50000);
+  check("Where no amount of a lock would do, it says that", never.over && never.smallest === null, never.problem);
+  const much = cost(199999n);
+  check("More than the lock holds after its fee isn't called a fee problem", !!much.problem && !much.over, much.problem);
 }
 
 console.log("-".repeat(84));
