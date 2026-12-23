@@ -23,7 +23,6 @@ import {
   checkCrowdlock, checkRegisterFiles, membershipStatement, versionsOf, currentVersion,
   signedVersions, hasSigned, joinedVersion, declarationHash,
 } from "./crowdlock.mjs";
-import { addSignature, addRegistration } from "./append.mjs";
 import { lockAddress, hrpFor } from "./lockrecord.mjs";
 import { recordEventTemplate, recordFromEvent } from "./records.mjs";
 import { rebuildRegister, recordsFromRegister } from "./rebuild.mjs";
@@ -88,44 +87,23 @@ bad("a title with brackets", { title: "Thing (v2)" }, "title");
 // --- Signing: joining, and signing a later version ----------------------------
 
 const a = member(), b = member(), c = member();
-const today = "2027-02-01";
-let reg = { format: 1, declaration: { sha256: v1.declaration.sha256, statement: membershipStatement(v1) }, members: [], locks: [] };
+const read = (record, t) => ({ record: recordFromEvent(recordEventTemplate(record, v1.declaration.sha256, t), v1.declaration.sha256), at: t });
+const joins = (who, version, t, by = who) => read({ type: "join", address: who.address, signature: by.sign(membershipStatement(v2, version)) }, t);
+const T = Date.parse("2026-11-01T00:00:00Z") / 1000, later = Date.parse("2027-02-01T00:00:00Z") / 1000;
 
-// Member 1 joined under version 1, before version 2 existed.
-let r = addSignature(reg, { address: a.address, signature: a.sign(membershipStatement(v1)) }, { crowdlock: v1, today: "2026-11-01" });
+// Member 1 joined under version 1, before version 2 existed; member 2 after.
+const first = rebuildRegister([joins(a, 1, T)], v1).register;
 check("Before any later version, a join is recorded exactly as it always was",
-  r.ok && r.n === 1 && !("version" in r.register.members[0]) && !("also_signed" in r.register.members[0]));
-const viaOld = addRegistration(reg, { address: a.address, signature: a.sign(membershipStatement(v1)) }, { statement: membershipStatement(v1), today: "2026-11-01" });
-check("…the same record the old join code writes", JSON.stringify(viaOld.register) === JSON.stringify(r.register));
-reg = r.register;
-
-r = addSignature(reg, { address: b.address, signature: b.sign(membershipStatement(v2, 1)) }, { crowdlock: v2, today });
-check("Once version 2 is out, a newcomer signing version 1 is refused", !r.ok && /current one, version 2/.test(r.reason), r.reason);
-
-r = addSignature(reg, { address: b.address, signature: b.sign(membershipStatement(v2)) }, { crowdlock: v2, today });
-check("A newcomer signing version 2 joins, with the version recorded", r.ok && r.n === 2 && r.register.members[1].version === 2 && !r.resigned);
-reg = r.register;
-
-check("Member 1 has signed version 1 only", JSON.stringify(signedVersions(v2, reg.members[0])) === "[1]" && !hasSigned(v2, reg.members[0], 2));
-check("Member 2 has signed version 2 only", JSON.stringify(signedVersions(v2, reg.members[1])) === "[2]" && joinedVersion(v2, reg.members[1]) === 2);
-
-r = addSignature(reg, { address: a.address, signature: a.sign(membershipStatement(v2)) }, { crowdlock: v2, today });
+  first.members[0]?.n === 1 && !("version" in first.members[0]) && !("also_signed" in first.members[0]));
+const before = rebuildRegister([joins(a, 1, T), joins(b, 2, later)], v2).register;
+check("A newcomer signing version 2 joins, with the version recorded", before.members.length === 2 && before.members[1].version === 2);
+check("Member 1 has signed version 1 only", JSON.stringify(signedVersions(v2, before.members[0])) === "[1]" && !hasSigned(v2, before.members[0], 2));
+check("Member 2 has signed version 2 only", JSON.stringify(signedVersions(v2, before.members[1])) === "[2]" && joinedVersion(v2, before.members[1]) === 2);
+const reg = rebuildRegister([...recordsFromRegister(before), joins(a, 2, later + 60), joins(a, 2, later + 90), joins(c, 2, later + 99, a)], v2).register;
 check("Member 1 signing version 2 keeps number 1, and their first signature",
-  r.ok && r.resigned && r.n === 1 && r.register.members[0].signature === reg.members[0].signature
-  && r.register.members[0].also_signed?.[0]?.version === 2 && r.register.members.length === 2);
-const before = reg;
-reg = r.register;
-check("…and the register handed in was not changed", !before.members[0].also_signed);
+  reg.members[0].signature === before.members[0].signature && reg.members[0].n === 1 && reg.members[0].also_signed?.length === 1);
 check("Member 1 has now signed versions 1 and 2", JSON.stringify(signedVersions(v2, reg.members[0])) === "[1,2]");
-
-r = addSignature(reg, { address: a.address, signature: a.sign(membershipStatement(v2)) }, { crowdlock: v2, today });
-check("Signing version 2 twice is refused", !r.ok && r.status === 409, r.reason);
-r = addSignature(reg, { address: a.address, signature: a.sign(membershipStatement(v1)) }, { crowdlock: v2, today });
-check("Signing version 1 again is refused as already on the register", !r.ok && /already on the register/.test(r.reason), r.reason);
-r = addSignature(reg, { address: c.address, signature: a.sign(membershipStatement(v2)) }, { crowdlock: v2, today });
-check("Someone else's signature is refused", !r.ok && r.status === 400);
-r = addSignature(reg, { address: b.address, signature: b.sign(membershipStatement(v2, 1)) }, { crowdlock: v2, today });
-check("A member who joined with version 2 may also sign version 1", r.ok && r.resigned && r.version === 1);
+check("Someone else's signature makes nobody a member", reg.members.length === 2);
 
 check("The register still agrees with the Crowdlock", checkRegisterFiles(v2, { registrations: reg }).ok,
   checkRegisterFiles(v2, { registrations: reg }).problems.join("; "));
@@ -134,7 +112,6 @@ check("A register naming a version the Crowdlock doesn't publish is caught",
 
 // --- Through the relays -----------------------------------------------------
 
-const read = (record, t) => ({ record: recordFromEvent(recordEventTemplate(record, v1.declaration.sha256, t), v1.declaration.sha256), at: t });
 const rebuilt = rebuildRegister([
   ...recordsFromRegister(before),
   read({ type: "join", address: a.address, signature: a.sign(membershipStatement(v2)) }, 4000000000),
@@ -174,7 +151,7 @@ check("…and is refused by one that doesn't",
 // Commitments: the guard is on who signed what, not on the lock.
 // Real locks and a real signature for b: both are checked.
 const lockOf = (m, n) => ({ address: lockAddress({ ownerPubkey: m.pubkey, cosignerPubkey: v1.cosigner_keys[0], locktime: 1900000000 + n }, hrpFor(v1.network)), owner_pubkey: m.pubkey, cosigner_pubkey: v1.cosigner_keys[0], locktime: 1900000000 + n, member: m.address });
-const regWithLocks = { ...before, members: [...before.members, { n: 2, address: b.address, signature: b.sign(membershipStatement(v2)), signed: today, version: 2 }],
+const regWithLocks = { ...before,
   locks: [lockOf(a, 1), lockOf(b, 2)] };
 const may = (lock, p) => commitmentEligible({ proposal: p.hash, tx: "00", lock }, { crowdlock: v2, register: regWithLocks, proposal: p });
 const [lockA, lockB] = regWithLocks.locks;

@@ -17,6 +17,14 @@ and commit both. Checks fails if a page is out of date
 (`node method/site/build.mjs --check`). Raw HTML in the Markdown is shown as
 text; heading anchors are the same as GitHub's, so old links keep working.
 
+## The source, as a file
+
+`get/source/` holds a zip of this repository, so the code can be read and copied
+from the site, or from any copy of it, if GitHub ever goes. It has no history in
+it. Make a new one at each release, once everything else is committed:
+
+    bash method/site/source.sh
+
 ## Other copies of the site
 
 The aim is that no single host can take the site down: the same files served

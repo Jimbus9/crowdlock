@@ -7,3 +7,6 @@ spec/declaration-v1.txt -text
 
 # The test declaration is fingerprinted the same way.
 crowdlocks/test/declaration-test-v1.txt -text
+
+# The source zip doesn't contain itself (method/site/source.sh).
+get/source export-ignore

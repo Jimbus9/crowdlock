@@ -428,7 +428,7 @@ one dead:
 I declare proposal <proposal hash> dead: it did not reach its target, and I will complete none of its commitments.
 ```
 
-Like the membership and attestation statements, **this English is a protocol
+Like the membership and destination statements, **this English is a protocol
 constant**: a verifier rebuilds it byte for byte, so it must never be
 translated. Show a translation beside it; sign the constant.
 

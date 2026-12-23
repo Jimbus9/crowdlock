@@ -2,7 +2,7 @@
 
 **Version 1, December 2026.** Reference code: `method/js/rulebook.mjs`, tested in `method/js/rulebook.test.mjs`.
 
-A Crowdlock's file is its rulebook: the declaration and its versions, the co-signer keys, the attestors, the lock lengths, the fee limit, the relays. This page says how anybody can tell the real one from a copy without trusting a website, a host or a relay.
+A Crowdlock's file is its rulebook: the declaration and its versions, the co-signer keys, the lock lengths, the fee limit, the relays. This page says how anybody can tell the real one from a copy without trusting a website, a host or a relay.
 
 **It is the only way to run a Crowdlock** (21 December 2026). A Crowdlock is its signed file. Software opens nothing else: a file on a website, unsigned, is not a Crowdlock, whoever's website it is.
 
@@ -21,7 +21,7 @@ Nothing else in the file changes.
 **Added 18 December 2026.** The signed file may carry two more fields:
 
 - `"proposals"`: the Crowdlock's proposals, in the format of `proposal-and-settlement.md` ("Publishing a proposal"). **Publishing a proposal is signing a new revision** with it added.
-- `"destinations"`: its destinations list, in the format of `destinations-format.md`. Every entry is still checked against the attestor keys and its stamp on the chain, exactly as before; the co-signer's signature adds to those checks and replaces none of them.
+- `"destinations"`: its destinations list, in the format of `destinations-format.md`. Every entry is approved by the co-signer key on its own as well, because its stamp on the chain covers that approval (`destinations-format.md`, "Approval").
 
 Why the co-signer key: it has to sign every payment a proposal makes, so a proposal it won't back can never pay out. Letting the same key publish it gives nobody a power they didn't already have.
 

@@ -44020,19 +44020,12 @@ function checkCrowdlock(c, { declarationText, versionTexts } = {}) {
     Number.isInteger(c.destination_wait_days) && c.destination_wait_days >= 0,
     "destination_wait_days must be a whole number of days"
   );
-  for (const k of ["cosigner_keys", "attestor_keys"]) {
+  for (const k of ["cosigner_keys", ...c.attestor_keys !== void 0 ? ["attestor_keys"] : []]) {
     const keys = c[k];
-    need(Array.isArray(keys), `${k} must be a list (empty until chosen)`);
+    need(Array.isArray(keys), `${k} must be a list${k === "cosigner_keys" ? " (empty until chosen)" : ""}`);
     if (!Array.isArray(keys)) continue;
     keys.forEach((key2, i3) => need(PUBKEY.test(key2), `${k}[${i3}] is not a compressed public key`));
     need(new Set(keys.map((x) => x.slice(2))).size === keys.length, `${k} lists the same key twice`);
-  }
-  if (Array.isArray(c.cosigner_keys) && Array.isArray(c.attestor_keys)) {
-    const cos = new Set(c.cosigner_keys.map((x) => x.slice(2)));
-    need(
-      !c.attestor_keys.some((x) => cos.has(x.slice(2))),
-      "a key is both co-signer and attestor \u2014 the key that approves a destination must never be a key that spends to it"
-    );
   }
   if (c.cosigner_xpubs !== void 0) {
     const xs = c.cosigner_xpubs;
@@ -44052,23 +44045,11 @@ function checkCrowdlock(c, { declarationText, versionTexts } = {}) {
       need(posInt(at), "cosigner_retired must give each time in whole seconds");
     }
   }
-  need(posInt(c.attestor_threshold), "attestor_threshold must be a whole number from 1");
-  if (Array.isArray(c.attestor_keys) && c.attestor_keys.length > 0) {
-    need(c.attestor_threshold <= c.attestor_keys.length, "attestor_threshold is more than the number of attestors");
-  }
   need(
     typeof c.max_commitment_fee === "number" && c.max_commitment_fee > 0 && c.max_commitment_fee <= MAX_FEE_LIMIT,
     `max_commitment_fee must be a fraction above 0 and at most ${MAX_FEE_LIMIT} (5%)`
   );
-  need(
-    typeof c.register?.registrations === "string" && typeof c.register?.destinations === "string",
-    "register must name the registrations and destinations files"
-  );
-  need(
-    c.register?.proposals === void 0 || typeof c.register.proposals === "string" && /\.json$/.test(c.register.proposals),
-    "register.proposals, if given, must name a .json file"
-  );
-  need(typeof c.chain_api === "string" && /^https:\/\//.test(c.chain_api), "chain_api must be an https address");
+  need(c.register === void 0 || typeof c.register?.registrations === "string", "register, if given, must name a registrations file");
   if (c.site !== void 0) {
     need(typeof c.site === "string" && /^https:\/\/[^\s]+$/.test(c.site) && c.site.length <= 200, "site, if given, must be an https address");
   }
@@ -44123,38 +44104,8 @@ function checkRegisterFiles(c, { registrations, destinations }) {
       destinations.minimum_age_days === c.destination_wait_days,
       "the destinations file's waiting period disagrees with destination_wait_days"
     );
-    need(
-      destinations.threshold === c.attestor_threshold,
-      "the destinations file's threshold disagrees with attestor_threshold"
-    );
-    if (Array.isArray(c.attestor_keys) && c.attestor_keys.every((k) => PUBKEY.test(k))) {
-      const hrp = { mainnet: "bc", regtest: "bcrt" }[c.network] ?? "tb";
-      const named = c.attestor_keys.map((k) => memberAddressForOwnerKey(k, hrp)).sort();
-      const listed = (Array.isArray(destinations.attestors) ? destinations.attestors : []).map(String).sort();
-      need(
-        JSON.stringify(named) === JSON.stringify(listed),
-        "the destinations file's attestors are not the ones the Crowdlock's file names (attestor_keys)"
-      );
-    }
     for (const e of Array.isArray(destinations.entries) ? destinations.entries : []) {
-      need(e?.instance === c.declaration.sha256, `destination entry ${e?.index} was attested for a different Crowdlock`);
-    }
-  }
-  return { ok: problems.length === 0, problems };
-}
-function checkSeparate(crowdlocks) {
-  const problems = [];
-  const seenDecl = /* @__PURE__ */ new Map();
-  const seenKey = /* @__PURE__ */ new Map();
-  for (const c of crowdlocks) {
-    const other = seenDecl.get(c.declaration?.sha256);
-    if (other) problems.push(`${c.name} and ${other} share a declaration`);
-    else seenDecl.set(c.declaration?.sha256, c.name);
-    for (const k of c.cosigner_keys ?? []) {
-      const x = k.slice(2);
-      const owner = seenKey.get(x);
-      if (owner && owner !== c.name) problems.push(`${c.name} and ${owner} share a co-signer key`);
-      else seenKey.set(x, c.name);
+      need(e?.instance === c.declaration.sha256, `destination entry ${e?.index} was approved for a different Crowdlock`);
     }
   }
   return { ok: problems.length === 0, problems };
@@ -52644,7 +52595,7 @@ function stampedAt(entry, tx) {
   if (!tx || tx.txid !== entry.stamp) return { ok: false, at: null, reason: `entry ${entry.index}'s stamp could not be read from the chain` };
   const want = stampScript(entry);
   if (!(tx.vout ?? []).some((o) => o?.scriptpubkey === want && Number(o?.value) === 0)) {
-    return { ok: false, at: null, reason: `entry ${entry.index}'s stamp is a payment that does not carry this entry and its attestations` };
+    return { ok: false, at: null, reason: `entry ${entry.index}'s stamp is a payment that does not carry this entry and its approval` };
   }
   if (!tx.status?.confirmed || !Number.isInteger(tx.status.block_time)) return { ok: false, at: null, reason: `entry ${entry.index}'s stamp is not in a block yet` };
   return { ok: true, at: tx.status.block_time, reason: "" };
@@ -52663,21 +52614,18 @@ async function stampsFor(entries, addresses, getTx) {
   }
   return out;
 }
-function attestationsAreValid(entry, { attestors = [], threshold = 1, hrp = "bc" } = {}) {
-  if (!Number.isInteger(threshold) || threshold < 1) return { ok: false, reason: "the threshold must be a positive whole number", signers: [] };
-  if (attestors.length < threshold) return { ok: false, reason: `the list names ${attestors.length} attestor(s) but requires ${threshold}`, signers: [] };
+function approvalIsValid(entry, { approvers = [], retired = {}, hrp = "bc", at = null } = {}) {
   const statement = attestationStatement(entry);
-  const permitted = new Set(attestors);
-  const signers7 = /* @__PURE__ */ new Set();
+  let signed = false;
   for (const a of entry.attestations ?? []) {
     const address = String(a?.address ?? "").trim();
-    if (!permitted.has(address)) return { ok: false, reason: `entry ${entry.index} is attested by ${address || "nobody"}, who is not a listed attestor`, signers: [...signers7] };
+    if (!approvers.includes(address)) return { ok: false, reason: `entry ${entry.index} is approved by ${address || "nobody"}, which is not this Crowdlock's co-signer key` };
+    if (at !== null && Number.isInteger(retired[address]) && at > retired[address] + 86400) return { ok: false, reason: `entry ${entry.index} was stamped after the co-signer key that approved it was retired` };
     const r = verifyMembership({ address, signature: String(a?.signature ?? ""), message: statement, hrp });
-    if (!r.valid) return { ok: false, reason: `entry ${entry.index}: ${address}'s attestation does not verify \u2014 ${r.reason}`, signers: [...signers7] };
-    signers7.add(address);
+    if (!r.valid) return { ok: false, reason: `entry ${entry.index}: ${address}'s approval does not verify \u2014 ${r.reason}` };
+    signed = true;
   }
-  if (signers7.size < threshold) return { ok: false, reason: `entry ${entry.index} has ${signers7.size} valid attestation(s) from distinct attestors, needs ${threshold}`, signers: [...signers7] };
-  return { ok: true, reason: "", signers: [...signers7] };
+  return signed ? { ok: true, reason: "" } : { ok: false, reason: `entry ${entry.index} is not approved by the co-signer key` };
 }
 function chainIsIntact(entries, instance2 = null) {
   let expected14 = ZERO_PREV;
@@ -52691,17 +52639,18 @@ function chainIsIntact(entries, instance2 = null) {
   }
   return { ok: true, reason: "" };
 }
-function attestorsOf(crowdlock, hrp = { mainnet: "bc", regtest: "bcrt" }[crowdlock?.network] ?? "tb") {
+function approversOf(crowdlock, hrp = { mainnet: "bc", regtest: "bcrt" }[crowdlock?.network] ?? "tb") {
+  const keys = [...crowdlock?.cosigner_keys ?? [], ...crowdlock?.network !== "mainnet" ? crowdlock?.attestor_keys ?? [] : []];
   return {
-    attestors: (crowdlock?.attestor_keys ?? []).map((k) => memberAddressForOwnerKey(k, hrp)),
-    threshold: crowdlock?.attestor_threshold,
+    approvers: keys.map((k) => memberAddressForOwnerKey(k, hrp)),
+    retired: Object.fromEntries(Object.entries(crowdlock?.cosigner_retired ?? {}).map(([k, at]) => [memberAddressForOwnerKey(k, hrp), at])),
     instance: crowdlock?.declaration?.sha256,
     hrp
   };
 }
-function destinationIsPermitted({ address, entries, opensAt, minimumAgeDays = 7, attestors = null, threshold = null, hrp = "bc", instance: instance2 = null, stamps = {} }) {
+function destinationIsPermitted({ address, entries, opensAt, minimumAgeDays = 7, approvers = null, retired = {}, hrp = "bc", instance: instance2 = null, stamps = {} }) {
   if (!HEX64.test(String(instance2 ?? ""))) return { permitted: false, reason: "no Crowdlock fingerprint was supplied, so the list cannot be tied to this Crowdlock" };
-  if (!Array.isArray(attestors) || !Number.isInteger(threshold)) return { permitted: false, reason: "no attestor set was supplied, so the list cannot be checked for attestation" };
+  if (!Array.isArray(approvers)) return { permitted: false, reason: "no co-signer key was supplied, so the list cannot be checked for approval" };
   const chain = chainIsIntact(entries, instance2);
   if (!chain.ok) return { permitted: false, reason: `the list itself is broken: ${chain.reason}` };
   const mine2 = entries.filter((e) => canonicalAddress(e.address) === canonicalAddress(address));
@@ -52709,9 +52658,9 @@ function destinationIsPermitted({ address, entries, opensAt, minimumAgeDays = 7,
   if (!added) return { permitted: false, reason: "not on the published destinations list" };
   const revoked = mine2.filter((e) => e.op === "revoke" && e.index > added.index).pop();
   if (revoked) return { permitted: false, reason: `revoked by entry ${revoked.index}` };
-  const att = attestationsAreValid(added, { attestors, threshold, hrp });
-  if (!att.ok) return { permitted: false, reason: att.reason };
   const stamped = stampedAt(added, stamps?.[added.stamp] ?? null);
+  const approved = approvalIsValid(added, { approvers, retired, hrp, at: stamped.at });
+  if (!approved.ok) return { permitted: false, reason: approved.reason };
   if (!stamped.ok) return { permitted: false, reason: stamped.reason };
   const opens = Date.parse(opensAt);
   if (Number.isNaN(opens)) return { permitted: false, reason: "the proposal's opening is not a readable date" };
@@ -53373,8 +53322,8 @@ function bundleFromEvent(event, fingerprint) {
 function isListedDestination(address, destinations, { crowdlock = null, stamps = {}, at = Infinity, hrp } = {}) {
   const entries = Array.isArray(destinations?.entries) ? destinations.entries : [];
   if (!crowdlock || !entries.length) return false;
-  const rules2 = attestorsOf(crowdlock, hrp ?? void 0);
-  if (!/^[0-9a-f]{64}$/.test(String(rules2.instance ?? "")) || !Number.isInteger(rules2.threshold)) return false;
+  const rules2 = approversOf(crowdlock, hrp ?? void 0);
+  if (!/^[0-9a-f]{64}$/.test(String(rules2.instance ?? ""))) return false;
   if (!chainIsIntact(entries, rules2.instance).ok) return false;
   const mine2 = entries.filter((e) => canonicalAddress(e.address) === canonicalAddress(address));
   const added = mine2.filter((e) => e.op === "add").pop();
@@ -53384,9 +53333,8 @@ function isListedDestination(address, destinations, { crowdlock = null, stamps =
     const s = stampedAt(e, stamps?.[e.stamp] ?? null);
     return !s.ok || s.at <= at;
   })) return false;
-  if (!attestationsAreValid(added, { attestors: rules2.attestors, threshold: rules2.threshold, hrp: rules2.hrp }).ok) return false;
   const stamped = stampedAt(added, stamps?.[added.stamp] ?? null);
-  if (!stamped.ok) return false;
+  if (!stamped.ok || !approvalIsValid(added, { ...rules2, at: stamped.at }).ok) return false;
   const wait = Number.isInteger(crowdlock.destination_wait_days) ? crowdlock.destination_wait_days : 0;
   return at - stamped.at >= wait * 86400;
 }
@@ -53713,7 +53661,7 @@ async function checkCommitment({ record: record2, crowdlock, proposal, destinati
     return fail("output 0 is not a recognisable address");
   }
   if (canonicalAddress(out0) !== canonicalAddress(proposal.destination)) return fail(`output 0 pays ${out0}, but the proposal names ${proposal.destination}`);
-  const rules2 = attestorsOf(crowdlock, hrp);
+  const rules2 = approversOf(crowdlock, hrp);
   const entries = destinations?.entries ?? [];
   const stamps = await stampsFor(entries, [out0], (id) => chain.tx(id));
   const permitted = destinationIsPermitted({
@@ -53721,8 +53669,8 @@ async function checkCommitment({ record: record2, crowdlock, proposal, destinati
     entries,
     opensAt: proposal.opens,
     minimumAgeDays: crowdlock.destination_wait_days,
-    attestors: rules2.attestors,
-    threshold: rules2.threshold,
+    approvers: rules2.approvers,
+    retired: rules2.retired,
     instance: rules2.instance,
     hrp,
     stamps
@@ -53901,6 +53849,12 @@ function cosignerSigns(words, line) {
   out[0] = 39 + recoveryId;
   out.set(signature2, 1);
   return { key: toHex6(node.publicKey), signature: toBase646(out) };
+}
+function approveDestination({ words, crowdlock, entry, network = crowdlock.network }) {
+  const { key: key2, signature: signature2 } = cosignerSigns(words, attestationStatement(entry));
+  if (key2 !== signerOf(crowdlock)) throw new Error("those words don't make this Crowdlock's current co-signer key");
+  const net = typeof network === "string" ? NETWORKS2[network].network : network.network ?? network;
+  return { ...entry, attestations: [{ address: memberAddressForOwnerKey(key2, net.bech32), signature: signature2 }] };
 }
 function signFileWith({ file, previous, anchor, declarations, words, oldWords = null }) {
   const revision = (previous?.file?.revision ?? 0) + 1;
@@ -54131,7 +54085,6 @@ async function completeAndSend({ words, records, chain, publish: publish2 = (
 var NO_RETURNS = "Nobody who signs this, locks money for it or commits money to it will receive anything financial in return, ever: no payout, no dividend, no interest and no share of any profit. Money goes in; nothing financial comes out.";
 var DEFAULT_RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net", "wss://nostr.mom", "wss://offchain.pub"];
 var DEFAULT_SPARES = ["wss://relay.snort.social", "wss://nostr-pub.wellorder.net", "wss://relay.nostr.bg"];
-var CHAIN = { mainnet: "https://mempool.space/api", testnet4: "https://mempool.space/testnet4/api" };
 var TEST_LENGTHS = [1 / 8766, 1 / 365.25, 1];
 var REAL_LENGTHS = [1, 3];
 function declarationSkeleton(title = "OUR DECLARATION") {
@@ -54150,62 +54103,8 @@ function declarationSkeleton(title = "OUR DECLARATION") {
     ""
   ].join("\n");
 }
-function slugify(name) {
-  return String(name ?? "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "") || "crowdlock";
-}
-var emptyRegister = (c) => ({
-  format: 1,
-  declaration: { sha256: c.declaration.sha256, statement: membershipStatement(c) },
-  members: [],
-  locks: []
-});
-var emptyDestinations = (c, today) => ({
-  format: 1,
-  instance: c.declaration.sha256,
-  updated: today,
-  minimum_age_days: c.destination_wait_days,
-  threshold: c.attestor_threshold,
-  attestors: [],
-  entries: []
-});
-function crowdlockFile({ name, about, disclaimer, title, declFile, declText, network, minimumSats, cosigner: cosigner2, cosignerXpub = null, regDir, site, waitDays, gatherDays = 28, settleDays = 14 }) {
-  return {
-    format: 1,
-    name,
-    about,
-    site,
-    disclaimer,
-    declaration: { title, version: 1, file: declFile, sha256: declarationHash(declText) },
-    network,
-    unit: "BTC",
-    lock_lengths_years: network === "mainnet" ? REAL_LENGTHS : TEST_LENGTHS,
-    minimum_counted_lock_sats: minimumSats,
-    cosigner_keys: [cosigner2],
-    ...cosignerXpub ? { cosigner_xpubs: [cosignerXpub] } : {},
-    gathering_window_max_days: gatherDays,
-    settlement_window_max_days: settleDays,
-    destination_wait_days: waitDays,
-    // the founder's choice; 7 recommended on real bitcoin, none on the test copy
-    attestor_keys: [],
-    attestor_threshold: 1,
-    max_commitment_fee: 0.02,
-    // 2%: at 1%, small commitments fail when the network is busy (James, 21 December 2026)
-    register: { registrations: `${regDir}registrations.json`, destinations: `${regDir}destinations.json` },
-    chain_api: CHAIN[network],
-    relays: DEFAULT_RELAYS,
-    spare_relays: DEFAULT_SPARES
-  };
-}
-function buildCrowdlock({ name, about, title, declarationText, network, minimumSats, cosignerPubkey, testCosignerPubkey, siteBase, today, waitDays = 7, gatherDays = 28, settleDays = 14, testCopy = true }) {
-  const withTest = network !== "mainnet" || testCopy !== false;
-  if (!withTest) testCosignerPubkey = "";
-  const asKey = (v) => {
-    const k = keyFromXpub(v);
-    return k ? { key: k, xpub: String(v).trim() } : { key: v, xpub: null };
-  };
-  const real = asKey(cosignerPubkey), test = asKey(testCosignerPubkey);
-  cosignerPubkey = real.key;
-  testCosignerPubkey = test.key;
+function buildCrowdlock({ name, about, title, declarationText, network, minimumSats, cosignerPubkey, waitDays = 7, gatherDays = 28, settleDays = 14 }) {
+  const fromXpub = keyFromXpub(cosignerPubkey), cosigner2 = fromXpub ?? cosignerPubkey;
   const problems = [];
   const need = (cond, msg) => {
     if (!cond) problems.push(msg);
@@ -54213,7 +54112,8 @@ function buildCrowdlock({ name, about, title, declarationText, network, minimumS
   name = String(name ?? "").trim();
   about = String(about ?? "").trim();
   title = String(title ?? "").trim();
-  const text = canonicalise(String(declarationText ?? ""));
+  let text = canonicalise(String(declarationText ?? ""));
+  const real = network === "mainnet";
   need(name.length >= 3 && name.length <= 80, "Give it a name of 3 to 80 characters.");
   need(about.length >= 10 && about.length <= 300, "Say in a sentence what it is for (10 to 300 characters).");
   need(title.length >= 3 && title.length <= 80, "Give the declaration a title of 3 to 80 characters.");
@@ -54221,90 +54121,40 @@ function buildCrowdlock({ name, about, title, declarationText, network, minimumS
   need(text.includes(NO_RETURNS), "The line about returns has been changed. Put it back as it was: it's what makes this a Crowdlock.");
   need(!text.includes("[Write it here"), "Replace the [Write it here\u2026] part with what you're raising money for.");
   need(text.length <= 2e4, "The declaration is too long \u2014 keep it under 20,000 characters.");
-  need(network === "mainnet" || network === "testnet4", "Choose real or test bitcoin.");
-  need(/^https:\/\/[^\s]+\/$/.test(siteBase ?? ""), "internal: the site address is missing");
-  if (network === "mainnet") {
+  need(real || network === "testnet4", "Choose real or test bitcoin.");
+  need(isPublicKey(cosigner2), "Paste the co-signer's public key: 66 characters, starting 02 or 03, copied whole.");
+  if (real) {
     need(Number.isInteger(minimumSats) && minimumSats >= 1e4, "Set a minimum of at least 0.0001 BTC.");
-    need(isPublicKey(cosignerPubkey), "Paste the co-signer's public key: 66 characters, starting 02 or 03, copied whole.");
     need(Number.isInteger(waitDays) && waitDays >= 0 && waitDays <= 365, "Set the waiting period for a new destination as a whole number of days (we recommend 7).");
   }
   need(Number.isInteger(gatherDays) && gatherDays >= 1 && gatherDays <= 365, "Set the longest a proposal may gather as a whole number of days, at least 1 (we recommend 28).");
   need(Number.isInteger(settleDays) && settleDays >= 1 && settleDays <= 365, "Set the longest settling may take as a whole number of days, at least 1 (we recommend 14).");
-  if (withTest) need(isPublicKey(testCosignerPubkey), "The test copy's co-signer key isn't a public key: 66 characters, starting 02 or 03, copied whole.");
   if (problems.length) return { ok: false, problems };
-  const slug = slugify(name);
-  const files = {};
-  const crowdlocks = [];
-  const links = [];
-  if (network === "mainnet") {
-    const c = crowdlockFile({
-      name,
-      about,
-      disclaimer: "Nobody receives anything financial in return, ever. This is not an investment.",
-      title,
-      declFile: "declaration.txt",
-      declText: text,
-      network,
-      minimumSats,
-      cosigner: cosignerPubkey,
-      cosignerXpub: real.xpub,
-      regDir: "",
-      site: siteBase,
-      waitDays,
-      gatherDays,
-      settleDays
-    });
-    files[`crowdlocks/${slug}.json`] = JSON.stringify(c, null, 2) + "\n";
-    files["declaration.txt"] = text;
-    files["registrations.json"] = JSON.stringify(emptyRegister(c), null, 2) + "\n";
-    files["destinations.json"] = JSON.stringify(emptyDestinations(c, today), null, 2) + "\n";
-    crowdlocks.push({ c, text, slug });
-    links.push({ label: "Real bitcoin", url: `${siteBase}crowdlocks/${slug}.json`, declaration: `${siteBase}declaration.txt`, register: `${siteBase}registrations.json` });
-  }
-  if (withTest) {
-    const testText = canonicalise(`TEST COPY. Practice only. Test bitcoin has no value, and signing this commits you to nothing.
+  if (!real) text = canonicalise(`TEST ONLY. For practice. Test bitcoin has no value, and signing this commits you to nothing.
 
 ${text}`);
-    const t = crowdlockFile({
-      name: `${name} \u2014 TEST`,
-      about: `A test copy of ${name} on Bitcoin's test network, for practising with test money. Nothing here is real.`,
-      disclaimer: "TEST ONLY. Test bitcoin has no value. Joining here does not make you a member of the real one.",
-      title: `${title} \u2014 test copy`,
-      declFile: "test/declaration.txt",
-      declText: testText,
-      network: "testnet4",
-      minimumSats: 1e4,
-      cosigner: testCosignerPubkey,
-      cosignerXpub: test.xpub,
-      regDir: "test/",
-      site: siteBase,
-      waitDays: 0,
-      gatherDays,
-      settleDays
-    });
-    files[`crowdlocks/${slug}-test.json`] = JSON.stringify(t, null, 2) + "\n";
-    files["test/declaration.txt"] = testText;
-    files["test/registrations.json"] = JSON.stringify(emptyRegister(t), null, 2) + "\n";
-    files["test/destinations.json"] = JSON.stringify(emptyDestinations(t, today), null, 2) + "\n";
-    crowdlocks.push({ c: t, text: testText, slug: `${slug}-test` });
-    links.push({ label: "Test copy (test bitcoin)", url: `${siteBase}crowdlocks/${slug}-test.json`, declaration: `${siteBase}test/declaration.txt`, register: `${siteBase}test/registrations.json` });
-  }
-  for (const { c, text: tx } of crowdlocks) {
-    const fc = checkCrowdlock(c, { declarationText: tx });
-    problems.push(...fc.problems);
-    const regs = JSON.parse(files[c.register.registrations]);
-    const dests = JSON.parse(files[c.register.destinations]);
-    problems.push(...checkRegisterFiles(c, { registrations: regs, destinations: dests }).problems);
-  }
-  problems.push(...checkSeparate(crowdlocks.map((x) => x.c)).problems);
-  if (problems.length) return { ok: false, problems };
-  return {
-    ok: true,
-    slug,
-    files,
-    links,
-    fingerprints: crowdlocks.map((x) => ({ slug: x.slug, sha256: x.c.declaration.sha256, network: x.c.network }))
+  const file = {
+    format: 1,
+    name: real ? name : `${name} \u2014 TEST`,
+    about: real ? about : `${about} On Bitcoin's test network, for practising with test money.`,
+    disclaimer: real ? "Nobody receives anything financial in return, ever. This is not an investment." : "TEST ONLY. Test bitcoin has no value.",
+    declaration: { title: real ? title : `${title} \u2014 test`, version: 1, file: "declaration.txt", sha256: declarationHash(text) },
+    network,
+    unit: "BTC",
+    lock_lengths_years: real ? REAL_LENGTHS : TEST_LENGTHS,
+    minimum_counted_lock_sats: real ? minimumSats : 1e4,
+    cosigner_keys: [cosigner2],
+    ...fromXpub ? { cosigner_xpubs: [String(cosignerPubkey).trim()] } : {},
+    gathering_window_max_days: gatherDays,
+    settlement_window_max_days: settleDays,
+    destination_wait_days: real ? waitDays : 0,
+    max_commitment_fee: 0.02,
+    // 2%: at 1%, small commitments fail when the network is busy (James, 21 December 2026)
+    relays: DEFAULT_RELAYS,
+    spare_relays: DEFAULT_SPARES
   };
+  const r = checkCrowdlock(file, { declarationText: text });
+  return r.ok ? { ok: true, file, declarationText: text } : { ok: false, problems: r.problems };
 }
 
 // method/js/rebuild.mjs
@@ -54992,7 +54842,7 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
     ...spare,
     ...onRelays.map(({ record: record2, at }) => ({ record: record2, at }))
   ];
-  const destinations = crowdlock.destinations ?? emptyDestinations2(crowdlock);
+  const destinations = crowdlock.destinations ?? emptyDestinations(crowdlock);
   if (!items.length && !saved) {
     const { answered = 0, asked = 0 } = onRelays;
     if (!asked || answered * 2 < asked) return null;
@@ -55020,17 +54870,8 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
   })();
   return { registrations: register, destinations };
 }
-function emptyDestinations2(c) {
-  const hrp = c.network === "mainnet" ? "bc" : c.network === "regtest" ? "bcrt" : "tb";
-  return {
-    format: 1,
-    instance: c.declaration.sha256,
-    updated: null,
-    minimum_age_days: c.destination_wait_days,
-    threshold: c.attestor_threshold,
-    attestors: (c.attestor_keys ?? []).map((k) => memberAddressForOwnerKey(k, hrp)),
-    entries: []
-  };
+function emptyDestinations(c) {
+  return { format: 1, instance: c.declaration.sha256, updated: null, minimum_age_days: c.destination_wait_days, entries: [] };
 }
 function rulesWithProposal(previousFile, proposal) {
   const { revision: _r, ...rules2 } = previousFile;
@@ -55042,7 +54883,7 @@ function rulesWithProposal(previousFile, proposal) {
   return { ...rules2, proposals: after };
 }
 function destinationsOf(previousFile) {
-  return previousFile.destinations ?? emptyDestinations2(previousFile);
+  return previousFile.destinations ?? emptyDestinations(previousFile);
 }
 function rulesWithDestinations(previousFile, destinations) {
   const { revision: _r, ...rules2 } = previousFile;
@@ -55067,20 +54908,6 @@ function rulesWithCosignerKey(previousFile, key2, xpub = null, now = void 0) {
   const xc = checkCosignerXpubs(next);
   if (!xc.ok) throw new Error(`That can't be added: ${xc.problems[0]}`);
   return withRetirements(next, now);
-}
-function rulesWithAttestorKey(previousFile, key2) {
-  const { revision: _r, ...rules2 } = previousFile;
-  if ((rules2.destinations?.entries ?? []).length) throw new Error("Its destinations list already has entries, and adding an attestor would mean attesting every one of them again.");
-  const k = String(key2).trim().toLowerCase();
-  const keys = rules2.attestor_keys ?? [];
-  if (keys.some((x) => x.slice(2) === k.slice(2))) throw new Error("This Crowdlock already has that attestor key.");
-  const newKeys = [...keys, k];
-  const next = { ...rules2, attestor_keys: newKeys, attestor_threshold: Math.floor(newKeys.length / 2) + 1 };
-  if (rules2.destinations) {
-    const hrp = rules2.network === "mainnet" ? "bc" : rules2.network === "regtest" ? "bcrt" : "tb";
-    next.destinations = { ...rules2.destinations, threshold: next.attestor_threshold, attestors: newKeys.map((x) => memberAddressForOwnerKey(x, hrp)) };
-  }
-  return next;
 }
 function rulesWithDeclarationVersion(previousFile, { sha256: sha2568, reason, today }) {
   const { revision: _r, ...rules2 } = previousFile;
@@ -55400,8 +55227,6 @@ function rulesOf(loaded) {
     head = "unreadable";
   }
   return {
-    attestors: [...c.attestor_keys ?? []].map((k) => String(k).toLowerCase()).sort(),
-    threshold: c.attestor_threshold ?? null,
     wait: c.destination_wait_days ?? null,
     entries: entries.length,
     head,
@@ -55412,6 +55237,8 @@ function rulesOf(loaded) {
         return "unreadable";
       }
     }),
+    // What each entry says, for naming one that is new.
+    names: entries.map((e) => e?.op === "add" ? `${String(e.text ?? "").slice(0, 80)}, ${e.address}` : null),
     // Two more numbers the file's writer could change unseen: the largest fee
     // a commitment may leave, which also decides
     // what the early-release record lets pass as a purchase; and each
@@ -55430,11 +55257,7 @@ function rulesKept(seen, now) {
 function rulesChanges(seen, now) {
   if (!seen || typeof seen !== "object") return { changed: false, notes: [] };
   const notes = [];
-  const added = now.attestors.filter((k) => !(seen.attestors ?? []).includes(k));
-  const removed = (seen.attestors ?? []).filter((k) => !now.attestors.includes(k));
-  for (const k of added) notes.push(`An attestor was added: ${k.slice(0, 10)}\u2026${k.slice(-8)}. An attestor approves where committed money may be paid.`);
-  for (const k of removed) notes.push(`An attestor was removed: ${k.slice(0, 10)}\u2026${k.slice(-8)}.`);
-  if (seen.threshold !== now.threshold) notes.push(`The number of attestors a destination needs went from ${seen.threshold} to ${now.threshold}.`);
+  for (const name of (now.names ?? []).slice(seen.entries ?? 0)) if (name) notes.push(`A new address was added that a purchase may pay: ${name}.`);
   if (seen.wait !== now.wait) notes.push(`The waiting period before a new destination can be paid went from ${seen.wait} to ${now.wait} days.`);
   const kept = (seen.hashes ?? []).every((h, i3) => now.hashes[i3] === h);
   if (now.entries < (seen.entries ?? 0)) notes.push(`The destinations list is shorter than when you last looked (${now.entries} entries, was ${seen.entries}). Nothing is ever meant to be taken off it: a revocation may have been removed.`);
@@ -55978,7 +55801,7 @@ function usableDestinations(loaded, stamps, now = Date.now()) {
     entries,
     opensAt: isoOf(now),
     minimumAgeDays: loaded.crowdlock.destination_wait_days,
-    ...attestorsOf(loaded.crowdlock, hrpFor(loaded.crowdlock.network)),
+    ...approversOf(loaded.crowdlock, hrpFor(loaded.crowdlock.network)),
     stamps: stamps ?? {}
   }).permitted);
 }
@@ -56033,12 +55856,12 @@ async function pileOf({ loaded, proposal, chain, network, ownerPubkey = (
   const met = pile.sats + pile.paid + pile.sent >= proposal.target.sats;
   return { ...pile, floor: met ? await chain.feeFloor().catch(() => null) : null };
 }
-function rulesWithAttested(previousFile, entry) {
-  const hrp = hrpFor(previousFile.network), rules2 = attestorsOf(previousFile, hrp), list = destinationsOf(previousFile);
+function rulesWithDestination(previousFile, entry) {
+  const hrp = hrpFor(previousFile.network), rules2 = approversOf(previousFile, hrp), list = destinationsOf(previousFile);
   const next = { ...list, updated: entry.added.slice(0, 10), entries: [...list.entries ?? [], entry] };
   const chained = chainIsIntact(next.entries, rules2.instance);
-  const attested = attestationsAreValid(entry, { attestors: rules2.attestors, threshold: rules2.threshold, hrp });
-  if (!chained.ok || !attested.ok) throw new Error(`That would break the destinations list: ${[chained.reason, attested.reason].filter(Boolean).join("; ")}`);
+  const approved = approvalIsValid(entry, rules2);
+  if (!chained.ok || !approved.ok) throw new Error(`That would break the destinations list: ${[chained.reason, approved.reason].filter(Boolean).join("; ")}`);
   return rulesWithDestinations(previousFile, next);
 }
 function versionProblem(versions, text, reason) {
@@ -56449,7 +56272,6 @@ It can't be undone.`);
 // method/tool/founder.mjs
 var founder_exports = {};
 __export(founder_exports, {
-  attestor: () => attestor,
   cosigner: () => cosigner,
   dead: () => dead,
   destination: () => destination,
@@ -56501,82 +56323,26 @@ New locks will use ${k}.
 The present key hands over to it, so the words of both are needed, this once. Locks already made keep counting, and a purchase from them still needs the older key's words: keep its paper. The older key is recorded as retired today, and a lock first paid more than a day after that, naming it, won't count.
 Make sure it isn't the key of a wallet that locks here: one person could then lock and approve alone.`));
 }
-async function attestor(t, link) {
-  const { c } = await t.open(link);
-  const f2 = c.crowdlock;
-  t.say(`
-An attestor approves each address a proposal may pay. It must never be a co-signer's key.
-Its attestors: ${(f2.attestor_keys ?? []).join(", ") || "none yet"}`);
-  const typed = (await t.ask("The new attestor's public key (02\u2026 or 03\u2026), or press Enter to use a wallet's words:")).toLowerCase();
-  const k = typed || accountFromWords(await t.wordsFor(null, "That wallet's backup words"), f2.network).publicKey;
-  if (!isPublicKey(k)) throw new t.Stop("That isn't a public key. Copy it whole: it starts 02 or 03.");
-  if (f2.cosigner_keys.some((x) => sameKey(x, k))) throw new t.Stop("That is a co-signer key. The key that approves where money may go must never be one that can send it there.");
-  const n = (f2.attestor_keys ?? []).length + 1;
-  await t.signInto(c, (prev) => rulesWithAttestorKey(prev, k), () => t.say(`
-Adding ${k} as an attestor.
-From then on a destination needs ${Math.floor(n / 2) + 1} of its ${n} attestor${n === 1 ? "" : "s"}. Once there is a destination, no more attestors can be added.`));
-}
 async function destination(t, link, options) {
   const { c } = await t.open(link);
-  const f2 = c.crowdlock, network = f2.network, hrp = hrpFor(network), rules2 = attestorsOf(f2, hrp), chain = t.chainFor(network, options);
-  if (!rules2.attestors.length) throw new t.Stop('It has no attestors yet, so nobody can approve a destination. Add one first, with "attestor".');
+  const f2 = c.crowdlock, network = f2.network, chain = t.chainFor(network, options);
   for (const e of c.destinations.entries) t.say(`  ${e.index}. ${e.op === "revoke" ? "Revoked: " : ""}${e.text}: ${e.address}`);
   const address = await t.ask("\nThe address a purchase would pay. Check it with the seller, not from a message:");
   if (!isAddressOn(address, network)) throw new t.Stop(`That isn't a ${network === "mainnet" ? "bitcoin" : "test-network"} address. Paste the whole of it.`);
   const text = await t.ask("Who it belongs to and what it's for:");
   if (!text || /[|\n]/.test(text)) throw new t.Stop("Say who it belongs to in one line, without the | character.");
   const { entry } = nextDestination(destinationsOf(c.crowdlock), { address, text });
-  const statement = attestationStatement(entry);
-  t.say(`
-It needs ${rules2.threshold} of these attestors to sign it:
-${rules2.attestors.map((a) => `  ${a}`).join("\n")}
-
-What each signs, exactly:
-
-  ${statement}
-`);
-  const attestations = [];
-  let payer = null;
-  while (attestations.length < rules2.threshold) {
-    const words = await t.wordsFor(null, `Attestor ${attestations.length + 1}'s backup words, or press Enter to sign it in another wallet`, { blank: true });
-    let one;
-    if (words) {
-      const account = accountFromWords(words, network);
-      one = { address: account.address, signature: signStatement(account, statement) };
-      payer ??= account;
-    } else one = { address: await t.ask("The attestor's address:"), signature: await t.ask("The signature that wallet gave:") };
-    if (!rules2.attestors.includes(one.address)) {
-      t.say("That isn't one of its attestors.");
-      continue;
-    }
-    if (attestations.some((a) => a.address === one.address)) {
-      t.say("That attestor has already signed. Another is needed.");
-      continue;
-    }
-    const v = verifyMembership({ ...one, message: statement, hrp });
-    if (!v.valid) {
-      t.say(`That signature doesn't check: ${v.reason}.`);
-      continue;
-    }
-    attestations.push(one);
-  }
-  const attested = { ...entry, attestations };
-  rulesWithAttested(c.crowdlock, attested);
+  t.say("\nThe co-signer key approves it. Every member's phone will show it to them before they can commit.");
+  const words = await t.wordsFor([signerOf(f2)]);
+  const approved = approveDestination({ words, crowdlock: f2, entry });
+  rulesWithDestination(f2, approved);
   t.say("\nNow it is stamped on the chain, so its date can't be faked: a small payment from a wallet back to itself. It costs only the network fee.");
-  let stamp = null;
-  if (payer) try {
-    stamp = await buildStamp({ account: payer, chain, script: stampScript(attested), feeRate: await chain.feeRate() });
-  } catch (e) {
-    t.say(`The attestor's wallet can't pay for it: ${e.message}.`);
-  }
-  if (!stamp) {
-    const account = accountFromWords(await t.wordsFor(null, "The backup words of a wallet with a little bitcoin in it, to pay the fee"), network);
-    stamp = await buildStamp({ account, chain, script: stampScript(attested), feeRate: await chain.feeRate() });
-  }
+  const account = accountFromWords(await t.wordsFor(null, "The backup words of a wallet with a little bitcoin in it, to pay the fee"), network);
+  const stamp = await buildStamp({ account, chain, script: stampScript(approved), feeRate: await chain.feeRate() });
   const wait = f2.destination_wait_days;
   await t.signInto(
     c,
-    (prev) => rulesWithAttested(prev, { ...attested, stamp: stamp.txid }),
+    (prev) => rulesWithDestination(prev, { ...approved, stamp: stamp.txid }),
     () => t.say(
       `
 Adding ${text}
@@ -56584,7 +56350,7 @@ Adding ${text}
 The stamp's network fee: ${t.btc(stamp.fee)}
 A proposal can pay it ${wait ? `${wait} days after` : "once"} the stamp is in a block.`
     ),
-    { before: async () => {
+    { words, before: async () => {
       await chain.broadcast(stamp.hex);
       t.say(`Stamped: ${stamp.txid}`);
     } }
@@ -56660,7 +56426,6 @@ For founders and co-signers
   key                          make a co-signer key
   start                        start a Crowdlock
   rules <link> [changes]       change its rules
-  attestor <link>              add a key that approves destinations
   destination <link>           add an address a purchase may pay
   propose <link>               publish a proposal
   complete <link>              complete a funded proposal and send every payment
@@ -56815,7 +56580,7 @@ async function open(link) {
   return { c, load };
 }
 async function signInto(c, makeRules, describe, { declarations = {}, before = async () => {
-} } = {}) {
+}, words: inHand = null } = {}) {
   const fp = c.crowdlock.declaration.sha256;
   const previous = store().files[fp];
   if (!previous || previous.file.revision !== c.signed.revision) throw new Stop("This computer doesn't hold its newest signed rules. Try again.");
@@ -56827,7 +56592,7 @@ async function signInto(c, makeRules, describe, { declarations = {}, before = as
 It becomes revision ${previous.file.revision + 1}. If you have changed its rules anywhere else in the last few minutes, stop and run this again.`);
   await yes("Sign it and post it for everybody?");
   const next = signerOf(rules2), handing = next !== signer;
-  const oldWords = await wordsFor([signer], handing ? "The present co-signer key's words" : void 0);
+  const oldWords = inHand ?? await wordsFor([signer], handing ? "The present co-signer key's words" : void 0);
   const words = handing ? await wordsFor([next], "The new co-signer key's words") : oldWords;
   const make = () => signFileWith({ file: rules2, previous, anchor: ANCHORS[fp] ?? store().anchors[fp] ?? signer, declarations: { ...previous.declarations, ...declarations }, words, oldWords: handing ? oldWords : null });
   make();
@@ -56923,16 +56688,11 @@ It needs a co-signer key of its own: 12 words made for this and nothing else, on
     declarationText: readFileSync2(path, "utf8"),
     network,
     minimumSats: Number(minimum),
-    testCopy: false,
-    cosignerPubkey: key2.xpub,
-    testCosignerPubkey: key2.xpub,
-    siteBase: "https://crowdlock.org/open/",
-    today: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10)
+    cosignerPubkey: key2.xpub
   });
   if (!built.ok) throw new Stop(`It can't be started yet:
   ${built.problems.join("\n  ")}`);
-  const { slug } = built.fingerprints[0];
-  const file = JSON.parse(built.files[`crowdlocks/${slug}.json`]);
+  const { file, declarationText } = built;
   const fp = file.declaration.sha256, links = signedLinksFor(fp, signerOf(file));
   file.site = links.web;
   say(`
@@ -56943,9 +56703,9 @@ ${file.name}
 
 The declaration can never be changed, only followed by a new version. This is what members will sign:
 
-${built.files[file.declaration.file]}`);
+${declarationText}`);
   await yes("Sign its rules and post them? It's public straight away, and can't be taken back.");
-  await publish(signFileWith({ file, previous: null, anchor: signerOf(file), declarations: { [fp]: built.files[file.declaration.file] }, words }));
+  await publish(signFileWith({ file, previous: null, anchor: signerOf(file), declarations: { [fp]: declarationText }, words }));
   keep((s) => {
     s.anchors[fp] = signerOf(file);
   });

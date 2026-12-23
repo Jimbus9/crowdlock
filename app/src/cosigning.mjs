@@ -10,7 +10,7 @@ import { readPile, planFor } from "../../method/js/pile.mjs";
 import { readHistory } from "../../method/js/release.mjs";
 import { canonicalAddress } from "../../method/js/verify.mjs";
 import { currentVersion, declarationHash, canonicalise } from "../../method/js/crowdlock.mjs";
-import { proposalHash, fieldsOf, destinationIsPermitted, attestorsOf, chainIsIntact, attestationsAreValid, settleMargin } from "../../method/js/proposals.mjs";
+import { proposalHash, fieldsOf, destinationIsPermitted, approversOf, chainIsIntact, approvalIsValid, settleMargin } from "../../method/js/proposals.mjs";
 import { hrpFor } from "../../method/js/lockrecord.mjs";
 import { fetchCommitments, postCommitment } from "./relays.mjs";
 import { destinationsOf, rulesWithDestinations, locksOnRegister } from "./crowdlocks.mjs";
@@ -33,7 +33,7 @@ const isoOf = (ms) => new Date(Math.floor(ms / 1000) * 1000).toISOString().repla
 
 /**
  * The destinations a proposal opening now may pay: each address once, by its
- * newest entry, attested, stamped and past its waiting period.
+ * newest entry, approved, stamped and past its waiting period.
  */
 export function usableDestinations(loaded, stamps, now = Date.now()) {
   const entries = loaded.destinations?.entries ?? [];
@@ -41,7 +41,7 @@ export function usableDestinations(loaded, stamps, now = Date.now()) {
     .filter((e, i, all) => !all.slice(i + 1).some((x) => canonicalAddress(x.address) === canonicalAddress(e.address)))
     .filter((e) => destinationIsPermitted({
       address: e.address, entries, opensAt: isoOf(now), minimumAgeDays: loaded.crowdlock.destination_wait_days,
-      ...attestorsOf(loaded.crowdlock, hrpFor(loaded.crowdlock.network)), stamps: stamps ?? {},
+      ...approversOf(loaded.crowdlock, hrpFor(loaded.crowdlock.network)), stamps: stamps ?? {},
     }).permitted);
 }
 
@@ -97,16 +97,16 @@ export async function pileOf({ loaded, proposal, chain, network, ownerPubkey = /
 }
 
 /**
- * The rules with an attested destination added to the list, every check made
- * first: the list still chains, and enough of this Crowdlock's own attestors
- * have signed. Throws, saying why, if not.
+ * The rules with an approved destination added to the list, every check made
+ * first: the list still chains, and this Crowdlock's co-signer key approved
+ * it. Throws, saying why, if not.
  */
-export function rulesWithAttested(previousFile, entry) {
-  const hrp = hrpFor(previousFile.network), rules = attestorsOf(previousFile, hrp), list = destinationsOf(previousFile);
+export function rulesWithDestination(previousFile, entry) {
+  const hrp = hrpFor(previousFile.network), rules = approversOf(previousFile, hrp), list = destinationsOf(previousFile);
   const next = { ...list, updated: entry.added.slice(0, 10), entries: [...(list.entries ?? []), entry] };
   const chained = chainIsIntact(next.entries, rules.instance);
-  const attested = attestationsAreValid(entry, { attestors: rules.attestors, threshold: rules.threshold, hrp });
-  if (!chained.ok || !attested.ok) throw new Error(`That would break the destinations list: ${[chained.reason, attested.reason].filter(Boolean).join("; ")}`);
+  const approved = approvalIsValid(entry, rules);
+  if (!chained.ok || !approved.ok) throw new Error(`That would break the destinations list: ${[chained.reason, approved.reason].filter(Boolean).join("; ")}`);
   return rulesWithDestinations(previousFile, next);
 }
 

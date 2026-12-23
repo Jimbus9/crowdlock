@@ -197,10 +197,10 @@ export function attestationStatement(entry) {
 
 /**
  * A destination's stamp on the chain: what a payment's OP_RETURN output
- * carries to prove an entry, with its attestations, existed by the time of
+ * carries to prove an entry, with its approval, existed by the time of
  * the block it is in. spec/destinations-format.md, "The waiting period".
- * It covers the attestations as well as the entry, so nobody without an
- * attestor's key can stamp an entry ahead of time.
+ * It covers the co-signer's approval as well as the entry, so nobody without
+ * the co-signer key can stamp an entry ahead of time and have it already old.
  */
 export function stampLine(entry) {
   return [destinationHash(entry), ...(entry.attestations ?? []).map((a) => `${a.address}:${a.signature}`)].join("|");
@@ -224,7 +224,7 @@ export function stampedAt(entry, tx) {
   if (!tx || tx.txid !== entry.stamp) return { ok: false, at: null, reason: `entry ${entry.index}'s stamp could not be read from the chain` };
   const want = stampScript(entry);
   if (!(tx.vout ?? []).some((o) => o?.scriptpubkey === want && Number(o?.value) === 0)) {
-    return { ok: false, at: null, reason: `entry ${entry.index}'s stamp is a payment that does not carry this entry and its attestations` };
+    return { ok: false, at: null, reason: `entry ${entry.index}'s stamp is a payment that does not carry this entry and its approval` };
   }
   if (!tx.status?.confirmed || !Number.isInteger(tx.status.block_time)) return { ok: false, at: null, reason: `entry ${entry.index}'s stamp is not in a block yet` };
   return { ok: true, at: tx.status.block_time, reason: "" };
@@ -246,21 +246,24 @@ export async function stampsFor(entries, addresses, getTx) {
   return out;
 }
 
-export function attestationsAreValid(entry, { attestors = [], threshold = 1, hrp = "bc" } = {}) {
-  if (!Number.isInteger(threshold) || threshold < 1) return { ok: false, reason: "the threshold must be a positive whole number", signers: [] };
-  if (attestors.length < threshold) return { ok: false, reason: `the list names ${attestors.length} attestor(s) but requires ${threshold}`, signers: [] };
+/**
+ * Did this Crowdlock's co-signer key approve this entry? Every signature on it
+ * must be by one of `approvers` and must verify, and there must be at least
+ * one. A key that has been retired approves nothing stamped more than a day
+ * after (`retired`: address → when, in seconds; `at`: the stamp's block time).
+ */
+export function approvalIsValid(entry, { approvers = [], retired = {}, hrp = "bc", at = null } = {}) {
   const statement = attestationStatement(entry);
-  const permitted = new Set(attestors);
-  const signers = new Set();
+  let signed = false;
   for (const a of entry.attestations ?? []) {
     const address = String(a?.address ?? "").trim();
-    if (!permitted.has(address)) return { ok: false, reason: `entry ${entry.index} is attested by ${address || "nobody"}, who is not a listed attestor`, signers: [...signers] };
+    if (!approvers.includes(address)) return { ok: false, reason: `entry ${entry.index} is approved by ${address || "nobody"}, which is not this Crowdlock's co-signer key` };
+    if (at !== null && Number.isInteger(retired[address]) && at > retired[address] + 86400) return { ok: false, reason: `entry ${entry.index} was stamped after the co-signer key that approved it was retired` };
     const r = verifyMembership({ address, signature: String(a?.signature ?? ""), message: statement, hrp });
-    if (!r.valid) return { ok: false, reason: `entry ${entry.index}: ${address}'s attestation does not verify — ${r.reason}`, signers: [...signers] };
-    signers.add(address);
+    if (!r.valid) return { ok: false, reason: `entry ${entry.index}: ${address}'s approval does not verify — ${r.reason}` };
+    signed = true;
   }
-  if (signers.size < threshold) return { ok: false, reason: `entry ${entry.index} has ${signers.size} valid attestation(s) from distinct attestors, needs ${threshold}`, signers: [...signers] };
-  return { ok: true, reason: "", signers: [...signers] };
+  return signed ? { ok: true, reason: "" } : { ok: false, reason: `entry ${entry.index} is not approved by the co-signer key` };
 }
 
 export function chainIsIntact(entries, instance = null) {
@@ -279,26 +282,30 @@ export function chainIsIntact(entries, instance = null) {
 }
 
 /**
- * The attestors a Crowdlock's destinations list must be signed by: the ones
- * the Crowdlock's own file names (attestor_keys), as addresses. Never the
- * `attestors` a destinations file lists for itself: a list must not be able
- * to appoint its own attestors, and the rule that an attestor is never a
- * co-signer is checked on the Crowdlock's file.
+ * Who may approve this Crowdlock's destinations: its co-signer keys, as
+ * addresses, with when each older one was retired. Never anybody a
+ * destinations list names for itself.
+ *
+ * Until 23 December 2026 separate "attestor" keys did this. A test Crowdlock
+ * started before then may still list them (attestor_keys), and what they
+ * approved stands. On real bitcoin they count for nothing: no Crowdlock ever
+ * had one, and whoever held the co-signer key could have named their own.
  */
-export function attestorsOf(crowdlock, hrp = { mainnet: "bc", regtest: "bcrt" }[crowdlock?.network] ?? "tb") {
+export function approversOf(crowdlock, hrp = { mainnet: "bc", regtest: "bcrt" }[crowdlock?.network] ?? "tb") {
+  const keys = [...(crowdlock?.cosigner_keys ?? []), ...(crowdlock?.network !== "mainnet" ? crowdlock?.attestor_keys ?? [] : [])];
   return {
-    attestors: (crowdlock?.attestor_keys ?? []).map((k) => memberAddressForOwnerKey(k, hrp)),
-    threshold: crowdlock?.attestor_threshold,
+    approvers: keys.map((k) => memberAddressForOwnerKey(k, hrp)),
+    retired: Object.fromEntries(Object.entries(crowdlock?.cosigner_retired ?? {}).map(([k, at]) => [memberAddressForOwnerKey(k, hrp), at])),
     instance: crowdlock?.declaration?.sha256,
     hrp,
   };
 }
 
-export function destinationIsPermitted({ address, entries, opensAt, minimumAgeDays = 7, attestors = null, threshold = null, hrp = "bc", instance = null, stamps = {} }) {
-  // The list must be this Crowdlock's own, and it must be checked for
-  // attestation: neither is left to the caller to remember.
+export function destinationIsPermitted({ address, entries, opensAt, minimumAgeDays = 7, approvers = null, retired = {}, hrp = "bc", instance = null, stamps = {} }) {
+  // The list must be this Crowdlock's own, and approved by its co-signer
+  // key: neither is left to the caller to remember.
   if (!HEX64.test(String(instance ?? ""))) return { permitted: false, reason: "no Crowdlock fingerprint was supplied, so the list cannot be tied to this Crowdlock" };
-  if (!Array.isArray(attestors) || !Number.isInteger(threshold)) return { permitted: false, reason: "no attestor set was supplied, so the list cannot be checked for attestation" };
+  if (!Array.isArray(approvers)) return { permitted: false, reason: "no co-signer key was supplied, so the list cannot be checked for approval" };
   const chain = chainIsIntact(entries, instance);
   if (!chain.ok) return { permitted: false, reason: `the list itself is broken: ${chain.reason}` };
   const mine = entries.filter((e) => canonicalAddress(e.address) === canonicalAddress(address));
@@ -306,11 +313,11 @@ export function destinationIsPermitted({ address, entries, opensAt, minimumAgeDa
   if (!added) return { permitted: false, reason: "not on the published destinations list" };
   const revoked = mine.filter((e) => e.op === "revoke" && e.index > added.index).pop();
   if (revoked) return { permitted: false, reason: `revoked by entry ${revoked.index}` };
-  const att = attestationsAreValid(added, { attestors, threshold, hrp });
-  if (!att.ok) return { permitted: false, reason: att.reason };
   // Its age is counted from its stamp's block, which nobody can backdate,
   // never from a date written into the file.
   const stamped = stampedAt(added, stamps?.[added.stamp] ?? null);
+  const approved = approvalIsValid(added, { approvers, retired, hrp, at: stamped.at });
+  if (!approved.ok) return { permitted: false, reason: approved.reason };
   if (!stamped.ok) return { permitted: false, reason: stamped.reason };
   const opens = Date.parse(opensAt);
   if (Number.isNaN(opens)) return { permitted: false, reason: "the proposal's opening is not a readable date" };
@@ -323,9 +330,9 @@ export function destinationIsPermitted({ address, entries, opensAt, minimumAgeDa
 }
 
 /**
- * The next entry to add to a destinations list, unsigned. Its attestations
- * are added by the attestors, then it is stamped on the chain (`stamp`, the
- * stamp payment's txid). `at` is the time written as `added`.
+ * The next entry to add to a destinations list, unsigned. The co-signer key
+ * approves it, then it is stamped on the chain (`stamp`, the stamp payment's
+ * txid). `at` is the time written as `added`.
  */
 export function nextDestination(file, { address, text, now = new Date() }) {
   const entries = file?.entries ?? [];

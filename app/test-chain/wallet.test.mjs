@@ -520,22 +520,25 @@ rule("MILESTONE 5: COMMITTING A LOCK TO A PURCHASE");
   const coSigner = ECPair.fromPrivateKey(Buffer.from(coPriv));
   check("The co-signer's words make the key the lock names", Buffer.from(coSigner.publicKey).toString("hex") === coKey5);
 
-  // A destination on an attested list, and a proposal for it.
+  // A destination the co-signer key approved, and a proposal for it.
   const INSTANCE = "29f943a5bf2c110200cb33d0299b00960b19f10f1942d14699aec154b39316df";
   const destination = accountFromWords(newWords(), net).address;
-  const attestor = accountFromWords(newWords(), net);
+  const payer = accountFromWords(newWords(), net); // whose wallet pays for the stamp: anybody's
   const entry0 = { instance: INSTANCE, index: 1, op: "add", address: destination, text: "Test seller", added: "2026-10-01T00:00:00Z", prev: C.ZERO_PREV };
-  const attested = { ...entry0, attestations: [{ address: attestor.address, signature: signStatement(attestor, C.attestationStatement(entry0)) }] };
+  const { approveDestination } = await import("../src/wallet/core.mjs");
+  const approved = approveDestination({ words: coWords5, crowdlock: { network: "regtest", cosigner_keys: [coKey5] }, entry: entry0, network: net });
+  const approver = approved.attestations[0].address;
+  await refuses("Another key's words approve nothing", async () => approveDestination({ words: newCosignerWords(), crowdlock: { network: "regtest", cosigner_keys: [coKey5] }, entry: entry0, network: net }), "current co-signer key");
 
-  // The attestor stamps the entry on the chain: a payment back to itself carrying it.
+  // The entry is stamped on the chain: a payment from a wallet back to itself carrying it.
   const { buildStamp } = await import("../src/wallet/core.mjs");
   const P0 = await import("../../method/js/proposals.mjs");
-  await chain.broadcast((await buildSend({ account: miner, chain, to: attestor.address, amount: 50_000n, feeRate: 2 })).hex);
+  await chain.broadcast((await buildSend({ account: miner, chain, to: payer.address, amount: 50_000n, feeRate: 2 })).hex);
   await rpc("generatetoaddress", [1, miner.address]);
-  await refuses("A stamp of something that isn't a stamp", () => buildStamp({ account: attestor, chain, script: "6a0100", feeRate: 2 }), "not a destination's stamp");
-  const stampTx = await buildStamp({ account: attestor, chain, script: P0.stampScript(attested), feeRate: 2 });
+  await refuses("A stamp of something that isn't a stamp", () => buildStamp({ account: payer, chain, script: "6a0100", feeRate: 2 }), "not a destination's stamp");
+  const stampTx = await buildStamp({ account: payer, chain, script: P0.stampScript(approved), feeRate: 2 });
   await chain.broadcast(stampTx.hex);
-  const entry = { ...attested, stamp: stampTx.txid };
+  const entry = { ...approved, stamp: stampTx.txid };
   const STAMPS = {};
   STAMPS[stampTx.txid] = await chain.tx(stampTx.txid);
   check("A stamp waiting for a block doesn't date the entry yet", !P0.stampedAt(entry, STAMPS[stampTx.txid]).ok && /not in a block/.test(P0.stampedAt(entry, STAMPS[stampTx.txid]).reason));
@@ -545,9 +548,9 @@ rule("MILESTONE 5: COMMITTING A LOCK TO A PURCHASE");
   {
     const t = bitcoinjs.Transaction.fromHex(stampTx.hex);
     const rate = Number(stampTx.fee) / t.virtualSize();
-    check("The stamp: one OP_RETURN carrying the entry and nothing else, and the rest back to the attestor",
-      t.outs.length === 2 && Buffer.from(t.outs[0].script).toString("hex") === P0.stampScript(attested) && Number(t.outs[0].value) === 0
-        && bitcoinjs.address.fromOutputScript(t.outs[1].script, net.network) === attestor.address && rate >= 2 && rate < 2.2,
+    check("The stamp: one OP_RETURN carrying the entry and nothing else, and the rest back to the wallet that paid",
+      t.outs.length === 2 && Buffer.from(t.outs[0].script).toString("hex") === P0.stampScript(approved) && Number(t.outs[0].value) === 0
+        && bitcoinjs.address.fromOutputScript(t.outs[1].script, net.network) === payer.address && rate >= 2 && rate < 2.2,
       `${stampTx.fee} sats for ${t.virtualSize()} vbytes`);
     check("…and once it is in a block, the block's time dates the entry, for the app and the reference alike",
       stampedAt.ok && stampedAt.at === C.stampedAt(entry, STAMPS[stampTx.txid]).at, stampedAt.reason);
@@ -559,7 +562,7 @@ rule("MILESTONE 5: COMMITTING A LOCK TO A PURCHASE");
   const verifyArgs = (record, utxoValue) => ({
     record, utxoValue, network: net.network,
     proposal: { hash: pHash, destination, opensAt: proposal.opens, settlesBy: proposal.settlesBy },
-    destinationStamps: STAMPS, destinationEntries: [entry], destinationRules: { attestors: [attestor.address], threshold: 1, instance: INSTANCE },
+    destinationStamps: STAMPS, destinationEntries: [entry], destinationRules: { approvers: [approver], instance: INSTANCE },
   });
 
   // A fan locks, then commits part of the lock.
@@ -663,10 +666,9 @@ rule("MILESTONE 5: COMMITTING A LOCK TO A PURCHASE");
 
   // The app's own commitment checker gives the reference checker's verdicts.
   const { checkCommitment, completeCommitmentWith } = await import("../src/wallet/core.mjs");
-  // The attestors are the ones the Crowdlock's own file names, and the list is tied to its fingerprint.
-  const cl = { name: "Test", network: "regtest", cosigner_keys: [coKey5], destination_wait_days: 7, max_commitment_fee: 0.01,
-    attestor_keys: [attestor.publicKey], attestor_threshold: 1, declaration: { sha256: INSTANCE } };
-  const destFile = { attestors: [attestor.address], threshold: 1, entries: [entry] };
+  // Its own co-signer key approves its destinations, and the list is tied to its fingerprint.
+  const cl = { name: "Test", network: "regtest", cosigner_keys: [coKey5], destination_wait_days: 7, max_commitment_fee: 0.01, declaration: { sha256: INSTANCE } };
+  const destFile = { entries: [entry] };
   const appProposal = { hash: pHash, destination, opens: proposal.opens, settles_by: proposal.settlesBy };
   await chain.broadcast((await buildSend({ account: miner, chain, to: fan.address, amount: 300_000n, feeRate: 2 })).hex);
   await rpc("generatetoaddress", [1, miner.address]);
@@ -720,7 +722,7 @@ rule("MILESTONE 5: COMMITTING A LOCK TO A PURCHASE");
   for (const [name, rec] of Object.entries(variants)) {
     const app = await checkCommitment({ record: rec, crowdlock: cl, proposal: appProposal, destinations: destFile, chain, network: net });
     const refv = C.verifyCommitment({ record: rec, utxoValue: c3.value, coinIsUnspent: true, network: net.network, crowdlock: cl,
-      proposal: { hash: pHash, destination, opensAt: proposal.opens, settlesBy: proposal.settlesBy }, destinationStamps: STAMPS, destinationEntries: [entry], destinationRules: { attestors: [attestor.address], threshold: 1, instance: INSTANCE } });
+      proposal: { hash: pHash, destination, opensAt: proposal.opens, settlesBy: proposal.settlesBy }, destinationStamps: STAMPS, destinationEntries: [entry], destinationRules: { approvers: [approver], instance: INSTANCE } });
     if (app.valid !== refv.valid || (!app.valid && app.reason !== refv.reason)) { agreeAll = false; disagree.push(`${name}: app "${app.reason}" vs ref "${refv.reason}"`); }
   }
   check("The app's commitment checker gives the reference checker's verdict and reason, good and tampered", agreeAll, disagree.join(" | "));
@@ -734,7 +736,7 @@ rule("MILESTONE 5: COMMITTING A LOCK TO A PURCHASE");
     const withScript = remade((tx) => { tx.ins[0].script = Buffer.from("51", "hex"); });
     const a = await checkCommitment({ record: withScript, crowdlock: cl, proposal: appProposal, destinations: destFile, chain, network: net });
     const r = C.verifyCommitment({ record: withScript, utxoValue: c3.value, coinIsUnspent: true, network: net.network, crowdlock: cl,
-      proposal: { hash: pHash, destination, opensAt: proposal.opens, settlesBy: proposal.settlesBy }, destinationStamps: STAMPS, destinationEntries: [entry], destinationRules: { attestors: [attestor.address], threshold: 1, instance: INSTANCE } });
+      proposal: { hash: pHash, destination, opensAt: proposal.opens, settlesBy: proposal.settlesBy }, destinationStamps: STAMPS, destinationEntries: [entry], destinationRules: { approvers: [approver], instance: INSTANCE } });
     check("A copy with a script added to its input is refused, by the app and the reference alike",
       !a.valid && !r.valid && /carries a script/.test(a.reason) && a.reason === r.reason, a.valid ? "THE APP COUNTED IT" : a.reason);
     await refuses("…and the co-signer's words won't complete one", () => completeCommitmentWith({ words: coWords5, record: withScript, chain }), "carries a script");
@@ -751,15 +753,15 @@ rule("MILESTONE 5: COMMITTING A LOCK TO A PURCHASE");
       proposal: { hash: other, destination, opensAt: proposal.opens, settlesBy: proposal.settlesBy }, destinationStamps: STAMPS, destinationEntries: [entry] });
     check("A commitment relabelled for another proposal paying the same address is refused, by the app and the reference alike",
       !app.valid && !refv.valid && app.reason === refv.reason && /does not name this proposal inside it/.test(app.reason), `${app.reason} | ${refv.reason}`);
-    // A list that names its own attestors: only the Crowdlock's file counts.
+    // A list that names its own approvers: only the Crowdlock's co-signer key counts.
     const impostor = accountFromWords(newWords(), net);
     const forgedEntry = { ...entry0, attestations: [{ address: impostor.address, signature: signStatement(impostor, C.attestationStatement(entry0)) }] };
-    const selfAppointed = await checkCommitment({ record: good, crowdlock: cl, proposal: appProposal, destinations: { attestors: [impostor.address], threshold: 1, entries: [forgedEntry] }, chain, network: net });
-    check("A destinations list attested by somebody it names itself, not the Crowdlock's file, is refused", !selfAppointed.valid && /not a listed attestor/.test(selfAppointed.reason), selfAppointed.reason);
+    const selfAppointed = await checkCommitment({ record: good, crowdlock: cl, proposal: appProposal, destinations: { approvers: [impostor.address], attestors: [impostor.address], threshold: 1, entries: [forgedEntry] }, chain, network: net });
+    check("A destinations list approved by somebody it names itself, not the co-signer key, is refused", !selfAppointed.valid && /not this Crowdlock's co-signer key/.test(selfAppointed.reason), selfAppointed.reason);
     const elsewhere0 = { ...entry0, instance: "7".repeat(64) };
-    const elsewhere = { ...elsewhere0, attestations: [{ address: attestor.address, signature: signStatement(attestor, C.attestationStatement(elsewhere0)) }] };
+    const elsewhere = approveDestination({ words: coWords5, crowdlock: cl, entry: elsewhere0, network: net });
     const crossed = await checkCommitment({ record: good, crowdlock: cl, proposal: appProposal, destinations: { entries: [elsewhere] }, chain, network: net });
-    check("A destination the same attestor signed for another Crowdlock is refused", !crossed.valid && /different instance/.test(crossed.reason), crossed.reason);
+    check("A destination the same key approved for another Crowdlock is refused", !crossed.valid && /different instance/.test(crossed.reason), crossed.reason);
     // Dated by its stamp, not by anything written in the file.
     const typed = { ...entry, stamp: undefined, firstSeen: "2026-01-01T00:00:00Z" };
     const unstamped = await checkCommitment({ record: good, crowdlock: cl, proposal: appProposal, destinations: { entries: [typed] }, chain, network: net });

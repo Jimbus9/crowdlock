@@ -55,7 +55,7 @@ export type Screen =
   | { name: "addCrowdlock"; words: string; link?: string }
   | { name: "startCrowdlock"; words: string }
   | { name: "findCrowdlocks"; words: string }
-  | { name: "cosignerKey"; words: string; forStart?: "cosigner" | "testPasted" }
+  | { name: "cosignerKey"; words: string; forStart?: boolean }
   | { name: "ledgerSetup"; from?: string };
 
 export type Go = (s: Screen) => void;

@@ -5,8 +5,8 @@ import { createHash } from "node:crypto";
 import {
   targetSats,
   proposalLine, proposalHash, documentHash, fieldsOf, checkProposals, phaseOf,
-  PROPOSALS_FORMAT, destinationLine, destinationHash, attestationStatement, attestationsAreValid,
-  chainIsIntact, destinationIsPermitted, attestorsOf, nextDestination, stampLine, stampHash, stampScript, stampedAt, stampsFor, ZERO_PREV, commitmentEventTemplate, commitmentFromEvent,
+  PROPOSALS_FORMAT, destinationLine, destinationHash, attestationStatement, approvalIsValid,
+  chainIsIntact, destinationIsPermitted, approversOf, nextDestination, stampLine, stampHash, stampScript, stampedAt, stampsFor, ZERO_PREV, commitmentEventTemplate, commitmentFromEvent,
   noticeStatement, noticeIsGenuine, commitmentEligible,
 } from "./proposals.mjs";
 import { memberAddressForOwnerKey } from "./verify.mjs";
@@ -68,11 +68,6 @@ check("A target without its rate and moment is refused",
 check("Phases: soon, gathering, settling, over",
   phaseOf(p, Date.parse("2026-11-10T00:00:00Z")) === "soon" && phaseOf(p, Date.parse("2026-11-12T00:00:00Z")) === "gathering"
     && phaseOf(p, Date.parse("2026-11-26T00:00:00Z")) === "settling" && phaseOf(p, Date.parse("2026-12-03T00:00:00Z")) === "over");
-check("A Crowdlock file may name its proposals file",
-  checkCrowdlock({ ...crowdlock, register: { ...crowdlock.register, proposals: "crowdlocks/test/proposals.json" } }).ok);
-check("…but not as anything other than a .json file",
-  !checkCrowdlock({ ...crowdlock, register: { ...crowdlock.register, proposals: 7 } }).ok);
-
 // The destinations list: the same answers as the reference code.
 const NET = bitcoin.networks.testnet;
 const key = ECPair.makeRandom({ network: NET }), outsider = ECPair.makeRandom({ network: NET });
@@ -80,7 +75,7 @@ const addrOf = (k) => bitcoin.payments.p2wpkh({ pubkey: Buffer.from(k.publicKey)
 const sign = (entry, k) => ({ address: addrOf(k), signature: bitcoinMessage.sign(attestationStatement(entry), Buffer.from(k.privateKey), true, { segwitType: "p2wpkh" }).toString("base64") });
 const dfile = { instance, entries: [] };
 // Each entry is dated by its stamp on the chain: a payment carrying the
-// entry and its attestations, as an explorer describes it (/tx/<txid>).
+// entry and its approval, as an explorer describes it (/tx/<txid>).
 const STAMPS = {};
 const stampOf = (entry, when) => {
   const txid = createHash("sha256").update(`${stampScript(entry)}|${when}`).digest("hex");
@@ -93,7 +88,7 @@ const e1 = signedAt(d1, key, s1);
 const { entry: d2 } = nextDestination({ instance, entries: [e1] }, { address: addrOf(key), text: "Second", now: new Date("2026-11-20T00:00:00Z") });
 const e2 = signedAt(d2, outsider, "2026-11-20T00:00:00Z");
 const list = [e1, e2];
-const rules = { attestors: [addrOf(key)], threshold: 1, hrp: "tb", instance, stamps: STAMPS };
+const rules = { approvers: [addrOf(key)], hrp: "tb", instance, stamps: STAMPS };
 check("A new entry chains to the one before it, with whole-second times", d1.prev === ZERO_PREV && d2.prev === ref.destinationHash(e1) && s1 === "2026-11-01T12:00:00Z");
 {
   const fast = [{ ...e1, stamp: stampOf(e1, "2026-11-21T01:30:00Z") }];
@@ -117,9 +112,9 @@ check("…and the same date, or the same refusal",
 }
 check("Destination lines, hashes and statements are the reference code's",
   list.every((e) => destinationLine(e) === ref.destinationLine(e) && destinationHash(e) === ref.destinationHash(e) && attestationStatement(e) === ref.attestationStatement(e)));
-check("Attestations: the same verdicts as the reference code (a real one, an outsider's)",
-  attestationsAreValid(e1, rules).ok === ref.attestationsAreValid(e1, rules).ok && attestationsAreValid(e1, rules).ok
-    && attestationsAreValid(e2, rules).ok === ref.attestationsAreValid(e2, rules).ok && !attestationsAreValid(e2, rules).ok);
+check("Approval: the same verdicts as the reference code (a real one, an outsider's)",
+  approvalIsValid(e1, rules).ok === ref.approvalIsValid(e1, rules).ok && approvalIsValid(e1, rules).ok
+    && approvalIsValid(e2, rules).ok === ref.approvalIsValid(e2, rules).ok && !approvalIsValid(e2, rules).ok);
 check("The chain: the same verdicts, intact and tampered",
   chainIsIntact(list).ok && ref.chainIsIntact(list).ok && !chainIsIntact([{ ...e1, text: "x" }, e2]).ok && !ref.chainIsIntact([{ ...e1, text: "x" }, e2]).ok);
 const ask = (address, opensAt, minimumAgeDays) => [destinationIsPermitted({ address, entries: list, opensAt, minimumAgeDays, ...rules }), ref.destinationIsPermitted({ address, entries: list, opensAt, minimumAgeDays, ...rules })];
@@ -131,21 +126,29 @@ check("Permitted or not: the same answer and reason as the reference code, in ev
     && agree(ask(addrOf(key), "2026-12-30T00:00:00Z", 7)) && !ask(addrOf(key), "2026-12-30T00:00:00Z", 7)[0].permitted
     && agree(ask("tb1qnotonthelist", "2026-12-30T00:00:00Z", 7)));
 // Found by review, 17 November 2026: the list must be this Crowdlock's own,
-// and its attestors the ones the Crowdlock's file names.
+// and approved by the Crowdlock's own co-signer key.
 {
   const other = "9".repeat(64);
   const { entry: x1, at } = nextDestination({ instance: other, entries: [] }, { address: addrOf(outsider), text: "Test seller", now: new Date("2026-11-01T12:00:00Z") });
   const elsewhere = [signedAt(x1, key, at)];
   const here = (extra = {}) => [destinationIsPermitted, ref.destinationIsPermitted].map((f) => f({ address: addrOf(outsider), entries: elsewhere, opensAt: "2026-11-10T00:00:00Z", minimumAgeDays: 7, ...rules, ...extra }));
-  check("An entry the same attestor signed for another Crowdlock is refused here (and so says the reference code)",
+  check("An entry the same key signed for another Crowdlock is refused here (and so says the reference code)",
     here().every((r) => !r.permitted && /different instance/.test(r.reason)) && here({ instance: other }).every((r) => r.permitted));
   const bare = (args) => [destinationIsPermitted, ref.destinationIsPermitted].map((f) => f({ address: addrOf(outsider), entries: list, opensAt: "2026-11-10T00:00:00Z", minimumAgeDays: 7, ...args }));
-  check("A check given no fingerprint, or no attestors, is refused rather than waved through",
-    bare({ attestors: rules.attestors, threshold: 1, hrp: "tb" }).every((r) => !r.permitted) && bare({ hrp: "tb", instance }).every((r) => !r.permitted));
+  check("A check given no fingerprint, or nobody to approve, is refused rather than waved through",
+    bare({ approvers: rules.approvers, hrp: "tb" }).every((r) => !r.permitted) && bare({ hrp: "tb", instance }).every((r) => !r.permitted));
   const pub = (k) => Buffer.from(k.publicKey).toString("hex");
-  const a = attestorsOf({ network: "testnet4", attestor_keys: [pub(key)], attestor_threshold: 1, declaration: { sha256: instance } });
-  check("A Crowdlock's attestors are the keys its own file names, as addresses",
-    JSON.stringify(a.attestors) === JSON.stringify([addrOf(key)]) && a.threshold === 1 && a.instance === instance && a.hrp === "tb");
+  const file = { network: "mainnet", cosigner_keys: [pub(outsider), pub(key)], cosigner_retired: { [pub(outsider)]: 5 }, attestor_keys: [pub(outsider)], declaration: { sha256: instance } };
+  const bc = (k) => memberAddressForOwnerKey(pub(k), "bc"), a = approversOf(file);
+  check("A Crowdlock's destinations are approved by its co-signer keys, with when an older one was retired",
+    JSON.stringify(a) === JSON.stringify({ approvers: [bc(outsider), bc(key)], retired: { [bc(outsider)]: 5 }, instance, hrp: "bc" }));
+  const old = { ...file, cosigner_keys: [pub(key)], cosigner_retired: undefined };
+  check("Old attestor keys count on a test Crowdlock, and never on real bitcoin",
+    approversOf(old).approvers.length === 1 && approversOf({ ...old, network: "testnet4" }).approvers.includes(addrOf(outsider)));
+  const late = (extra) => [destinationIsPermitted, ref.destinationIsPermitted].map((f) => f({ address: addrOf(outsider), entries: list, opensAt: "2026-11-10T00:00:00Z", minimumAgeDays: 7, ...rules, ...extra }));
+  const when = STAMPS[e1.stamp].status.block_time;
+  check("A key approves nothing stamped over a day after it was retired, here and in the reference",
+    late({ retired: { [addrOf(key)]: when - 86401 } }).every((r) => !r.permitted && /retired/.test(r.reason)) && late({ retired: { [addrOf(key)]: when - 86400 } }).every((r) => r.permitted));
 }
 check("A destination text with a | is refused", throws(() => nextDestination(dfile, { address: addrOf(key), text: "a|b" }), "may not contain"));
 

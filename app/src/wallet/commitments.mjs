@@ -14,7 +14,7 @@ import { messageHash, verifyMembership, memberAddressForOwnerKey, canonicalAddre
 // The lock's script and address, and the destinations list's rules, are the
 // register's own browser-safe code (held to the reference code by its tests).
 import { lockScript as lockScriptOf, lockAddress as lockAddressOf, lockLine } from "../../../method/js/lockrecord.mjs";
-import { destinationIsPermitted, attestorsOf, stampsFor, SETTLE_MARGIN, commitmentEligible } from "../../../method/js/proposals.mjs";
+import { attestationStatement, destinationIsPermitted, approversOf, stampsFor, SETTLE_MARGIN, commitmentEligible } from "../../../method/js/proposals.mjs";
 import { isCosignerOf } from "../../../method/js/crowdlock.mjs";
 import { fileHash, fileLine, handoverLine, checkSigned, signerOf } from "../../../method/js/rulebook.mjs";
 import { readHistory } from "../../../method/js/release.mjs";
@@ -264,15 +264,15 @@ export async function checkCommitment({ record, crowdlock, proposal, destination
   let out0;
   try { out0 = baddress.fromOutputScript(tx.outs[0].script, net); } catch { return fail("output 0 is not a recognisable address"); }
   if (canonicalAddress(out0) !== canonicalAddress(proposal.destination)) return fail(`output 0 pays ${out0}, but the proposal names ${proposal.destination}`);
-  // The attestors are the ones the Crowdlock's own file names, and the list
-  // must be this Crowdlock's: never what a destinations file says of itself.
+  // Only this Crowdlock's own co-signer key approves a destination, and the
+  // list must be this Crowdlock's: never what a list says of itself.
   // Its age is counted from its stamp's block, read from the chain.
-  const rules = attestorsOf(crowdlock, hrp);
+  const rules = approversOf(crowdlock, hrp);
   const entries = destinations?.entries ?? [];
   const stamps = await stampsFor(entries, [out0], (id) => chain.tx(id));
   const permitted = destinationIsPermitted({
     address: out0, entries, opensAt: proposal.opens,
-    minimumAgeDays: crowdlock.destination_wait_days, attestors: rules.attestors, threshold: rules.threshold, instance: rules.instance, hrp, stamps,
+    minimumAgeDays: crowdlock.destination_wait_days, approvers: rules.approvers, retired: rules.retired, instance: rules.instance, hrp, stamps,
   });
   if (!permitted.permitted) return fail(`destination not permitted: ${permitted.reason}`);
 
@@ -448,6 +448,17 @@ function cosignerSigns(words, line) {
   out[0] = 39 + recoveryId; // a native segwit address's signature
   out.set(signature, 1);
   return { key: toHex(node.publicKey), signature: toBase64(out) };
+}
+
+/**
+ * A new destination, approved by the newest co-signer key: the entry with that
+ * key's signature on it, ready to be stamped on the chain.
+ */
+export function approveDestination({ words, crowdlock, entry, network = crowdlock.network }) {
+  const { key, signature } = cosignerSigns(words, attestationStatement(entry));
+  if (key !== signerOf(crowdlock)) throw new Error("those words don't make this Crowdlock's current co-signer key");
+  const net = typeof network === "string" ? NETWORKS[network].network : (network.network ?? network);
+  return { ...entry, attestations: [{ address: memberAddressForOwnerKey(key, net.bech32), signature }] };
 }
 
 /**

@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>What our own reviews have found — Crowdlock</title>
+<meta name="description" content="Every fault the project's own reviews have found.">
+<link rel="canonical" href="https://crowdlock.org/review-history.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Crowdlock">
+<meta property="og:title" content="What our own reviews have found — Crowdlock">
+<meta property="og:description" content="Every fault the project's own reviews have found.">
+<meta property="og:url" content="https://crowdlock.org/review-history.html">
+<meta property="og:image" content="https://crowdlock.org/assets/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- Generated from REVIEW-HISTORY.md by method/site/build.mjs. Edit the Markdown, not this page. -->
+
+<header class="top"><div class="wrap">
+  <a class="brand" href="./">
+    <svg class="mark" width="40" height="40" viewBox="0 0 96 100" role="img" aria-label="Crowdlock"><path d="M9,78 V55 a13,13 0 0 1 26,0 V78 M35,55 a13,13 0 0 1 26,0 V78 M61,55 a13,13 0 0 1 26,0 V78"></path><circle cx="22" cy="27" r="7.5"></circle><circle cx="74" cy="27" r="7.5"></circle><circle class="mid" cx="48" cy="27" r="7.5"></circle></svg>
+    Crowdlock
+  </a>
+  <nav aria-label="Main">
+    <a href="spec/">The documents</a>
+    <a href="reviewing.html" aria-current="true">Reviewing</a>
+    <a href="https://github.com/Jimbus9/crowdlock">Source</a>
+  </nav>
+</div></header>
+
+<main class="wrap doc">
+<h1 id="what-our-own-reviews-have-found">What our own reviews have found</h1>
+<p>Every fault found so far by the project&#39;s own reviews: Claude, OpenAI&#39;s Codex, and an AI security loop. <strong>None of these is a review from outside.</strong> All were reproduced and fixed, most with a test that fails on the old code. They are kept because they show the kind of mistake this code has had in it. To review the code as it is now, start with <code>REVIEWING.md</code>.</p>
+<p>Two things have gone since most of this was written. <strong>The relay inbox</strong>, a job on GitHub that collected every record, was removed on 21 December 2026; its last version is at commit <code>b49be6e</code>. <strong>Attestor keys</strong>, which approved destinations, were removed on 23 December 2026; the co-signer key does it now (<code>spec/destinations-format.md</code>).</p>
+<h2 id="december-2026">December 2026</h2>
+<p>What went with the relay inbox, found by going through every check it made (22 December):</p>
+<ul>
+<li><strong>Payments paying too low a fee are left out before any is sent.</strong> Without it, one low-fee commitment could have stopped a settlement part way, with members&#39; money already paid (<code>planFor</code> in <code>method/js/pile.mjs</code>).</li>
+<li><strong>Junk locks cost each reader a limited number of questions.</strong> Anybody could have posted 500 in every member&#39;s name, and every phone would have asked the block explorer about them all (<code>rebuildRegister</code> in <code>method/js/rebuild.mjs</code>).</li>
+<li><strong>A register put together from posts can&#39;t be &quot;rewritten&quot;.</strong> Readers warned that it had been when an earlier lock appeared or went. One junk post dated early set that off on every phone, for good. The warning is gone; every lock a reader has seen holding bitcoin is still checked for early release, listed or not (<code>locksToWatch</code> in <code>method/js/release.mjs</code>).</li>
+</ul>
+<p>Two more mistakes, found by its author on 22 December 2026 while giving the tool those jobs, and fixed:</p>
+<ul>
+<li><strong>A purchase from locks naming two co-signer keys could never be completed.</strong> After a key is changed, older locks name the old one. The co-signer gave one key&#39;s words, the other key&#39;s commitments were skipped, and the plan then never matched the one confirmed. Each key&#39;s words are now asked for, or its commitments left out before anything is planned.</li>
+<li><strong>A Crowdlock nobody had joined yet couldn&#39;t be opened,</strong> so nobody could be first. No records found was taken for no answer. When at least half its relays answer and none has a record, it opens empty.</li>
+</ul>
+<p>Three mistakes in this code, found by its author on 21 December 2026, reproduced, and fixed with tests that fail on the old code:</p>
+<ul>
+<li><strong>Twenty junk commitments naming a member&#39;s lock hid that member&#39;s own from every phone,</strong> the co-signer&#39;s included. A limit of twenty a lock was applied before asking who had signed. The owner&#39;s signature is now checked first (<code>signedByOwners</code>), a relay is read back to the proposal&#39;s opening and not only its newest posts, and a copy dated before the opening no longer takes the real one out. The same mistake let 500 junk lock records push a member&#39;s own lock off the register; signed locks now have their own limit. No money could have been taken by either.</li>
+<li><strong>A settlement of more than 25 payments was completed and published but never sent,</strong> so the seller would not have been paid. The co-signer&#39;s phone now sends every one, in batches, and picks up where it left off (<code>completeAndSend</code>).</li>
+<li><strong>One commitment that didn&#39;t count could stop the co-signer completing anybody&#39;s.</strong> When a commitment is refused, the app asks whether it was paid. An explorer that had never heard of the payment was read as an explorer that hadn&#39;t answered, so the co-signer&#39;s phone waited for good. Any member could have caused it. &quot;No such payment&quot; is now an answer, checked against what the coin did.</li>
+</ul>
+<h2 id="what-our-own-reviews-found-and-what-changed-17-november-2026">What our own reviews found, and what changed (17 November 2026)</h2>
+<p>Every one of these was reproduced before it was fixed, and each fix has a test that fails on the old code.</p>
+<ul>
+<li><strong>A commitment could be relabelled for another proposal.</strong> The proposal was named beside the payment, not inside what the owner signed. The payment now carries the proposal&#39;s hash in its last output (commitment format, version 2).</li>
+<li><strong>A commitment could pass every check and never be payable:</strong> an unusual transaction version, a sequence number that sets a waiting period, a high-S signature, an output or a fee too small for the network to pass on. All are refused now.</li>
+<li><strong>Two commitments spending the same coin both counted</strong> toward a proposal. The earlier now stands, as the spec always said.</li>
+<li><strong>A register&#39;s total believed the register.</strong> Any address a record named was counted. A record now counts only if its address is the lock its own terms make, co-signed by this Crowdlock (<code>lockIsGenuine</code>).</li>
+<li><strong>A destinations list could name its own attestors,</strong> and an entry attested for another Crowdlock was accepted. The attestors are now the ones the Crowdlock&#39;s file names, and every entry must carry its fingerprint.</li>
+<li><strong>The relay inbox never sent a completed payment.</strong> It asked the explorer a question that is answered &quot;yes&quot; for any payment, and marked every one sent. It also took unsigned records: five were enough to shut a member out of a proposal, and a fake completion posted first blocked the real one. It now sends, and checks the owner&#39;s signature on a commitment and both signatures on a completion.</li>
+<li><strong>The website&#39;s lock planner used the oldest co-signer key,</strong> not the newest. <strong>Its Commit page believed any &quot;declared dead&quot; notice.</strong> <strong>Its &quot;Check it&quot; button did nothing.</strong> All fixed in The Kop Fund&#39;s repository.</li>
+<li><strong>The app&#39;s Take it home needed the Crowdlock&#39;s website.</strong> A lock&#39;s terms are now kept on the phone, and a lock can be taken home from them when the Crowdlock cannot be loaded.</li>
+<li><strong>The anchor checker called any proof that named a block finished.</strong> It now checks the block.</li>
+<li><strong>A commitment&#39;s fee was sized for a smaller payment</strong> than the one sent, and came out about a tenth under the rate asked for.</li>
+<li><strong>An early release could be hidden from the co-signer&#39;s record.</strong> The record looked only at a spend&#39;s first output, so 330 sats to a listed destination and the rest to the member&#39;s own wallet read as a purchase; and it read only the newest page of a lock&#39;s history, so 25 small payments to the lock&#39;s address pushed an older release out of sight. Now every output must be a listed destination, money staying in a lock of the same owner, or an <code>OP_RETURN</code> holding nothing, and the whole history is read (or the record says it couldn&#39;t be).</li>
+<li><strong>A destination&#39;s waiting period counted from a date written in the file</strong> (<code>firstSeen</code>), which whoever could write the file could backdate. It now counts from the block of a stamp payment carrying the entry and its attestations (<code>spec/destinations-format.md</code>, &quot;The waiting period&quot;).</li>
+</ul>
+<h2 id="what-the-second-review-found-and-what-changed-17-november-2026-later">What the second review found, and what changed (17 November 2026, later)</h2>
+<p>Each was reproduced first, and each fix has a test that fails on the old code.</p>
+<ul>
+<li><strong>The early-release record could still be dodged four ways.</strong> A spend whose branch selector was the byte <code>00</code> (valid in a block, though not relayed) was not read as co-signed; a spend paying everything as fee had nothing to flag; any <code>add</code> line in <code>destinations.json</code>, attested or not, made a payment read as a purchase; and money could hop to the same owner&#39;s lock under a second co-signer key, which nobody watched. Now every spend before a lock&#39;s date counts as co-signed whatever its witness, the fee may be no more than a commitment&#39;s, a destination counts only if attested, stamped and past its wait at the time of the payment, and money &quot;stays locked&quot; only in the same lock or a lock on the register.</li>
+<li><strong>A proposal&#39;s total counted money that wasn&#39;t committed:</strong> coins that hadn&#39;t confirmed, and locks that open before the proposal finishes settling. Both are refused by every checker, the inbox and the spec now, and the co-signer&#39;s screen adds the total up again before completing anything.</li>
+<li><strong>A stranger could still use up a member&#39;s five places,</strong> with copies of the member&#39;s own commitment carrying junk in the co-signer&#39;s place, and <strong>could block a completion</strong> with a copy written so the network won&#39;t take it. Commitments must leave the co-signer&#39;s place empty; copies are told apart by transaction id; payments are kept and sent in their standard encoding.</li>
+<li><strong>The app believed the register about which locks are yours.</strong> A record labelled with your address showed as your money, and your own lock with another date couldn&#39;t be taken home. Only a genuine lock of your own key counts now, in the app and on the website.</li>
+<li><strong>The phone didn&#39;t notice the destination rules changing.</strong> It now remembers the attestors, their number, the waiting period and the destinations list, and pauses committing and co-signing when any of them changes, or the list gets shorter or is rewritten.</li>
+<li><strong>The real-bitcoin build could be signed from any branch,</strong> in the same job as every npm and Gradle library. Signing is now a separate job running only Android&#39;s own tools, in a protected environment, and the certificate must match the one committed in <code>app/signing-certificate.sha256</code>.</li>
+<li><strong>A large enough flood on the relays hid older records for good.</strong> Each pass now carries on from where the last stopped.</li>
+</ul>
+<h2 id="what-openais-second-review-found-and-what-changed-17-november-2026-evening">What OpenAI&#39;s second review found, and what changed (17 November 2026, evening)</h2>
+<p>Read against the same commits as the review above; four of its findings were already fixed by it. The other five, each reproduced and each with a test that fails on the old code:</p>
+<ul>
+<li><strong>The record judged &quot;early&quot; by the spending block&#39;s own timestamp,</strong> which its miner chooses, not by the network&#39;s clock (the median time of the blocks before). A co-signed early exit in a block stamped just after the date was hidden. It now reads the network&#39;s clock for those blocks, and a lock whose clock can&#39;t be read is &quot;not checked&quot;, never clean.</li>
+<li><strong>More than one relay page of records in the same second</strong> hid the rest of that second, and the read said it had finished. It now says it hasn&#39;t, and the inbox&#39;s log says why.</li>
+<li><strong>A commitment could be backdated into a closed proposal</strong> by its poster. One the repository first sees more than an hour after closing is refused, and readers stop counting commitments that are only on the relays.</li>
+<li><strong>The committed-member count believed the register&#39;s member list.</strong> A member counts only if their signature verifies.</li>
+<li><strong>A genuine &quot;declared dead&quot; notice was taken while a proposal was still gathering,</strong> and then stopped completions being recorded. It is taken only after closing; a completion after it is recorded as a breach; and one against a pile that met its target is shown as contradicted.</li>
+</ul>
+<h2 id="what-openais-follow-up-found-and-what-changed-17-november-2026-night">What OpenAI&#39;s follow-up found, and what changed (17 November 2026, night)</h2>
+<p>Each reproduced on the code then on <code>main</code>, each with a test that fails on the old code:</p>
+<ul>
+<li><strong>A paid total could be inflated by anyone.</strong> Once a commitment was paid, the app skipped the owner&#39;s signature on copies of it, and counted each copy as paid again: one 5,000-sat payment showed as 15,000. The signature is now checked whatever state the coin is in, and a payment counts once per transaction id, in the app and on the website.</li>
+<li><strong>The anchor checker believed the first explorer to answer.</strong> It now asks every explorer, and calls a proof finished only when at least two answer and all agree.</li>
+<li><strong>The 200-question limit per proposal was 200 per check, so 400.</strong> One budget is now shared by both checks.</li>
+<li><strong>A destination address in capitals was a second destination</strong> that no payment could match. Bech32 addresses are now kept and compared in their one spelling.</li>
+<li><strong>The phone could fail to keep a website-made lock&#39;s terms without saying so.</strong> It now reads them back and warns on Home when it couldn&#39;t.</li>
+</ul>
+<h2 id="what-the-security-loop-found-and-what-changed-17-november-2026-round-1">What the security loop found, and what changed (17 November 2026, round 1)</h2>
+<p>A fresh AI reviewer read both repositories at commit <code>c4eda44</code>. Each finding was reproduced first, and each fix has a test that fails on the old code.</p>
+<ul>
+<li><strong>A stranger could make a proposal read &quot;The target is met&quot; with money they could take straight back.</strong> A lock dated by a block height was never compared with the proposal&#39;s settling date, on any network. A &quot;lock&quot; dated by a height already passed, which its owner can open alone, counted toward the target in the app and on the website; the co-signer&#39;s button went live, and completing would have paid members&#39; money to the seller for a purchase that was never funded. A height-dated lock is now refused on every network but a private test chain, by all three commitment checkers, by the inbox, and by <code>lockIsGenuine</code> (so it is not counted in a register&#39;s total either).</li>
+<li><strong>A stranger could shut a member out of a proposal by re-posting the member&#39;s own commitment.</strong> The owner&#39;s signature covers the payment, not the lock terms and remainder lock written beside it, nor the time on the post. Three ways worked: a copy naming another remainder lock was taken in the real one&#39;s place, and every reader then refused it; a copy with its lock&#39;s terms changed was refused, and the inbox then passed over the real one, because it remembered the refusal by the payment alone; and an exact copy dated before the proposal opened did the same. The inbox now checks the remainder lock, keeps only the parts a commitment has, and remembers a refusal by the whole record and never by the time on a post. The app and the website tell copies apart the same way.</li>
+<li><strong>An early release could be taken off the co-signer&#39;s record by editing the register.</strong> The record was read for the locks the register lists, and the register is a file the founder, who is the co-signer, can write. Deleting a lock&#39;s record, or changing one digit of its date, took its early release off the record. The app and the register page now remember the terms of every lock they have seen, go on checking them, and say when one has gone from the register. (Somebody looking for the first time has nothing to remember: see the limits.)</li>
+<li><strong>Any Crowdlock could show another&#39;s locked bitcoin as its own</strong> by naming its co-signer key or its declaration, and ranked level with it in Find. Find now marks such a Crowdlock as a copy and shows none of the money, when the other is one the app ships with or the person already has; where neither is, both carry a warning. (The root of it is not fixed: see the limits.)</li>
+<li><strong>The test build ran every library it installed with a token that could write to the repository,</strong> and so could have replaced the real-bitcoin release with another app. It is now two jobs, like the real build: the one that runs libraries can only read. The inbox installs its libraries without running their install scripts.</li>
+<li><strong>Junk on the relays could stop a phone reading a pile.</strong> Every posted commitment cost the phone questions to the block explorer before anything was checked. A reader now looks only at commitments from real locks on the register, a few per lock.</li>
+<li><strong>Smaller things.</strong> The two lock-script builders now agree, or both refuse, for every locktime (they differed for 1 to 16 and from 2^32 up, and one accepted nought); and nothing posted to the relays can start a line of its own in the inbox&#39;s log.</li>
+</ul>
+<h2 id="what-the-security-loop-found-and-what-changed-17-november-2026-round-2">What the security loop found, and what changed (17 November 2026, round 2)</h2>
+<p>A second fresh AI reviewer read both repositories after round 1&#39;s fixes. Both findings were reproduced first, and each fix has a test that fails on the old code.</p>
+<ul>
+<li><strong>A payment that never left a lock was counted as paid.</strong> A payment&#39;s id leaves out its signatures. Someone could pay the seller from an ordinary wallet, with the proposal&#39;s marker on the payment, and post a &quot;commitment&quot; written around the same payment that claimed to spend their lock. The app and the website read the spent coin&#39;s value from the chain without asking whether that coin was ever the lock&#39;s, found the payment in a block, and counted it as paid. A seller paying themselves could make a proposal read &quot;funded and paid&quot;, and the co-signer&#39;s own re-check, which starts from the paid total, agreed and would have completed members&#39; real commitments. A commitment now counts as paid only if the coin it spent was a coin of its own lock (<code>checkCommitment</code>, <code>commitmentPaid</code> in <code>app/src/wallet/core.mjs</code>).</li>
+<li><strong>A stranger could still shut a member out with a one-byte copy.</strong> The owner&#39;s signature does not cover the input&#39;s own script (scriptSig). A copy of a member&#39;s commitment with one byte there has another transaction id, still carries the owner&#39;s signature, passed every checker, and can never be paid. Posted first, it took the coin&#39;s place in the pile and the member&#39;s real commitment was refused; it also counted toward the target. Every checker, the inbox and the co-signer&#39;s completion now refuse a commitment whose input carries a script.</li>
+</ul>
+<h2 id="what-the-security-loop-found-and-what-changed-17-november-2026-round-3">What the security loop found, and what changed (17 November 2026, round 3)</h2>
+<p>A third fresh AI reviewer read both repositories after round 2&#39;s fixes. Each was reproduced first, and each fix has a test that fails on the old code.</p>
+<ul>
+<li><strong>Round 1&#39;s memory of locks could be flushed.</strong> A reader kept the terms of the newest 500 locks. Once 500 newer records were on a register, an older lock fell out of memory while still listed, and could then be removed unseen. A reader now also keeps a count and a running fingerprint of every lock it has seen, in order: any earlier record removed or changed shows as &quot;the register has been rewritten&quot;, and the record is not called clean, however long the register is.</li>
+<li><strong>501 tiny coins sent to a lock&#39;s address made the lock unreadable.</strong> Public explorers refuse to list the coins at an address holding more than 500. The owner could not see the lock or take it home in the app, the Crowdlock&#39;s total could not be worked out, a pile holding the lock&#39;s commitment could not be read by anyone, and the inbox could never take a commitment from it. The app and the inbox now work the coins out from the address&#39;s history when the explorer refuses.</li>
+<li><strong>Tiny coins also made the app refuse to send, lock or take a lock home,</strong> or build a payment too large for the network, because it spent every coin at an address at once. Coins that cost more to spend than they hold are now left where they are, and one payment spends at most 200 coins.</li>
+<li><strong>The co-signer&#39;s screen counted commitments it could not complete.</strong> With two co-signer keys listed, commitments under the other key counted toward the target, were skipped at signing, and the rest were completed and sent: members&#39; money to a purchase that stayed short. Only what the typed words can complete is now added up, before anything is signed. A lock naming the mirror image of a co-signer key no longer counts as the Crowdlock&#39;s at all.</li>
+<li><strong>A lock could be emptied before its date as fees, a slice at a time,</strong> each slice going &quot;back into the same lock&quot; and each fee within the limit, and none showed. A purchase&#39;s fee is now limited by what it pays its destination, as a commitment&#39;s is, and the fees of moves that pay no destination are added together.</li>
+<li><strong>A proposal&#39;s target, and the fee limit, could be changed by whoever writes the files, unseen.</strong> The phone now remembers both. A target cut to under half of the highest it has seen, or a changed fee limit, pauses committing and co-signing until the person has looked. (This is a tripwire, not a rule: see the limits.)</li>
+<li><strong>&quot;Commit more&quot; offered a coin already committed</strong> to the same proposal; the second commitment was signed, posted, shown as committed, and never counted. Such coins are no longer offered.</li>
+<li><strong>The co-signer&#39;s screen said &quot;published&quot; when no relay had taken a completed payment.</strong> It now says so.</li>
+</ul>
+<h2 id="what-the-security-loop-found-and-what-changed-17-november-2026-round-4">What the security loop found, and what changed (17 November 2026, round 4)</h2>
+<p>A fourth fresh AI reviewer read both repositories after round 3&#39;s fixes. Each was reproduced first, and each fix has a test that fails on the old code.</p>
+<ul>
+<li><strong>Junk lock records could stop the inbox altogether.</strong> A lock record carries no signature, and each one that named a member&#39;s key cost the inbox a question to the block explorer, with no limit. 20,000 of them made one pass longer than the job is allowed to run, on every pass for ninety days: no lock registered, no commitment taken, no completed payment sent. The inbox now asks about at most 200 lock records a pass and 5 for any one owner&#39;s key, a different selection each pass, and leaves an explorer alone once it stops answering.</li>
+<li><strong>A payment the co-signer had sent, not yet in a block, was forgotten.</strong> Its commitment read as void: neither waiting nor paid. In an oversubscribed proposal the total then fell, the commitments left out reached the target by themselves, the co-signer&#39;s button went live again, and pressing it paid the seller up to twice the target from members the settlement rule leaves alone. A payment that is sent and waiting for a block is now counted, shown as such, and counted by the co-signer&#39;s re-check.</li>
+<li><strong>When the network refused one payment, the co-signer&#39;s screen sent the rest.</strong> A commitment signed at the lowest fee, from a lock opening just after settling ends, counts toward the target; if the network&#39;s floor has risen by settlement it is refused, the others were sent anyway, and its owner takes the coin home. The screen now stops at the first refusal. (The commitment still counts beforehand: see the limits.)</li>
+<li><strong>Junk commitments could use up the questions a completed payment needs.</strong> The commitment check and the completion check share 200 explorer questions a pass, and the commitment check ran first. A quarter is now kept back for completions.</li>
+<li><strong>The fund&#39;s pages wrote text from a Crowdlock&#39;s file into the page as HTML.</strong> With <code>?c=kop-fund-testnet4</code> the Join and Register pages read the method repository&#39;s test Crowdlock, so whoever could write that file could put a page of their own on the fund&#39;s address. That text is now escaped.</li>
+<li><strong>Smaller:</strong> every &quot;declared dead&quot; notice read from the relays by the app shared one key, so an early-dated junk notice took a genuine one&#39;s place there.</li>
+</ul>
+<h2 id="what-the-security-loop-found-and-what-changed-17-november-2026-round-5">What the security loop found, and what changed (17 November 2026, round 5)</h2>
+<p>A fifth fresh AI reviewer read both repositories after round 4&#39;s fixes and found nothing at medium or above. One smaller thing, reproduced and fixed with a test that fails on the old code:</p>
+<ul>
+<li><strong>The register&#39;s lock builder made a &quot;lock&quot; from a key that is not a key.</strong> <code>lockScript</code> in <code>method/js/lockrecord.mjs</code> wrote &quot;33 bytes follow&quot; and then whatever it was given, so a 65-byte uncompressed key still made a script and an address, and the app&#39;s commitment checker went on with it where the reference checker refused. Nothing reached it: the register and the pile both check a key&#39;s shape first. Both builders now refuse any key that is not 33 bytes starting 02 or 03.</li>
+</ul>
+<p>That is one clean round, by one reviewer of the same kind as the four before it. It is not an outside review.</p>
+<h2 id="what-changed-on-18-november-2026-decisions-and-openais-seventh-review">What changed on 18 November 2026: decisions, and OpenAI&#39;s seventh review</h2>
+<p>Decisions taken with the founder after the security loop, each with tests:</p>
+<ul>
+<li><strong>Locks:</strong> a new lock must name the Crowdlock&#39;s newest co-signer key, and run at least the shortest length it offers (less a month for confirmation). A lock record may carry its owner&#39;s signature, and signed ones are asked about first. A lock backs a proposal only if it stays shut more than a week after settling ends.</li>
+<li><strong>Proposals:</strong> no Crowdlock may set a fee limit above 5% (The Kop Fund uses 2%). A target must be what the proposal requires at the price it states, and the price must be a real positive number. Commitments past the target are a reserve: completed oldest first, in the order the repository received them, only until the target is met.</li>
+<li><strong>Where it lives:</strong> a Crowdlock may say where it lives, signed by every one of its co-signer keys; the app opens a copy from anywhere else as the real one. The two Crowdlocks the app ships with are pinned to their addresses.</li>
+<li><strong>Releases:</strong> every app build is a new, immutable release; every workflow action is pinned to a commit; the real-bitcoin build waits for the founder&#39;s approval.</li>
+<li><strong>Records:</strong> a daily check reads the whole git history: no register or pile ever shrinks, no register moves to another file, and no lock added since 18 November breaks the inbox&#39;s rules.</li>
+</ul>
+<p>OpenAI&#39;s seventh review then found, at crowdlock <code>b2f6a2f</code> and the-kop-fund <code>a0c798f</code>, among others:</p>
+<ul>
+<li><strong>The phone could lock money and then fail to register the lock</strong> (a regression from signing lock records): the record was signed with the locked wallet after broadcast. It is now signed with the unlocked wallet before anything moves, and can never throw.</li>
+<li><strong>A copy could bring its own co-signer key and sign its own address.</strong> Now every key must sign, and the built-in Crowdlocks are pinned.</li>
+<li><strong>A price of zero made any target &quot;match&quot;.</strong></li>
+<li><strong>A payment whose state couldn&#39;t be looked up read as unpaid,</strong> so a reserve could be completed in its place; and <strong>the co-signer&#39;s screen acted on what it showed when opened.</strong> Now an unknown payment, or an unreadable pile, stops the co-signer; at confirmation everything is read again (file, proposals, destinations, pile, notice, clock) and nothing is done if the plan changed; the clock is checked before every signature; it stops at the first failure.</li>
+<li><strong>The inbox sent completed payments that didn&#39;t together reach the target,</strong> and carried on after one failed. Now it sends none until they do, stops at the first that fails, and never sends one made after a dead notice.</li>
+<li><strong>The app, the website and the inbox disagreed on who may commit.</strong> One check, <code>commitmentEligible</code>, now applies everywhere: the lock genuine and on the register, and the owner&#39;s own signature on the version the proposal needs verified, not the register&#39;s label.</li>
+<li><strong>The relay inbox ran its libraries holding the repository&#39;s write permission.</strong> They now run as a separate user with no token; what they leave comes back as a patch, and <code>relay/accept.mjs</code>, run from a copy kept apart, commits it only if it just adds records or swaps in a spare relay.</li>
+<li><strong>Smaller:</strong> money sent after a dead notice now reads as the notice broken; revocations are judged as of each spend; fees are judged against what left the lock itself, and carried across a member&#39;s own locks; a block reward that can&#39;t be spent yet isn&#39;t counted; an unreadable total isn&#39;t shown as nothing; a malformed lock signature is refused, not dropped; the Join page builds its messages as text; an upgraded anchor proof isn&#39;t called complete until checked.</li>
+</ul>
+<h2 id="a-tidy-up-before-the-third-review-18-november-2026">A tidy-up before the third review, 18 November 2026</h2>
+<p>Nothing in what the code does changed; every existing test passes unchanged.</p>
+<ul>
+<li><code>app/src/wallet/core.mjs</code> is split into five parts by job (<code>base</code>, <code>keys</code>,
+<code>sending</code>, <code>locks</code>, <code>commitments</code>). <code>core.mjs</code> still exports everything, so
+nothing that imports it changed.</li>
+<li>The pile of commitments is added up by one module, <code>method/js/pile.mjs</code>,
+used by both the app and the website&#39;s commit page. Before, each had its own
+copy of the same rules. It has its own test, <code>pile.test.mjs</code>.</li>
+<li>Comments say what the code does and why. The dated history that used to sit
+in them (&quot;until 17 November this…&quot;, &quot;OpenAI review 7&quot;) is kept here, in the
+sections above, and in the git history. Test files keep theirs, since a test
+named for the problem it guards against is easier to follow.</li>
+</ul>
+<h2 id="what-changed-on-18-november-2026-later-openais-eighth-review">What changed on 18 November 2026, later: OpenAI&#39;s eighth review</h2>
+<p>Read against crowdlock <code>c9cad6f</code> and the-kop-fund <code>b20b58e</code>, blind first and
+then directed at the seventh review&#39;s fixes. Every finding was checked against
+the code; all that were real are fixed.</p>
+<ul>
+<li><strong>The inbox read two of the libraries&#39; files with full permissions.</strong> A bad
+library could have left a link in their place pointing at the runner&#39;s own
+environment, which holds the job&#39;s token, and the inbox would have put it in
+its published health file. Both are now read as the libraries&#39; own user, and
+only if they are ordinary files.</li>
+<li><strong>The Kop Fund&#39;s anchoring job ran its library while holding write
+permission.</strong> It is two jobs now, like the app build: the library runs with
+read permission only, and a second job that runs no library checks it was
+handed only proofs and a snapshot identical to the register, then commits.</li>
+<li><strong>What a pass may change, tightened (relay/accept.mjs).</strong> Relays may only be
+swapped one for one, each for the next spare, as the inbox does. A completed
+payment may only be added for a commitment already in the pile, and must be
+the same transaction (its txid is worked out here, without a library). A
+payment may be marked sent only if the block explorer knows it, so a pass
+can&#39;t stop the inbox ever sending one. A new pile only for a published
+proposal.</li>
+<li><strong>Payments completed after a proposal was declared dead counted toward the
+target that lets the inbox start sending the rest,</strong> though they are never
+sent themselves. Only those it would send count now. And none is sent while
+any still waiting pays below the network&#39;s lowest fee rate today, so a
+low-fee commitment can&#39;t leave the others paying part of a purchase (this
+helps before sending starts; it can&#39;t once some have gone and fees then rise).</li>
+<li><strong>A retired co-signer key could declare a proposal dead.</strong> Only the newest
+key can now, and the app signs a notice only with it.</li>
+<li><strong>A commitment posted after closing counted for an hour</strong> on phones and the
+website, though the inbox never takes it, and the co-signer&#39;s screen could
+have completed it. Readers now use the inbox&#39;s own window, to the second.</li>
+<li><strong>A payment disappeared from the total when its destination was later
+revoked.</strong> It is counted as paid; revoking stops new payments only.</li>
+<li><strong>An early spend to a listed destination that named no proposal</strong> was read
+as a purchase. A payment to a destination must now name exactly one
+proposal, as every commitment does; a move that only keeps money locked must
+name none.</li>
+<li><strong>A proposal&#39;s target could be cut after closing</strong> by whoever writes the
+repository, stating a wrong rate. The daily history check now goes red if a
+target changes after its proposal has closed.</li>
+<li><strong>The commit screens now say</strong> that a signed commitment stays valid until
+the lock opens, even after its proposal closes or fails.</li>
+</ul>
+
+<p class="note">This page is generated from <a href="REVIEW-HISTORY.md">REVIEW-HISTORY.md</a>, the plain text it was written in.</p>
+</main>
+
+<footer class="foot"><div class="wrap">
+  <p>Questions, problems or ideas: <a href="mailto:hello@crowdlock.org">hello@crowdlock.org</a>.</p>
+  <p>Code: MIT licence. Documents: CC BY 4.0.</p>
+  <p>Crowdlock is not a financial investment service. Nothing here is legal or financial advice.</p>
+</div></footer>
+
+</body>
+</html>

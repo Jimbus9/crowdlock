@@ -95,10 +95,6 @@ check("Line endings and trailing spaces do not change the fingerprint",
   declarationHash(decl.replace(/\n/g, " \r\n")) === kop.declaration.sha256);
 check("Canonical text ends in exactly one newline", canonicalise("a\n\n\n").endsWith("a\n"));
 
-refuses("The same key as co-signer and attestor",
-  checkCrowdlock({ ...kop, cosigner_keys: [K("ab")], attestor_keys: [K("ab")] }), "never be a key that spends");
-refuses("…or as a key and its mirror",
-  checkCrowdlock({ ...kop, cosigner_keys: [K("ab")], attestor_keys: [mirror(K("ab"))] }), "never be a key that spends");
 refuses("An uncompressed or malformed co-signer key",
   checkCrowdlock({ ...kop, cosigner_keys: ["04" + "ab".repeat(64)] }), "not a compressed public key");
 const X = "xpub6CatWdiZiodmUeTDp8LT5or8nmbKNcuyvz7WyksVFkKB4RHwCD3XyuvPEbvqAQY3rAPshWcMLoP2fMFMKHPJ4ZeZXYVUhLv1VMrjPC7PW6V";
@@ -116,8 +112,8 @@ refuses("…but not the one new locks use", checkCrowdlock({ ...two, cosigner_re
 refuses("…nor a time that isn't one", checkCrowdlock({ ...two, cosigner_retired: { [K("ab")]: "2026-12-22" } }), "whole seconds");
 { const { relays, spare_relays, ...noRelays } = kop;
   refuses("One with no relays: its rules would have nowhere to live", checkCrowdlock(noRelays, { declarationText: decl }), "relays must be"); }
-refuses("A threshold larger than the number of attestors",
-  checkCrowdlock({ ...kop, attestor_keys: [K("cd")], attestor_threshold: 2 }), "more than the number");
+{ const { register, chain_api, attestor_keys, attestor_threshold, ...bare } = kop;
+  check("Register files, an explorer and attestor keys are history: a file without them checks", checkCrowdlock(bare, { declarationText: decl }).ok, checkCrowdlock(bare).problems.join("; ")); }
 refuses("A title that could break the signed statement",
   checkCrowdlock({ ...kop, declaration: { ...kop.declaration, title: "Thing (v9)" } }), "brackets");
 refuses("A fee cap of 100%",
@@ -142,20 +138,13 @@ refuses("A register file naming another declaration",
 refuses("A destinations list from another Crowdlock",
   checkRegisterFiles(kop, { destinations: { ...jsonFix("destinations.json"), instance: "e".repeat(64) } }), "different Crowdlock");
 
-// Found by review, 17 November 2026: a list could name its own attestors,
-// and an entry attested for another Crowdlock was accepted.
+// Found by review, 17 November 2026: an entry approved for another Crowdlock
+// was accepted.
 {
-  const key = "02" + "ab".repeat(32);
-  const withAttestor = { ...kop, attestor_keys: [key] };
-  const own = { ...jsonFix("destinations.json"), attestors: [] };
-  refuses("A destinations list naming attestors the Crowdlock's file does not",
-    checkRegisterFiles(kop, { destinations: { ...own, attestors: ["bc1qsomebodyelse"] } }), "not the ones the Crowdlock's file names");
-  refuses("…or leaving out one it does",
-    checkRegisterFiles(withAttestor, { destinations: own }), "not the ones the Crowdlock's file names");
-  check("A list whose attestors are the Crowdlock's own agrees with it",
-    checkRegisterFiles(kop, { destinations: own }).ok);
-  refuses("A destinations list holding an entry attested for another Crowdlock",
-    checkRegisterFiles(kop, { destinations: { ...own, entries: [{ instance: "e".repeat(64), index: 1 }] } }), "attested for a different Crowdlock");
+  const own = jsonFix("destinations.json");
+  check("The Kop Fund's own list agrees with it", checkRegisterFiles(kop, { destinations: own }).ok);
+  refuses("A destinations list holding an entry approved for another Crowdlock",
+    checkRegisterFiles(kop, { destinations: { ...own, entries: [{ instance: "e".repeat(64), index: 1 }] } }), "approved for a different Crowdlock");
 }
 
 const woods = {

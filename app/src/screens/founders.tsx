@@ -1,6 +1,6 @@
 // For founders and co-signers: starting a Crowdlock, making a
 // co-signer key, and looking after a Crowdlock that exists (proposals,
-// destinations, its rules, co-signer and attestor keys, a new version of its
+// destinations, its rules, co-signer keys, a new version of its
 // declaration). Everything a founder does is signed into the Crowdlock's
 // rules with its co-signer key and posted to its relays.
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -9,10 +9,10 @@ import * as Clipboard from "expo-clipboard";
 import QRCode from "react-native-qrcode-svg";
 // @ts-ignore — plain module shared with the chain tests
 import {
-  tidyWords, newCosignerWords, cosignerKeyFromWords, COSIGNER_PATH, isPublicKey, keyFromXpub, xpubForKey, signStatementWith, NETWORKS, buildStamp, signFileWith,
+  tidyWords, newCosignerWords, cosignerKeyFromWords, COSIGNER_PATH, isPublicKey, keyFromXpub, xpubForKey, NETWORKS, buildStamp, signFileWith, approveDestination,
 } from "../wallet/core.mjs";
 import { address as bitcoinAddress } from "bitcoinjs-lib";
-import { nextDestination, attestationStatement, attestorsOf, stampScript, stampsFor, stampedAt,
+import { nextDestination, stampScript, stampsFor, stampedAt,
 } from "../../../method/js/proposals.mjs";
 import { ledgerAppFor } from "../ledgerDevice";
 // @ts-ignore — plain modules shared with the tests
@@ -23,16 +23,16 @@ import { canonicalise, declarationHash } from "../../../method/js/crowdlock.mjs"
 import { signerOf } from "../../../method/js/rulebook.mjs";
 // @ts-ignore — plain module shared with the chain tests
 import {
-  loadCrowdlock, lineChanges, ANCHORS, DEFAULT_RELAYS as FILE_RELAYS, rulesWithProposal, destinationsOf, idFor, signedLinksFor, rulesWithCosignerKey, rulesWithAttestorKey, rulesWithDeclarationVersion, rulesWithSettings,
+  loadCrowdlock, lineChanges, ANCHORS, DEFAULT_RELAYS as FILE_RELAYS, rulesWithProposal, destinationsOf, idFor, signedLinksFor, rulesWithCosignerKey, rulesWithDeclarationVersion, rulesWithSettings, rulesOf, rulesChanges, rulesKept,
 } from "../crowdlocks.mjs";
 // @ts-ignore — plain module
 import { postSignedFile } from "../relays.mjs";
-import { loadAddedCrowdlocks, saveAddedCrowdlocks, loadExpectedKeys, saveExpectedKeys, loadSignedFile, saveSignedFile } from "../storage";
+import { loadAddedCrowdlocks, saveAddedCrowdlocks, loadExpectedKeys, saveExpectedKeys, loadSignedFile, saveSignedFile, loadSeenRules, saveSeenRules } from "../storage";
 import { NETWORK, IS_TEST_MONEY, chain } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
 import { Btn, NavRow, NoScreenshots, Warning } from "../ui/parts";
 // @ts-ignore — plain module shared with the command-line tool
-import { draftProposal, usableDestinations, rulesWithAttested, versionProblem } from "../cosigning.mjs";
+import { draftProposal, usableDestinations, rulesWithDestination, versionProblem } from "../cosigning.mjs";
 import { whileOpen, allLinks, useBack, Input, walletAccount, money, btc, parseBtc, SumRow, Confirm, Changes, s, signingAccount } from "./shared";
 import type { Go, Loaded } from "./shared";
 import { CheckEveryWord, WordsInput } from "./wallet";
@@ -68,7 +68,7 @@ export function Founders({ words, go }: { words: string; go: Go }) {
 // needed to use it later.
 // ---------------------------------------------------------------------------
 
-export function CosignerKey({ words: walletWords, forStart, go }: { words: string; forStart?: "cosigner" | "testPasted"; go: Go }) {
+export function CosignerKey({ words: walletWords, forStart, go }: { words: string; forStart?: boolean; go: Go }) {
   const [stage, setStage] = useState<"intro" | "show" | "check" | "result" | "existing">("intro");
   const [coWords, setCoWords] = useState("");
   const [typed, setTyped] = useState("");
@@ -80,7 +80,7 @@ export function CosignerKey({ words: walletWords, forStart, go }: { words: strin
   // Opened from Start a Crowdlock, it goes back there, taking the public half
   // (never the words) with it. Opened from More, it goes Home.
   const leave = () => {
-    if (forStart && whileOpen.startDraft && (xpub || pub)) whileOpen.startDraft[forStart] = xpub ?? pub;
+    if (forStart && whileOpen.startDraft && (xpub || pub)) whileOpen.startDraft.cosigner = xpub ?? pub;
     setCoWords(""); setTyped(""); setPub(null); setXpub(null);
     go(forStart ? { name: "startCrowdlock", words: walletWords } : { name: "home", words: walletWords });
   };
@@ -171,26 +171,18 @@ export function StartCrowdlock({ words, go }: { words: string; go: Go }) {
   const [gatherDays, setGatherDays] = useState<string>(d.gatherDays ?? "28");
   const [settleDays, setSettleDays] = useState<string>(d.settleDays ?? "14");
   const [cosigner, setCosigner] = useState<string>(d.cosigner ?? "");
-  const [testPasted, setTestPasted] = useState<string>(d.testPasted ?? "");
-  // A real Crowdlock gets a test copy only if its founder asks for one.
-  const [wantTest, setWantTest] = useState<boolean>(d.wantTest ?? false);
   const [problems, setProblems] = useState<string[] | null>(null);
   const [checked, setChecked] = useState<any>(null);
   const [stage, setStage] = useState<"form" | "creating" | "done">("form");
   const [steps, setSteps] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ links: { label: string; url: string; app: string; id: string }[] } | null>(null);
+  const [done, setDone] = useState<string | null>(null);   // its link
   const [at, setAt] = useState<number>(d.at ?? 0);   // which page of the form
-  useEffect(() => { whileOpen.startDraft = { network, name, about, title, text, minimum, waitDays, gatherDays, settleDays, cosigner, testPasted, wantTest, at }; },
-    [network, name, about, title, text, minimum, waitDays, gatherDays, settleDays, cosigner, testPasted, wantTest, at]);
+  useEffect(() => { whileOpen.startDraft = { network, name, about, title, text, minimum, waitDays, gatherDays, settleDays, cosigner, at }; },
+    [network, name, about, title, text, minimum, waitDays, gatherDays, settleDays, cosigner, at]);
   useBack(() => { if (stage === "form" && at > 0) { setAt(at - 1); return true; } return false; });
 
-  // The test copy's co-signer key is made here, from the founder's own words,
-  // on a path of its own. The real one is pasted in from wherever it lives.
-  // A Ledger wallet has no words here to make the test copy's co-signer from,
-  // so its founder pastes one (made with "Make a co-signer key").
-
-  const input = (siteBase: string) => {
+  const input = () => {
     const t = minimum.trim().replace(",", ".");
     const [w, f = ""] = t.split(".");
     const minimumSats = /^\d*\.?\d{0,8}$/.test(t) && t !== "" ? Number(BigInt(w || "0") * 100000000n + BigInt((f + "00000000").slice(0, 8))) : NaN;
@@ -198,56 +190,44 @@ export function StartCrowdlock({ words, go }: { words: string; go: Go }) {
       name, about, title, declarationText: text, network, minimumSats, waitDays: /^\d{1,3}$/.test(waitDays.trim()) ? Number(waitDays.trim()) : NaN,
       gatherDays: /^\d{1,3}$/.test(gatherDays.trim()) ? Number(gatherDays.trim()) : NaN,
       settleDays: /^\d{1,3}$/.test(settleDays.trim()) ? Number(settleDays.trim()) : NaN,
-      cosignerPubkey: keyFromXpub(cosigner) ? cosigner.trim() : cosigner.trim().toLowerCase(), testCosignerPubkey: testPasted.trim(), testCopy: network !== "mainnet" || wantTest,
-      siteBase, today: new Date().toISOString().slice(0, 10),
+      cosignerPubkey: keyFromXpub(cosigner) ? cosigner.trim() : cosigner.trim().toLowerCase(),
     };
   };
 
   const check = () => {
-    const r = build(input("https://crowdlock.org/open/"));
+    const r = build(input());
     setProblems(r.ok ? null : r.problems);
     setChecked(r.ok ? r : null);
   };
 
-  // Starting one with no GitHub (James, 19 December 2026): its rules are
-  // built here, signed by its co-signer key and posted to the relays, and it
-  // is known by its declaration's fingerprint. No repository, no website, no
-  // inbox: every phone builds its register from the relays.
-  const realKey = network === "mainnet" ? (keyFromXpub(cosigner) ?? cosigner.trim().toLowerCase()) : null;
-  const testKey = (network !== "mainnet" || wantTest) && testPasted.trim() ? (keyFromXpub(testPasted) ?? testPasted.trim().toLowerCase()) : null;
-  const realWords = useCosignerWords(realKey && isPublicKey(realKey) ? [realKey] : [], "Its co-signer key's 12 words");
-  const testWords = useCosignerWords(testKey && isPublicKey(testKey) ? [testKey] : [], network === "mainnet" ? "The test copy's co-signer key's 12 words" : "Its co-signer key's 12 words");
+  // Its rules are built here, signed by its co-signer key and posted to the
+  // relays, and it is known by its declaration's fingerprint. No website and
+  // no account: every phone builds its register from the relays.
+  const key: string = keyFromXpub(cosigner) ?? cosigner.trim().toLowerCase();
+  const co = useCosignerWords(isPublicKey(key) ? [key] : [], "Its co-signer key's 12 words");
 
   const create = async () => {
     setError(null); setStage("creating"); setSteps([]);
     try {
-      const built = build(input("https://crowdlock.org/open/"));
+      const built = build(input());
       if (!built.ok) throw new Error(built.problems.join(" "));
-      const made: { label: string; url: string; web: string; app: string }[] = [];
-      for (const f of built.fingerprints) {
-        const file = JSON.parse(built.files[`crowdlocks/${f.slug}.json`]);
-        const key: string = file.cosigner_keys[file.cosigner_keys.length - 1];
-        const fp: string = file.declaration.sha256;
-        const links = signedLinksFor(fp, key);
-        file.site = links.web;   // where its link sends people with no app
-        const declarations: Record<string, string> = { [fp]: built.files[file.declaration.file] };
-        const isReal = f.network === "mainnet";
-        const ask = isReal || network !== "mainnet" ? (isReal ? realWords : testWords) : testWords;
-        setSteps((x) => [...x, `Signing ${isReal ? "its" : "the test copy's"} rules with its co-signer key`]);
-        const w = await ask.words(`Confirm it's you, to sign ${isReal ? "this Crowdlock's" : "the test copy's"} rules`);
-        const bundle = signFileWith({ file, previous: null, anchor: key, declarations, words: w });
-        await ask.done(w);
-        setSteps((x) => [...x, "Posting them to the relays"]);
-        const relays = [...new Set([...(file.relays ?? []), ...(file.spare_relays ?? []), ...FILE_RELAYS])];
-        const posted = await postSignedFile(bundle, relays);
-        if (!posted.ok) throw new Error("No relay took its rules. Check the connection and try again: nothing has been lost.");
-        await saveSignedFile(fp, idFor(fp), bundle);
-        made.push({ label: isReal ? "Real bitcoin" : "Test copy (test bitcoin)", url: idFor(fp), web: links.web, app: links.app });
-      }
+      const { file, declarationText } = built;
+      const fp: string = file.declaration.sha256;
+      const links = signedLinksFor(fp, key);
+      file.site = links.web;   // where its link sends people with no app
+      setSteps((x) => [...x, "Signing its rules with its co-signer key"]);
+      const w = await co.words("Confirm it's you, to sign this Crowdlock's rules");
+      const bundle = signFileWith({ file, previous: null, anchor: key, declarations: { [fp]: declarationText }, words: w });
+      await co.done(w);
+      setSteps((x) => [...x, "Posting them to the relays"]);
+      const posted = await postSignedFile(bundle, relaysOf(file));
+      if (!posted.ok) throw new Error("No relay took its rules. Check the connection and try again: nothing has been lost.");
+      const id = idFor(fp);
+      await saveSignedFile(fp, id, bundle);
       // Add it to this phone's list, the same as a Crowdlock opened by link.
       const added = await loadAddedCrowdlocks();
-      await saveAddedCrowdlocks([...added, ...made.map((m) => m.url).filter((u) => !added.includes(u))]);
-      setDone({ links: made.map((m) => ({ label: m.label, url: m.web, app: m.app, id: m.url })) });
+      if (!added.includes(id)) await saveAddedCrowdlocks([...added, id]);
+      setDone(links.web);
       whileOpen.startDraft = null;   // it exists now; the next one starts blank
       setStage("done");
     } catch (e: any) { setError(String(e.message ?? e)); setStage("form"); }
@@ -265,20 +245,13 @@ export function StartCrowdlock({ words, go }: { words: string; go: Go }) {
     <View>
       <Text style={s.h1}>It's started</Text>
       <Text style={s.p}>Its rules are signed by its co-signer key and posted to the relays. It has no website and needs none: anyone with its link opens it, and the app checks the rules against the co-signer's key. It's already in your Crowdlocks list.</Text>
-      {done.links.map((l) => (
-        <View key={l.id} style={s.card}>
-          <Text style={s.cardTitle}>{l.label}</Text>
-          <Text style={s.note}>Anyone opens it with this link:</Text>
-          <Text style={s.mono} selectable>{l.url}</Text>
-          <Btn label="Copy the link" kind="second" onPress={() => Clipboard.setStringAsync(l.url)} />
-          <Btn label="Share it" kind="second" onPress={() => Share.share({ message: `${name.trim()} — a Crowdlock. Nobody pools money, and nobody gets anything financial back. Have a look: ${l.url}` })} />
-        </View>
-      ))}
-      {!IS_TEST_MONEY && done.links.length > 1 && <View style={s.panel}>
-        <Text style={[s.p, s.bold]}>The test copy opens in the test app</Text>
-        <Text style={s.p}>It won't show in this app's list. Use it only if you or your co-signer want to practise with test money first.</Text>
-        <TestApp />
-      </View>}
+      <View style={s.card}>
+        <Text style={s.cardTitle}>{name.trim()}</Text>
+        <Text style={s.note}>Anyone opens it with this link:</Text>
+        <Text style={s.mono} selectable>{done}</Text>
+        <Btn label="Copy the link" kind="second" onPress={() => Clipboard.setStringAsync(done)} />
+        <Btn label="Share it" kind="second" onPress={() => Share.share({ message: `${name.trim()} — a Crowdlock. Nobody pools money, and nobody gets anything financial back. Have a look: ${done}` })} />
+      </View>
       <Text style={s.note}>Next: open it from your Crowdlocks list and sign your own declaration, so you're its first member. Proposals and destinations are added under "Look after it", and signed into its rules the same way.</Text>
       <Btn label="Back to Home" onPress={() => go({ name: "home", words })} />
     </View>
@@ -286,8 +259,8 @@ export function StartCrowdlock({ words, go }: { words: string; go: Go }) {
 
   // The form, one question to a page. Which pages there are depends on the money.
   const pages = network === "mainnet"
-    ? ["money", "name", "declaration", "minimum", "cosigner", "lengths", "testkey", "check"] as const
-    : ["money", "name", "declaration", "lengths", "testkey", "check"] as const;
+    ? ["money", "name", "declaration", "minimum", "cosigner", "lengths", "check"] as const
+    : ["money", "name", "declaration", "cosigner", "lengths", "check"] as const;
   const here = pages[Math.min(at, pages.length - 1)];
   const next = () => { setChecked(null); setProblems(null); setAt(Math.min(at + 1, pages.length - 1)); };
   const badKey = (v: string) => !!v.trim() && !isPublicKey(v) && !keyFromXpub(v);
@@ -298,7 +271,6 @@ export function StartCrowdlock({ words, go }: { words: string; go: Go }) {
     : here === "minimum" ? !days(waitDays) || !minimum.trim()
     : here === "cosigner" ? !cosigner.trim() || badKey(cosigner)
     : here === "lengths" ? !days(gatherDays) || !days(settleDays)
-    : here === "testkey" ? (network === "mainnet" && !wantTest ? false : badKey(testPasted) || !testPasted.trim())
     : false;
 
   return (
@@ -310,7 +282,7 @@ export function StartCrowdlock({ words, go }: { words: string; go: Go }) {
         <Text style={s.p}>A Crowdlock lets a crowd commit money to buying something together, without anyone pooling it or holding anyone else's. You write what it's for, its co-signer key signs its rules, and the app posts them for anyone to open. No account or website needed.</Text>
         <Text style={s.label}>Which money?</Text>
         {network === "mainnet"
-          ? <Text style={s.p}><Text style={s.bold}>Real bitcoin.</Text> A few pages on, you can choose to add a test copy, if you or your co-signer want to practise with test money first. You don't have to.</Text>
+          ? <Text style={s.p}><Text style={s.bold}>Real bitcoin.</Text> To practise with test money first, start one in the Crowdlock Test app.</Text>
           : <Text style={s.p}><Text style={s.bold}>Test bitcoin.</Text> This is the test app, so what you start here uses test bitcoin, which has no value. Practise everything (joining, locking, committing, taking a lock home) before anything is real. To start one with real bitcoin, use the Crowdlock app for real bitcoin.</Text>}
       </>}
 
@@ -346,7 +318,7 @@ export function StartCrowdlock({ words, go }: { words: string; go: Go }) {
         <Text style={s.note}>A smaller lock is still its owner's and still locked. It just isn't added to the total.</Text>
         <Text style={s.label}>Days a new destination must be public before a proposal can use it</Text>
         <Input style={s.input} keyboardType="number-pad" value={waitDays} onChangeText={(t) => { setWaitDays(t); setChecked(null); }} />
-        <Text style={s.note}>A destination is an address a purchase is allowed to pay. We recommend at least 7 days. It's the time members have to notice a destination nobody should be paying before money can go to it. A test copy, if you add one, uses none.</Text>
+        <Text style={s.note}>A destination is an address a purchase is allowed to pay. We recommend at least 7 days. It's the time members have to notice a destination nobody should be paying before money can go to it.</Text>
       </>}
 
       {here === "cosigner" && <>
@@ -356,9 +328,9 @@ export function StartCrowdlock({ words, go }: { words: string; go: Go }) {
         <Input style={s.input} autoCapitalize="none" autoCorrect={false} value={cosigner} onChangeText={(t) => { setCosigner(t); setChecked(null); }} placeholder="Its xpub, or its key: 02… or 03…" />
         {badKey(cosigner) && <Text style={s.error}>That isn't a public key or an xpub. Copy it whole from where the key was made.</Text>}
         {!!keyFromXpub(cosigner) && <Text style={s.note}>That xpub stands for {keyFromXpub(cosigner)!.slice(0, 10)}…, and is published beside it so hardware wallets can lock.</Text>}
-        <Btn kind="second" label="Make a co-signer key now" onPress={() => go({ name: "cosignerKey", words, forStart: "cosigner" })} />
+        <Btn kind="second" label="Make a co-signer key now" onPress={() => go({ name: "cosignerKey", words, forStart: true })} />
         <Btn kind="link" label="Paste what I copied" onPress={async () => { const t = (await Clipboard.getStringAsync()).trim(); if (t) { setCosigner(t); setChecked(null); } }} />
-        <Text style={s.note}>Making one here gives you 12 words to write on paper, and brings the key back to this page. Your typing is kept.</Text>
+        <Text style={s.note}>Making one here gives you 12 words to write on paper, and brings the key back to this page. Your typing is kept.{network === "mainnet" ? "" : " Never use a real Crowdlock's co-signer key to practise."}</Text>
         <Text style={s.note}>You can also make it elsewhere (Sparrow, Electrum, or the method's own script) and paste its xpub: the public half of a key, in the form hardware wallets need. A plain key works too, but hardware wallets can't lock until its xpub is added.</Text>
       </>}
 
@@ -373,32 +345,10 @@ export function StartCrowdlock({ words, go }: { words: string; go: Go }) {
         <Text style={s.note}>We recommend 14: room for the co-signer to complete and send everything at a sensible pace. A small Crowdlock can settle in hours. Members are bound to a proposal for at most these two together.</Text>
       </>}
 
-      {here === "testkey" && <>
-        <Text style={s.h1}>{network === "mainnet" ? "A test copy, if you want one" : "The co-signer key"}</Text>
-        {network === "mainnet" && <>
-          <Text style={s.p}>A test copy is the same Crowdlock on test bitcoin, which has no value. It lets you and your co-signer practise joining, locking, committing and co-signing before anything is real. It opens in the Crowdlock Test app, not in this one.</Text>
-          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: wantTest }} onPress={() => { setWantTest(!wantTest); setChecked(null); }} style={{ flexDirection: "row", alignItems: "center", minHeight: 48 }}>
-            <View style={[s.box, wantTest && s.boxOn]}>{wantTest && <Text style={s.onBrand}>✓</Text>}</View>
-            <Text style={[s.p, { marginBottom: 0, flex: 1 }]}>Add a test copy</Text>
-          </Pressable>
-          {!wantTest && <Text style={s.note}>Leave it unticked to skip. A test copy can't be added to this Crowdlock afterwards, but you can start a practice Crowdlock of its own from the Crowdlock Test app at any time.</Text>}
-        </>}
-        {(network !== "mainnet" || wantTest) && <>
-        {network === "mainnet" && <Text style={s.h2}>Its practice key</Text>}
-        {network === "mainnet" && <Text style={s.p}>This is a second key, on purpose. The test copy is where you practise co-signing, and co-signing means typing a key's 12 words into a phone. A separate practice key means the real key's words never get typed while you practise.</Text>}
-        <Text style={s.p}>{testPasted.trim() ? "Using the key you pasted." : "Make one now with the button below, or paste one you already have (its xpub, ideally)."}</Text>
-        <Input style={s.input} autoCapitalize="none" autoCorrect={false} value={testPasted} onChangeText={(t) => { setTestPasted(t); setChecked(null); }} placeholder="An xpub, or a key 02… or 03…" />
-        {badKey(testPasted) && <Text style={s.error}>That isn't a public key or an xpub. Copy it whole from where the key was made.</Text>}
-        <Btn kind="second" label={network === "mainnet" ? "Make a practice key now" : "Make a co-signer key now"} onPress={() => go({ name: "cosignerKey", words, forStart: "testPasted" })} />
-        <Btn kind="link" label="Paste what I copied" onPress={async () => { const t = (await Clipboard.getStringAsync()).trim(); if (t) { setTestPasted(t); setChecked(null); } }} />
-        <Text style={s.note}>Making one here gives you 12 words to write on paper, and brings the key back to this page. Your typing is kept. You can add more co-signer keys later, from the Crowdlock's page under "Look after it".</Text>
-        </>}
-      </>}
-
       {here === "check" && <>
         <Text style={s.h1}>Check and create</Text>
         <SumRow label="Name" value={name.trim()} />
-        <SumRow label="Money" value={network === "mainnet" ? (wantTest ? "Real bitcoin, with a test copy" : "Real bitcoin") : "Test bitcoin"} />
+        <SumRow label="Money" value={network === "mainnet" ? "Real bitcoin" : "Test bitcoin"} />
         <SumRow label="Declaration" value={title.trim()} />
         {network === "mainnet" && <SumRow label="Smallest lock that counts" value={`${minimum.trim()} BTC`} />}
         <SumRow label="A proposal may run" value={`${gatherDays.trim()} days gathering, ${settleDays.trim()} settling`} />
@@ -411,11 +361,10 @@ export function StartCrowdlock({ words, go }: { words: string; go: Go }) {
         {!checked && <Btn label="Check it" onPress={check} />}
         {checked && <>
           <Text style={s.good}>It checks out: the same checks every Crowdlock passes.</Text>
-          {checked.fingerprints.map((f: any) => <Text key={f.slug} style={s.note}>{f.network === "mainnet" ? "Real" : "Test copy"} · fingerprint {f.sha256.slice(0, 12)}…</Text>)}
+          <Text style={s.note}>Fingerprint {checked.file.declaration.sha256.slice(0, 12)}…</Text>
           <Text style={s.p}>Its co-signer key signs its rules here, and they're posted to public relays. No account anywhere, no website: it's public straight away, and nobody can switch it off.</Text>
-          {realKey && realWords.view}
-          {testKey && testWords.view}
-          <Btn label="Sign and start it" disabled={(!!realKey && !realWords.ready) || (!!testKey && !testWords.ready)} onPress={create} />
+          {co.view}
+          <Btn label="Sign and start it" disabled={!co.ready} onPress={create} />
         </>}
       </>}
 
@@ -475,13 +424,12 @@ const LookAfterTitle = ({ c }: { c: Extract<Loaded, { ok: true }> }) => <>
   <Text style={s.h1}>Look after {c.crowdlock.name}</Text>
 </>;
 
-type Job = "proposal" | "destinations" | "rules" | "version" | "keys" | "attestors";
+type Job = "proposal" | "destinations" | "rules" | "version" | "keys";
 
 /** The jobs, in three groups, then one job at a time. */
 function LookAfter({ c, account, onChange }: { c: Extract<Loaded, { ok: true }>; account: any; onChange: () => void }) {
   const [job, setJob] = useState<Job | null>(null);
   useBack(() => { if (job) { setJob(null); return true; } return false; });
-  const attestors = (c.crowdlock.attestor_keys ?? []).length;
   if (job === null) return (
     <View>
       <LookAfterTitle c={c} />
@@ -493,8 +441,7 @@ function LookAfter({ c, account, onChange }: { c: Extract<Loaded, { ok: true }>;
       <NavRow title="Change its rules" sub={`Fee limit, lock lengths, relays and more · revision ${c.signed.revision}`} onPress={() => setJob("rules")} />
       <NavRow title="New version of the declaration" sub={c.versions.length > 1 ? `It is on version ${c.versions[c.versions.length - 1].version}` : "If its words ever need to change"} onPress={() => setJob("version")} />
       <Text style={s.h2}>Keys</Text>
-      <NavRow title="Co-signer keys" sub="They add the second signature to a purchase" onPress={() => setJob("keys")} />
-      <NavRow title="Attestor keys" sub={attestors ? "They approve where a proposal may pay" : "None yet, so no destination can be approved"} state={attestors ? undefined : { text: "None yet", good: false }} onPress={() => setJob("attestors")} />
+      <NavRow title="Co-signer keys" sub="They approve destinations and complete purchases" onPress={() => setJob("keys")} />
     </View>
   );
   return (
@@ -505,7 +452,6 @@ function LookAfter({ c, account, onChange }: { c: Extract<Loaded, { ok: true }>;
       {job === "rules" && <ChangeRules c={c} onChange={onChange} />}
       {job === "version" && <NewDeclarationVersion c={c} onChange={onChange} />}
       {job === "keys" && <CosignerKeys c={c} account={account} onChange={onChange} />}
-      {job === "attestors" && <AttestorKeys c={c} account={account} onChange={onChange} />}
     </View>
   );
 }
@@ -564,53 +510,6 @@ function CosignerKeys({ c, account, onChange }: { c: Extract<Loaded, { ok: true 
   </>;
 }
 
-// Attestor keys: the keys that approve destinations, never a co-signer key
-// (spec/destinations-format.md). The wallet on this phone is the usual first.
-function AttestorKeys({ c, account, onChange }: { c: Extract<Loaded, { ok: true }>; account: any; onChange: () => void }) {
-  const keys: string[] = c.crowdlock.attestor_keys ?? [];
-  const cosigners: string[] = c.crowdlock.cosigner_keys ?? [];
-  const mine = String(account.publicKey ?? "").toLowerCase();
-  const [key, setKey] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const k = key.trim().toLowerCase();
-  const entries = (c.destinations?.entries ?? []).length;
-  const problem = !k ? null
-    : !isPublicKey(k) ? "That isn't a public key. Copy it whole: it starts 02 or 03."
-    : cosigners.some((x) => x.slice(2) === k.slice(2)) ? "That's a co-signer key. The key that approves where money may go must never be one that can send it there."
-    : keys.some((x) => x.slice(2) === k.slice(2)) ? "This Crowdlock already has that attestor key."
-    : null;
-  const sign = useSignInto(c);
-  const add = async () => {
-    setBusy(true); setMsg(null);
-    try {
-      const r = await sign.signInto((prev: any) => rulesWithAttestorKey(prev, k));
-      setKey("");
-      setMsg({ ok: true, text: `Added. ${sign.posting(r)}` });
-      onChange();
-    } catch (e: any) { setMsg({ ok: false, text: String(e.message ?? e) }); }
-    setBusy(false);
-  };
-  return <>
-    <Text style={s.h2}>Attestor keys</Text>
-    <Text style={s.note}>An attestor approves each address a proposal may pay, before anyone can commit to it. It must be a different key from the co-signer's, so that no one key can both approve where money goes and send it there.</Text>
-    {keys.length === 0 ? <Text style={s.note}>None yet, so no destination can be approved and no proposal written.</Text>
-      : keys.map((x) => (
-        <View key={x} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Text style={[s.note, { flex: 1 }]}>{x.slice(0, 10)}…{x.slice(-8)}{x === mine ? "  · this wallet" : ""}</Text>
-          <Btn label="Copy" kind="second" onPress={() => Clipboard.setStringAsync(x)} />
-        </View>))}
-    {entries > 0 ? <Text style={s.note}>Its destinations list already has entries, so the app can't add an attestor: every entry would need attesting again.</Text> : <>
-      {!!mine && !keys.includes(mine) && !cosigners.includes(mine) && <Btn label="Use this wallet's key" kind="second" onPress={() => { setKey(mine); setMsg(null); }} />}
-      <Input style={s.input} autoCapitalize="none" autoCorrect={false} value={key} onChangeText={(t) => { setKey(t); setMsg(null); }} placeholder="Or paste a key: 02… or 03…" />
-      {problem && <Text style={s.error}>{problem}</Text>}
-      {!!k && !problem && sign.view}
-      {msg && <Text style={msg.ok ? s.good : s.error}>{msg.text}</Text>}
-      <Btn label={busy ? "Adding…" : "Add this attestor key"} disabled={busy || !k || !!problem || !sign.signed || !sign.wordsReady} onPress={add} />
-    </>}
-  </>;
-}
-
 function isAddressOn(address: string, network: string) {
   try { bitcoinAddress.toOutputScript(address, NETWORKS[network === "mainnet" ? "mainnet" : "testnet4"].network); return true; } catch { return false; }
 }
@@ -652,14 +551,14 @@ function useSignInto(c: Extract<Loaded, { ok: true }>, newKey: string | null = n
   const co = useCosignerWords(signer ? [signer] : [], newKey && newKey !== signer ? "The current co-signer key's 12 words (it hands over to the new one)" : "The co-signer key's 12 words");
   // A new co-signer key signs the next revision itself, after the current one hands over.
   const nx = useCosignerWords(newKey && newKey !== signer ? [newKey] : [], "The new co-signer key's 12 words");
-  const signInto = async (makeRules: (previousFile: any) => any, extraDeclarations: Record<string, string> = {}) => {
+  const signInto = async (makeRules: (previousFile: any) => any, extraDeclarations: Record<string, string> = {}, inHand: string | null = null) => {
     if (!previous) throw new Error("This Crowdlock's rules aren't signed on this phone yet. Open it again on a good connection, then try once more.");
     const rules = makeRules(previous.file);
     const nextSigner = signerOf(rules);
     const handing = nextSigner !== signer;
     if (handing && nextSigner !== newKey) throw new Error("This change would swap the co-signer key. Do that under Co-signer keys.");
     const oldWords = handing ? await co.words("Confirm it's you, so the current co-signer key hands over") : null;
-    const words = handing ? await nx.words("Confirm it's you, to sign with the new co-signer key") : await co.words("Confirm it's you, to sign this into its rules");
+    const words = handing ? await nx.words("Confirm it's you, to sign with the new co-signer key") : inHand ?? await co.words("Confirm it's you, to sign this into its rules");
     const anchor: string = (ANCHORS as Record<string, string>)[fp] ?? signer!;
     const bundle = signFileWith({ file: rules, previous, anchor, declarations: { ...previous.declarations, ...extraDeclarations }, words, oldWords: oldWords as any });
     if (handing) { await nx.done(words); await co.done(oldWords!); } else await co.done(words);
@@ -668,7 +567,7 @@ function useSignInto(c: Extract<Loaded, { ok: true }>, newKey: string | null = n
     const posted = await postSignedFile(bundle, relays);
     await saveSignedFile(fp, c.url, bundle);
     setPrevious(bundle);
-    return { revision: bundle.file.revision as number, posted };
+    return { revision: bundle.file.revision as number, posted, file: bundle.file };
   };
   const posting = (r: { revision: number; posted: any }) => r.posted.ok
     ? `Signed into its rules as revision ${r.revision}, taken by ${r.posted.accepted} of ${r.posted.total} relays. Pull down on the Crowdlock to see it.`
@@ -684,7 +583,7 @@ function useSignInto(c: Extract<Loaded, { ok: true }>, newKey: string | null = n
       ? <Text style={s.error}>This phone doesn't hold its signed rules yet. Open the Crowdlock again on a good connection first.</Text>
       : <>{co.view}{handing && nx.view}</>,
     wordsReady: co.ready && (!handing || nx.ready),
-    signInto, posting,
+    signInto, posting, words: co.words,
   };
 }
 
@@ -791,12 +690,7 @@ function Destinations({ c, account, onChange }: { c: Extract<Loaded, { ok: true 
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const d = c.destinations ?? { entries: [], attestors: [] };
-  const hrp = c.crowdlock.network === "mainnet" ? "bc" : "tb";
-  // Its attestors are the ones its own file names (attestor_keys), never
-  // what the destinations list says of itself.
-  const rules = attestorsOf(c.crowdlock, hrp);
-  const isAttestor = rules.attestors.includes(account.address);
+  const d = c.destinations ?? { entries: [] };
   const stamps = useStamps(d.entries ?? []);
   const { ready, readyView } = useLedgerReady(account);
   const sign = useSignInto(c);
@@ -806,40 +700,40 @@ function Destinations({ c, account, onChange }: { c: Extract<Loaded, { ok: true 
       const prev0 = (await loadSignedFile(c.crowdlock.declaration.sha256))?.file;
       if (!prev0) throw new Error("This Crowdlock's rules aren't signed on this phone yet. Open it again on a good connection, then try once more.");
       const { entry } = nextDestination(destinationsOf(prev0), { address, text });
-      setStep("Your wallet signs to attest it.");
-      await ready();
-      setStep(account.kind === "ledger" ? `Waiting for your Ledger — unlock it, open ${ledgerAppFor(NETWORK)}, and approve the message it shows.` : "Signing…");
-      const signature = await signStatementWith(await signingAccount(account), attestationStatement(entry));
-      const attested = { ...entry, attestations: [{ address: account.address, signature }] };
-      rulesWithAttested(prev0, attested); // checked before any bitcoin is spent on the stamp
+      setStep("The co-signer key approves it.");
+      const w = await sign.words("Confirm it's you, to approve this destination");
+      const approved = approveDestination({ words: w, crowdlock: prev0, entry });
+      rulesWithDestination(prev0, approved); // checked before any bitcoin is spent on the stamp
       // The stamp dates it on the chain; until it is in a block, no proposal can use it.
+      await ready();
       setStep(account.kind === "ledger" ? "Stamping it on the chain — approve the payment on your Ledger. It pays a small network fee and sends the rest back to this wallet." : "Stamping it on the chain…");
       const feeRate = await chain.feeRate(whileOpen.feeSpeed);
-      const tx = await buildStamp({ account: await signingAccount(account), chain, script: stampScript(attested), feeRate });
+      const tx = await buildStamp({ account: await signingAccount(account), chain, script: stampScript(approved), feeRate });
       await chain.broadcast(tx.hex);
       setStep("Signing it into its rules…");
-      const r = await sign.signInto((prev: any) => rulesWithAttested(prev, { ...attested, stamp: tx.txid }));
+      const r = await sign.signInto((prev: any) => rulesWithDestination(prev, { ...approved, stamp: tx.txid }), {}, w);
+      // This phone added it, so it needn't warn about it. Any other change still does.
+      const seen = await loadSeenRules(c.url), asRead = (file: any) => rulesOf({ crowdlock: file, destinations: file.destinations, proposals: file.proposals?.proposals });
+      if (seen && !rulesChanges(seen, asRead(prev0)).changed) await saveSeenRules(c.url, rulesKept(seen, asRead(r.file))).catch(() => {});
       setAddress(""); setText("");
-      setMsg({ ok: true, text: `Added, attested and stamped. ${sign.posting(r)} ${c.crowdlock.destination_wait_days ? `A proposal can use it ${c.crowdlock.destination_wait_days} days after the stamp is in a block.` : "A proposal can use it once the stamp is in a block, usually within half an hour."}` });
+      setMsg({ ok: true, text: `Added, approved and stamped. ${sign.posting(r)} ${c.crowdlock.destination_wait_days ? `A proposal can use it ${c.crowdlock.destination_wait_days} days after the stamp is in a block.` : "A proposal can use it once the stamp is in a block, usually within half an hour."}` });
       onChange();
     } catch (e: any) { setMsg({ ok: false, text: String(e.message ?? e) }); }
     setBusy(false); setStep("");
   };
   return <>
     <Text style={s.h2}>Destinations</Text>
-    {(d.entries ?? []).length === 0 ? <Text style={s.note}>None yet. A proposal can only pay an address on this list, attested by this Crowdlock's attestors.</Text>
+    {(d.entries ?? []).length === 0 ? <Text style={s.note}>None yet. A proposal can only pay an address on this list.</Text>
       : d.entries.map((e: any) => <Text key={e.index} style={s.note}>{e.index}. {e.op === "revoke" ? "Revoked: " : ""}{e.text} — {e.address.slice(0, 14)}…{e.address.slice(-6)}{e.op === "add" ? `, ${stampNote(e, stamps)}` : ""}</Text>)}
-    {!isAttestor ? <Text style={s.note}>{rules.attestors.length ? "This wallet isn't one of its attestors, so it can't approve a destination." : "It has no attestors yet, so no destination can be approved. Add one under Attestor keys: this wallet's own key will do."}</Text> : <>
       <Input style={s.input} autoCapitalize="none" autoCorrect={false} value={address} onChangeText={(t) => { setAddress(t); setMsg(null); }} placeholder="The address a purchase would pay" />
       <Input style={s.input} value={text} onChangeText={(t) => { setText(t); setMsg(null); }} placeholder="Who it belongs to and what it's for" />
-      <Text style={s.note}>Your wallet signs to say you attest it{account.kind === "ledger" ? " — approve the message on your Ledger" : ""}. Anyone can check that signature. Then it stamps it on the chain: a small payment from this wallet back to itself, carrying the destination's fingerprint, so its date can't be faked. That needs a little bitcoin in this wallet for the network fee{account.kind === "ledger" ? ", and a second approval on your Ledger" : ""}.</Text>
+      <Text style={s.note}>Check the address with the seller, not from a message. The co-signer key approves it, and every member's phone shows it before they can commit. Your wallet then stamps it on the chain: a small payment back to itself, so its date can't be faked. That needs a little bitcoin here for the network fee{account.kind === "ledger" ? ", and your approval on your Ledger" : ""}.</Text>
       {sign.view}
       {readyView}
       {busy && !!step && <Text style={s.note}>{step}</Text>}
       {msg && <Text style={msg.ok ? s.good : s.error}>{msg.text}</Text>}
       {!!address.trim() && !isAddressOn(address.trim(), c.crowdlock.network) && <Text style={s.error}>That isn't a {c.crowdlock.network === "mainnet" ? "bitcoin" : "test-network"} address. Paste the seller's whole address.</Text>}
-      <Btn label={busy ? "Adding…" : "Add and attest this destination"} disabled={busy || !isAddressOn(address.trim(), c.crowdlock.network) || !text.trim() || /[|\n]/.test(text) || !sign.signed || !sign.wordsReady} onPress={add} />
-    </>}
+      <Btn label={busy ? "Adding…" : "Add this destination"} disabled={busy || !isAddressOn(address.trim(), c.crowdlock.network) || !text.trim() || /[|\n]/.test(text) || !sign.signed || !sign.wordsReady} onPress={add} />
   </>;
 }
 

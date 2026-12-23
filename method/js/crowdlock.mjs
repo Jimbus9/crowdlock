@@ -172,24 +172,20 @@ export function checkCrowdlock(c, { declarationText, versionTexts } = {}) {
     need(posInt(c[k]), `${k} must be a whole number of days`);
   }
   // How long a destination must be public before a proposal may name it: the
-  // real protection while there are few attestors. Each Crowdlock chooses its
+  // time members have to notice one nobody should be paying. Each Crowdlock chooses its
   // own (spec/running-your-own.md recommends at least seven days on real
   // bitcoin); none is allowed, so a test copy can try a proposal at once.
   need(Number.isInteger(c.destination_wait_days) && c.destination_wait_days >= 0,
     "destination_wait_days must be a whole number of days");
 
-  for (const k of ["cosigner_keys", "attestor_keys"]) {
+  // `attestor_keys` is history: separate keys that approved destinations until
+  // 23 December 2026 (approversOf in proposals.mjs says what they still mean).
+  for (const k of ["cosigner_keys", ...(c.attestor_keys !== undefined ? ["attestor_keys"] : [])]) {
     const keys = c[k];
-    need(Array.isArray(keys), `${k} must be a list (empty until chosen)`);
+    need(Array.isArray(keys), `${k} must be a list${k === "cosigner_keys" ? " (empty until chosen)" : ""}`);
     if (!Array.isArray(keys)) continue;
     keys.forEach((key, i) => need(PUBKEY.test(key), `${k}[${i}] is not a compressed public key`));
     need(new Set(keys.map((x) => x.slice(2))).size === keys.length, `${k} lists the same key twice`);
-  }
-  if (Array.isArray(c.cosigner_keys) && Array.isArray(c.attestor_keys)) {
-    // Compared on the x-coordinate, so a key's mirror is caught too.
-    const cos = new Set(c.cosigner_keys.map((x) => x.slice(2)));
-    need(!c.attestor_keys.some((x) => cos.has(x.slice(2))),
-      "a key is both co-signer and attestor — the key that approves a destination must never be a key that spends to it");
   }
 
   // Optional. Each co-signer key's xpub — the account (m/84'/0'/0' for a key
@@ -220,23 +216,14 @@ export function checkCrowdlock(c, { declarationText, versionTexts } = {}) {
     }
   }
 
-  need(posInt(c.attestor_threshold), "attestor_threshold must be a whole number from 1");
-  if (Array.isArray(c.attestor_keys) && c.attestor_keys.length > 0) {
-    need(c.attestor_threshold <= c.attestor_keys.length, "attestor_threshold is more than the number of attestors");
-  }
-
   // At most 5%: the fee goes to miners, not the seller, and a Crowdlock that
   // let a commitment leave half as "fee" would let its co-signer, working
   // with a miner, take half of what members commit.
   need(typeof c.max_commitment_fee === "number" && c.max_commitment_fee > 0 && c.max_commitment_fee <= MAX_FEE_LIMIT,
     `max_commitment_fee must be a fraction above 0 and at most ${MAX_FEE_LIMIT} (5%)`);
 
-  need(typeof c.register?.registrations === "string" && typeof c.register?.destinations === "string",
-    "register must name the registrations and destinations files");
-  // Optional: where the Crowdlock publishes its proposals (method/js/proposals.mjs).
-  need(c.register?.proposals === undefined || (typeof c.register.proposals === "string" && /\.json$/.test(c.register.proposals)),
-    "register.proposals, if given, must name a .json file");
-  need(typeof c.chain_api === "string" && /^https:\/\//.test(c.chain_api), "chain_api must be an https address");
+  // Optional: where a website keeps a spare copy of the members' records.
+  need(c.register === undefined || typeof c.register?.registrations === "string", "register, if given, must name a registrations file");
   // Optional. The page to send people to when this Crowdlock is shared — its
   // front page or joining page. Without it, apps share the site the file
   // sits in.
@@ -299,21 +286,9 @@ export function checkRegisterFiles(c, { registrations, destinations }) {
       "the destinations file belongs to a different Crowdlock");
     need(destinations.minimum_age_days === c.destination_wait_days,
       "the destinations file's waiting period disagrees with destination_wait_days");
-    need(destinations.threshold === c.attestor_threshold,
-      "the destinations file's threshold disagrees with attestor_threshold");
-    // The attestors are the Crowdlock file's (attestor_keys). The list repeats
-    // them as addresses, and the two must agree: a list that could name its
-    // own attestors could approve its own destinations.
-    if (Array.isArray(c.attestor_keys) && c.attestor_keys.every((k) => PUBKEY.test(k))) {
-      const hrp = { mainnet: "bc", regtest: "bcrt" }[c.network] ?? "tb";
-      const named = c.attestor_keys.map((k) => memberAddressForOwnerKey(k, hrp)).sort();
-      const listed = (Array.isArray(destinations.attestors) ? destinations.attestors : []).map(String).sort();
-      need(JSON.stringify(named) === JSON.stringify(listed),
-        "the destinations file's attestors are not the ones the Crowdlock's file names (attestor_keys)");
-    }
-    // Every entry was attested for one Crowdlock, named in the entry itself.
+    // Every entry was approved for one Crowdlock, named in the entry itself.
     for (const e of Array.isArray(destinations.entries) ? destinations.entries : []) {
-      need(e?.instance === c.declaration.sha256, `destination entry ${e?.index} was attested for a different Crowdlock`);
+      need(e?.instance === c.declaration.sha256, `destination entry ${e?.index} was approved for a different Crowdlock`);
     }
   }
   return { ok: problems.length === 0, problems };

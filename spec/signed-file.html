@@ -35,7 +35,7 @@
 <main class="wrap doc">
 <h1 id="the-signed-crowdlock-file">The signed Crowdlock file</h1>
 <p><strong>Version 1, December 2026.</strong> Reference code: <code>method/js/rulebook.mjs</code>, tested in <code>method/js/rulebook.test.mjs</code>.</p>
-<p>A Crowdlock&#39;s file is its rulebook: the declaration and its versions, the co-signer keys, the attestors, the lock lengths, the fee limit, the relays. This page says how anybody can tell the real one from a copy without trusting a website, a host or a relay.</p>
+<p>A Crowdlock&#39;s file is its rulebook: the declaration and its versions, the co-signer keys, the lock lengths, the fee limit, the relays. This page says how anybody can tell the real one from a copy without trusting a website, a host or a relay.</p>
 <p><strong>It is the only way to run a Crowdlock</strong> (21 December 2026). A Crowdlock is its signed file. Software opens nothing else: a file on a website, unsigned, is not a Crowdlock, whoever&#39;s website it is.</p>
 <h2 id="why">Why</h2>
 <p>Until December 2026, the real file was whichever file sat at the Crowdlock&#39;s web address. Whoever controlled that address controlled the rules, and if the host switched it off, nobody could open the Crowdlock. A signed file can be passed around anywhere, and anybody can check it.</p>
@@ -46,7 +46,7 @@
 <p><strong>Added 18 December 2026.</strong> The signed file may carry two more fields:</p>
 <ul>
 <li><code>&quot;proposals&quot;</code>: the Crowdlock&#39;s proposals, in the format of <code>proposal-and-settlement.md</code> (&quot;Publishing a proposal&quot;). <strong>Publishing a proposal is signing a new revision</strong> with it added.</li>
-<li><code>&quot;destinations&quot;</code>: its destinations list, in the format of <code>destinations-format.md</code>. Every entry is still checked against the attestor keys and its stamp on the chain, exactly as before; the co-signer&#39;s signature adds to those checks and replaces none of them.</li>
+<li><code>&quot;destinations&quot;</code>: its destinations list, in the format of <code>destinations-format.md</code>. Every entry is approved by the co-signer key on its own as well, because its stamp on the chain covers that approval (<code>destinations-format.md</code>, &quot;Approval&quot;).</li>
 </ul>
 <p>Why the co-signer key: it has to sign every payment a proposal makes, so a proposal it won&#39;t back can never pay out. Letting the same key publish it gives nobody a power they didn&#39;t already have.</p>
 <h2 id="who-signs">Who signs</h2>

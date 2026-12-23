@@ -108,9 +108,8 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
         await saveExpectedKeys(url, expected.filter((k) => !x.has(k.slice(2)))).catch(() => {});
       }
       setKeyChange(ch.changed ? { added: ch.added, removed: ch.removed } : null);
-      // And its destination rules: attestors, their number, the waiting
-      // period, and the destinations list itself. The list growing at its end
-      // is how it is meant to change, and is simply remembered.
+      // And its destination rules: the addresses a purchase may pay, how long
+      // a new one waits, the fee limit and the targets.
       const rules = rulesOf(loaded);
       const seenRules = await loadSeenRules(url);
       const rch = rulesChanges(seenRules, rules);
@@ -174,9 +173,9 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
       </View>}
 
       {ruleChange && <View style={s.panel}>
-        <Text style={s.error}>Who approves where this Crowdlock's money may go has changed since you last looked.</Text>
+        <Text style={s.error}>Where this Crowdlock's money may go has changed since you last looked.</Text>
         {ruleChange.map((n) => <Text key={n} style={s.note}>{n}</Text>)}
-        <Text style={s.note}>These are the rules that stop committed money being paid to an address somebody slipped in. Check with the founder that the change was theirs, and why. The change is signed by its co-signer key.</Text>
+        <Text style={s.note}>A purchase can only pay an address on this list. Check with the founder, not from a message, that the change was theirs and who the address belongs to. It is signed by the co-signer key, so if that key were stolen, this is where you would see it.</Text>
         <Text style={s.note}>Committing to a purchase, and co-signing one, are paused on this phone until you've looked. Locking and taking money home aren't affected.</Text>
         <Btn label="I've checked — carry on" onPress={async () => { await saveSeenRules(url, rulesOf(c)).catch(() => {}); setRuleChange(null); }} />
       </View>}

@@ -73,12 +73,12 @@
       <li><span class="n" aria-hidden="true">6</span><div>
         <h3><a href="commitment-format.html">Commitment format</a></h3>
         <p>The record by which one person backs one purchase: a single payment, signed by its owner and nobody else, which cannot move a coin until the co-signer adds the second signature.</p>
-        <p class="file">Plain file: <a href="commitment-format.md">commitment-format.md</a> · v1</p>
+        <p class="file">Plain file: <a href="commitment-format.md">commitment-format.md</a> · v2</p>
       </div></li>
       <li><span class="n" aria-hidden="true">7</span><div>
         <h3><a href="destinations-format.html">Published destinations format</a></h3>
         <p>The only addresses locked money may be sent to, and the whole defence against a forged proposal. Entries can only be added, each one is signed, and each waits in public for a period its Crowdlock chooses (seven days is recommended) before a proposal may name it.</p>
-        <p class="file">Plain file: <a href="destinations-format.md">destinations-format.md</a> · v1</p>
+        <p class="file">Plain file: <a href="destinations-format.md">destinations-format.md</a> · v2</p>
       </div></li>
       <li><span class="n" aria-hidden="true">8</span><div>
         <h3><a href="signed-file.html">Signed Crowdlock file</a></h3>
@@ -141,12 +141,12 @@ node method/js/register.test.mjs</pre>
         <tr><td>Counting rule</td><td>1</td><td>24 October 2026</td></tr>
         <tr><td>Lock format</td><td>1</td><td>24 October 2026</td></tr>
         <tr><td>Proposal and settlement format</td><td>1</td><td>24 October 2026</td></tr>
-        <tr><td>Commitment format</td><td>1</td><td>24 October 2026</td></tr>
-        <tr><td>Published destinations format</td><td>1</td><td>24 October 2026</td></tr>
+        <tr><td>Commitment format</td><td>2</td><td>17 November 2026</td></tr>
+        <tr><td>Published destinations format</td><td>2</td><td>23 December 2026</td></tr>
         <tr><td>Running your own</td><td>1</td><td>24 October 2026</td></tr>
       </tbody>
     </table></div>
-    <p class="note"><strong>What a version means here.</strong> A declaration's version is load-bearing: a signature is made over one exact text, so a second version would be published with its reason and members asked whether they wish to sign it, never applied to words they did not read. The other documents are working documents. They were drafted over the week to 24 October 2026 and are all at version 1. Every change since is in the public commit history.</p>
+    <p class="note"><strong>What a version means here.</strong> A declaration's version is load-bearing: a signature is made over one exact text, so a second version would be published with its reason and members asked whether they wish to sign it, never applied to words they did not read. The other documents are working documents. They were drafted over the week to 24 October 2026 and most are still at version 1. Every change since is in the public commit history.</p>
     <p class="note"><strong>Copy them.</strong> These documents are licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>: copy, adapt and use them for anything, including your own club or cause, as long as you credit where they came from and say what you changed. The code is under the MIT licence. Details in <a href="LICENSE">spec/LICENSE</a>.</p>
   </section>
 

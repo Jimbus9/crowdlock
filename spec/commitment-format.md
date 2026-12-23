@@ -9,7 +9,7 @@
 - **The payment now names its proposal**, in a last output that carries no money. In version 1 the proposal was named only beside the payment, outside what the owner signed, so a commitment could be relabelled for any other proposal paying the same address, including one published long after the first had failed.
 - **Five more things are checked**, all of them things that would keep a payment off the network: the transaction's version, the input's sequence number, a high-S signature, an output too small to be passed on, and a fee too low to be passed on.
 - **One coin counts once per proposal** was already the rule; the app and The Kop Fund's website now apply it.
-- **The destinations list is checked against the Crowdlock's own file**: its attestors are the ones that file names, and every entry must carry that Crowdlock's fingerprint.
+- **The destinations list is checked against the Crowdlock's own file**: its approval must be by a key that file names (since 23 December 2026, the co-signer key; attestor keys before), and every entry must carry that Crowdlock's fingerprint.
 
 No real commitment had been made under version 1. A version-1 commitment does not verify under version 2.
 
@@ -151,8 +151,8 @@ rest needs no network.
    no waiting period.**
 6. **The last output names this proposal**, as above, and holds nothing.
    **Output 0 pays the proposal's destination**, and that destination is on the
-   Crowdlock's published destinations list, attested by the attestors the
-   Crowdlock's own file names, aged and not revoked — see the destinations
+   Crowdlock's published destinations list, approved by the
+   Crowdlock's own co-signer key, aged and not revoked — see the destinations
    format. Output 0 holds at least what the network will pass on for an output
    of its kind (294 sats to an ordinary segwit address).
 7. **If there are three outputs**, output 1 pays a lock re-derived from the same
@@ -258,8 +258,8 @@ that has not waited out its waiting period, a revoked one, a declared locktime, 
 absurd fee, a remainder output that would smuggle coins out of the lock, and
 everything version 2 added: a commitment relabelled for another proposal, one
 with a waiting period or an unusual version, a high-S signature, outputs and a
-fee too small to be passed on, a list attested by somebody the Crowdlock's file
-does not name, and an entry attested for another Crowdlock.
+fee too small to be passed on, a list approved by somebody the Crowdlock's file
+does not name, and an entry approved for another Crowdlock.
 
 The app's own builder and checker are in `app/src/wallet/core.mjs`, held to the
 reference checker's verdicts by `app/test-chain/wallet.test.mjs`, which also

@@ -13,11 +13,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { finalizeEvent, generateSecretKey } from "nostr-tools/pure";
 import { Transaction, address as baddress, networks } from "bitcoinjs-lib";
 import { newWords, newCosignerWords, cosignerKeyFromWords, accountFromWords, signStatement, signFileWith, lockFor, lockRecordFor, buildCommitment } from "../src/wallet/core.mjs";
-import { rulesWithAttestorKey, rulesWithDestinations, destinationsOf } from "../src/crowdlocks.mjs";
 import { fileEventTemplate, bundleFromEvent } from "../../method/js/rulebook.mjs";
 import { recordEventTemplate } from "../../method/js/records.mjs";
 import { membershipStatement } from "../../method/js/crowdlock.mjs";
-import { nextDestination, attestationStatement, stampScript, commitmentEventTemplate } from "../../method/js/proposals.mjs";
+import { commitmentEventTemplate } from "../../method/js/proposals.mjs";
 import { declarationSkeleton } from "../src/start.mjs";
 
 let failures = 0;
@@ -78,34 +77,30 @@ check("Joining with another wallet: its address and signature, no words", r.code
 r = await run(["join", link], [ownerWords, "yes"]);
 check("Joining twice is refused", r.code === 1 && /already joined/.test(r.out));
 
-// --- An attestor and a destination ------------------------------------------------
-r = await run(["destination", link], [seller.address, "the seller"]);
-check("With no attestor there can be no destination", r.code === 1 && /no attestors yet/.test(r.out));
-r = await run(["attestor", link], [key, "yes", words]);
-check("The co-signer's own key can't be an attestor", r.code === 1 && /co-signer key/.test(r.out) && revision() === 1);
-r = await run(["attestor", link], [owner.publicKey, "yes", words]);
-check("An attestor is added", r.code === 0 && newest().file.attestor_keys?.[0] === owner.publicKey, r.out.slice(-300));
+// --- A destination ------------------------------------------------
+r = await run(["destination", link], [seller.address, "the seller", newCosignerWords(), newCosignerWords(), newCosignerWords()]);
+check("Only the co-signer key can approve a destination", r.code === 1 && /don't make this Crowdlock's co-signer key/.test(r.out) && revision() === 1);
 fund(owner.address, 50000);
-r = await run(["destination", link], [seller.address, "the seller", ownerWords, "no"]);
+r = await run(["destination", link], [seller.address, "the seller", words, ownerWords, "no"]);
 check("A destination is shown first, and no spends nothing", r.code === 1 && /the seller/.test(r.out) && net().txs.length === 1, r.out.slice(-300));
-r = await run(["destination", link], [seller.address, "the seller", ownerWords, "yes", words]);
-check("Yes attests it, stamps it on the chain and signs it in", r.code === 0 && revision() === 3 && newest().file.destinations?.entries?.length === 1 && net().txs.length === 2, r.out.slice(-500));
+r = await run(["destination", link], [seller.address, "the seller", words, ownerWords, "yes"]);
+check("Yes approves it, stamps it on the chain and signs it in", r.code === 0 && revision() === 2 && newest().file.destinations?.entries?.length === 1 && net().txs.length === 2, r.out.slice(-500));
 confirm();
 
 // --- Show and rules ----------------------------------------------------------
 r = await run(["show", link]);
-check("Show reads it from the relays: its newest revision, its members, its destination", r.code === 0 && /Revision 3/.test(r.out) && /Members: 2\..*Destinations: 1/.test(r.out), r.out);
+check("Show reads it from the relays: its newest revision, its members, its destination", r.code === 0 && /Revision 2/.test(r.out) && /Members: 2\..*Destinations: 1/.test(r.out), r.out);
 r = await run(["rules", link, "fee=3%", "gather=20"], ["yes", words]);
-check("Rules: two changes, shown now and new, signed as the next revision", r.code === 0 && /now: 2%\s+new: 3%/.test(r.out) && revision() === 4 && newest().file.max_commitment_fee === 0.03 && newest().file.gathering_window_max_days === 20, r.out.slice(-400));
+check("Rules: two changes, shown now and new, signed as the next revision", r.code === 0 && /now: 2%\s+new: 3%/.test(r.out) && revision() === 3 && newest().file.max_commitment_fee === 0.03 && newest().file.gathering_window_max_days === 20, r.out.slice(-400));
 check("…with its destination still inside", newest().file.destinations.entries.length === 1);
 r = await run(["rules", link, "fee=9%"], ["yes", words]);
-check("A fee over 5% is refused, and nothing is signed", r.code === 1 && revision() === 4, r.out.slice(-200));
+check("A fee over 5% is refused, and nothing is signed", r.code === 1 && revision() === 3, r.out.slice(-200));
 r = await run(["rules", link, "colour=red"], ["yes", words]);
 check("So is a rule it doesn't know", r.code === 1 && /isn't a change this knows/.test(r.out));
 r = await run(["rules", link, "fee=4%"], ["yes", newCosignerWords(), newCosignerWords(), newCosignerWords()]);
-check("Somebody else's words sign nothing", r.code === 1 && /don't make this Crowdlock's co-signer key/.test(r.out) && revision() === 4);
+check("Somebody else's words sign nothing", r.code === 1 && /don't make this Crowdlock's co-signer key/.test(r.out) && revision() === 3);
 r = await run(["rules", link, "fee=4%"], ["yes", words], { FAKE_OFFLINE: "1" });
-check("With no relay answering it won't sign, in case there is a newer revision", r.code === 1 && /No relay gave its rules/.test(r.out) && revision() === 4, r.out.slice(-300));
+check("With no relay answering it won't sign, in case there is a newer revision", r.code === 1 && /No relay gave its rules/.test(r.out) && revision() === 3, r.out.slice(-300));
 r = await run(["rules", "https://thekopfund.org/crowdlocks/x.json", "fee=4%"]);
 check("A link to a website's file is refused", r.code === 1 && /can't say what a Crowdlock's rules are/.test(r.out));
 r = await run(["complete", link, ...words.split(" ")]);
@@ -114,10 +109,10 @@ check("Words put after the command are refused, and it says why", r.code === 1 &
 // --- Propose -------------------------------------------------------------------
 const typed = ["1", "The freehold", "The whole pub, from its owner.", "1000", "GBP", "0.0170", "10", "5"];
 r = await run(["propose", link], [...typed, "no"]);
-check("A proposal is shown in full, and no means no", r.code === 1 && /Pays: the seller/.test(r.out) && /1000\.00 GBP/.test(r.out) && revision() === 4, r.out.slice(-500));
+check("A proposal is shown in full, and no means no", r.code === 1 && /Pays: the seller/.test(r.out) && /1000\.00 GBP/.test(r.out) && revision() === 3, r.out.slice(-500));
 r = await run(["propose", link], [...typed, "yes", words]);
 const p = newest().file.proposals?.proposals?.[0];
-check("Yes signs it into the rules", r.code === 0 && revision() === 5 && p?.title === "The freehold" && p.destination === seller.address, r.out.slice(-400));
+check("Yes signs it into the rules", r.code === 0 && revision() === 4 && p?.title === "The freehold" && p.destination === seller.address, r.out.slice(-400));
 
 // --- Complete ----------------------------------------------------------------------
 r = await run(["complete", link], ["yes", words]);

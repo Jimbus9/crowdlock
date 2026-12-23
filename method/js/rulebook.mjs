@@ -2,7 +2,7 @@
 // fake without trusting any website, host or relay.
 //
 // A Crowdlock's file (crowdlocks/<name>.json) is its rulebook: the
-// declaration, the co-signer keys, the attestors, the lock lengths, the fee
+// declaration, the co-signer keys, the lock lengths, the fee
 // limit, the relays. Until December 2026 the real one was simply whichever
 // file sat at the Crowdlock's web address, so whoever controlled that address
 // (a hosting account) controlled the rules, and when the host switched it off

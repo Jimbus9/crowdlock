@@ -17,7 +17,7 @@ const other = process.argv[2];
 if (!other || !existsSync(other)) { console.error("usage: node method/check-kop-fund-copy.mjs <path to the-kop-fund>"); process.exit(2); }
 
 const PAIRS = [
-  ...["append", "counted", "crowdlock", "lockplan", "lockrecord", "pile", "proposals", "readback", "rebuild", "records", "release", "rulebook", "verify"].map((n) => [`js/${n}.mjs`, `js/${n}.mjs`]),
+  ...["counted", "crowdlock", "lockplan", "lockrecord", "pile", "proposals", "readback", "rebuild", "records", "release", "rulebook", "verify"].map((n) => [`js/${n}.mjs`, `js/${n}.mjs`]),
   // The documents it publishes are the method's own, word for word.
   ...["commitment-format", "counting-rule", "destinations-format", "lock-format", "proposal-and-settlement", "registration-format", "running-your-own", "signed-file"].map((n) => [`../spec/${n}.md`, `spec/${n}.md`]),
 ];

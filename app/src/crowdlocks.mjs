@@ -27,7 +27,6 @@ import { earlyReleases, readHistory, clocksFor, locksToWatch as watchLocks, lock
 import { checkCosignerXpubs, isPublicKey, NETWORKS } from "./wallet/core.mjs";
 import { lockIsGenuine, hrpFor } from "../../method/js/lockrecord.mjs";
 import { runsLongEnough, keyWasInUse } from "../../method/js/counted.mjs";
-import { memberAddressForOwnerKey } from "../../method/js/verify.mjs";
 
 // The prefix a Crowdlock's addresses carry, as the wallet knows its network.
 const lockHrp = (crowdlock) => NETWORKS[crowdlock?.network]?.network?.bech32 ?? hrpFor(crowdlock?.network);
@@ -249,7 +248,7 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
     ...onRelays.map(({ record, at }) => ({ record, at })),
   ];
   // The destinations list travels in the signed rules, each entry still
-  // checked against the attestor keys and its stamp on the chain.
+  // checked against the co-signer key and its stamp on the chain.
   const destinations = crowdlock.destinations ?? emptyDestinations(crowdlock);
   if (!items.length && !saved) {
     // Nobody has joined yet, if enough of its relays answered and none holds a
@@ -284,13 +283,7 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
 
 /** An empty destinations list for a Crowdlock, as its file describes it. */
 export function emptyDestinations(c) {
-  const hrp = c.network === "mainnet" ? "bc" : c.network === "regtest" ? "bcrt" : "tb";
-  return {
-    format: 1, instance: c.declaration.sha256, updated: null,
-    minimum_age_days: c.destination_wait_days, threshold: c.attestor_threshold,
-    attestors: (c.attestor_keys ?? []).map((k) => memberAddressForOwnerKey(k, hrp)),
-    entries: [],
-  };
+  return { format: 1, instance: c.declaration.sha256, updated: null, minimum_age_days: c.destination_wait_days, entries: [] };
 }
 
 // ---------------------------------------------------------------------------
@@ -403,22 +396,6 @@ export function rulesWithCosignerKey(previousFile, key, xpub = null, now = undef
   const xc = checkCosignerXpubs(next);
   if (!xc.ok) throw new Error(`That can't be added: ${xc.problems[0]}`);
   return withRetirements(next, now);
-}
-
-/** The rules with a new attestor key; a destination then needs a majority of them. Refused once destinations exist. */
-export function rulesWithAttestorKey(previousFile, key) {
-  const { revision: _r, ...rules } = previousFile;
-  if ((rules.destinations?.entries ?? []).length) throw new Error("Its destinations list already has entries, and adding an attestor would mean attesting every one of them again.");
-  const k = String(key).trim().toLowerCase();
-  const keys = rules.attestor_keys ?? [];
-  if (keys.some((x) => x.slice(2) === k.slice(2))) throw new Error("This Crowdlock already has that attestor key.");
-  const newKeys = [...keys, k];
-  const next = { ...rules, attestor_keys: newKeys, attestor_threshold: Math.floor(newKeys.length / 2) + 1 };
-  if (rules.destinations) {
-    const hrp = rules.network === "mainnet" ? "bc" : rules.network === "regtest" ? "bcrt" : "tb";
-    next.destinations = { ...rules.destinations, threshold: next.attestor_threshold, attestors: newKeys.map((x) => memberAddressForOwnerKey(x, hrp)) };
-  }
-  return next;
 }
 
 /** The rules with a new version of the declaration listed. Its text travels in the bundle beside them. */
@@ -955,12 +932,12 @@ export function locksOnRegister(register, memberAddress, crowdlock) {
 // ---------------------------------------------------------------------------
 // A Crowdlock's destination rules, as this phone last saw them
 //
-// Who attests a destination, how many must, how long one waits, and the
-// destinations list itself are all whatever the newest signed rules say.
-// Whoever holds the co-signer key could name an attestor of their own, set the
-// wait to none, or cut a revocation off the end of the list. So the phone
-// keeps what it saw, says when any of it changes, and pauses committing and
-// co-signing until the person has looked.
+// Which addresses a purchase may pay, and how long a new one waits, are
+// whatever the newest signed rules say. Whoever holds the co-signer key could
+// add an address of their own, set the wait to none, or cut a revocation off
+// the end of the list. So the phone keeps what it saw, says when any of it
+// changes, a new destination included, and pauses committing and co-signing
+// until the person has looked.
 // ---------------------------------------------------------------------------
 
 /** What this phone remembers of a loaded Crowdlock's destination rules. */
@@ -970,12 +947,12 @@ export function rulesOf(loaded) {
   let head = null;
   try { head = entries.length ? destinationHash(entries[entries.length - 1]) : null; } catch { head = "unreadable"; }
   return {
-    attestors: [...(c.attestor_keys ?? [])].map((k) => String(k).toLowerCase()).sort(),
-    threshold: c.attestor_threshold ?? null,
     wait: c.destination_wait_days ?? null,
     entries: entries.length,
     head,
     hashes: entries.map((e) => { try { return destinationHash(e); } catch { return "unreadable"; } }),
+    // What each entry says, for naming one that is new.
+    names: entries.map((e) => (e?.op === "add" ? `${String(e.text ?? "").slice(0, 80)}, ${e.address}` : null)),
     // Two more numbers the file's writer could change unseen: the largest fee
     // a commitment may leave, which also decides
     // what the early-release record lets pass as a purchase; and each
@@ -1004,17 +981,14 @@ export function rulesKept(seen, now) {
 
 /**
  * What changed since `seen` (null the first time: nothing to compare).
- * Returns { changed, notes }: one plain sentence per change. Adding entries
- * to the end of the list is how it grows and is not a change.
+ * Returns { changed, notes }: one plain sentence per change. A new
+ * destination is one: that is how a thief with the co-signer key would point
+ * members' money at themselves. A revocation isn't: it can only stop a payment.
  */
 export function rulesChanges(seen, now) {
   if (!seen || typeof seen !== "object") return { changed: false, notes: [] };
   const notes = [];
-  const added = now.attestors.filter((k) => !(seen.attestors ?? []).includes(k));
-  const removed = (seen.attestors ?? []).filter((k) => !now.attestors.includes(k));
-  for (const k of added) notes.push(`An attestor was added: ${k.slice(0, 10)}…${k.slice(-8)}. An attestor approves where committed money may be paid.`);
-  for (const k of removed) notes.push(`An attestor was removed: ${k.slice(0, 10)}…${k.slice(-8)}.`);
-  if (seen.threshold !== now.threshold) notes.push(`The number of attestors a destination needs went from ${seen.threshold} to ${now.threshold}.`);
+  for (const name of (now.names ?? []).slice(seen.entries ?? 0)) if (name) notes.push(`A new address was added that a purchase may pay: ${name}.`);
   if (seen.wait !== now.wait) notes.push(`The waiting period before a new destination can be paid went from ${seen.wait} to ${now.wait} days.`);
   const kept = (seen.hashes ?? []).every((h, i) => now.hashes[i] === h);
   if (now.entries < (seen.entries ?? 0)) notes.push(`The destinations list is shorter than when you last looked (${now.entries} entries, was ${seen.entries}). Nothing is ever meant to be taken off it: a revocation may have been removed.`);

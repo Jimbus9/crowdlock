@@ -27,6 +27,7 @@ const DOCS = [
   ["spec/signed-file.md", "spec/signed-file.html", "docs", "How anybody can tell a Crowdlock's real rules from a copy."],
   ["spec/running-your-own.md", "spec/running-your-own.html", "docs", "Starting a Crowdlock of your own."],
   ["REVIEWING.md", "reviewing.html", "review", "How to review Crowdlock, and what has and hasn't been checked."],
+  ["REVIEW-HISTORY.md", "review-history.html", "review", "Every fault the project's own reviews have found."],
 ];
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

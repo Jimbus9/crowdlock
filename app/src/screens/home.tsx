@@ -211,7 +211,7 @@ function HomeTab({ o, words, go, setTab }: { o: Overview; words: string; go: Go;
           <Text style={s.p}>Your money is safe. But if {a.name}'s site were down, this phone couldn't take a lock home until it came back. Free some space on the phone, then pull down to try again.</Text>
         </Warning>
       ) : a.kind === "rules" ? (
-        <Warning key={a.url + a.kind} level="know" title={`${a.name}: who approves where its money may go has changed`}>
+        <Warning key={a.url + a.kind} level="know" title={`${a.name}: where its money may go has changed`}>
           <Btn kind="link" label={`Look at ${a.name}`} onPress={() => go({ name: "crowdlock", words, url: a.url })} />
         </Warning>
       ) : (

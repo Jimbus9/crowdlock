@@ -235,7 +235,7 @@ export function ProposalScreen({ words, url, hash, go }: { words: string; url: s
     <View>
       <Text style={s.kick}>A proposal in {c.crowdlock.name}</Text>
       <Text style={s.h1}>{p.title}</Text>
-      {rulesMoved && <Text style={s.error}>Who approves where {c.crowdlock.name}'s money may go has changed since you last looked. Committing and co-signing are paused on this phone until you've checked it on {c.crowdlock.name}'s page.</Text>}
+      {rulesMoved && <Text style={s.error}>Where {c.crowdlock.name}'s money may go has changed since you last looked. Committing and co-signing are paused on this phone until you've checked it on {c.crowdlock.name}'s page.</Text>}
       <ProposalDetail c={c} p={p} account={account} member={member} paused={rulesMoved} onCommit={() => go({ name: "commit", words, url, hash })} />
       <CheckedLine />
     </View>
@@ -294,7 +294,7 @@ export function CommitFlow({ words, url, hash, go }: { words: string; url: strin
   const meNow = membershipOf(c.register, account.address);
   const stop =
     !meNow ? `You haven't joined ${c.crowdlock.name}, so you can't commit to its proposals.`
-    : rulesMoved ? `Who approves where ${c.crowdlock.name}'s money may go has changed since you last looked. Check it on ${c.crowdlock.name}'s page first.`
+    : rulesMoved ? `Where ${c.crowdlock.name}'s money may go has changed since you last looked. Check it on ${c.crowdlock.name}'s page first.`
     : !mayCommitTo(c, meNow, p) ? `This proposal was published under version ${proposalVersion(p, c.crowdlock)} of the declaration, and you haven't signed that version. Sign it from ${c.crowdlock.name}'s page first; it can take a few minutes to reach the register.`
     : phaseOf(p) !== "gathering" ? "This proposal isn't gathering commitments just now."
     : coins && coins.length === 0 && already > 0 ? "Everything you could commit to this proposal is already committed to it. A coin counts once for a proposal, so there is nothing more to commit unless you lock more."
@@ -326,8 +326,7 @@ export function CommitFlow({ words, url, hash, go }: { words: string; url: strin
     setBusy(true); setError(null);
     let committed = 0n, fee = 0n, remainder = 0n, made = 0;
     try {
-      // The rules read again now: if who approves destinations, the list
-      // itself, the fee limit or the target changed while this screen was
+      // The rules read again now: if the destinations list, the fee limit or the target changed while this screen was
       // open, nothing is signed.
       const fresh = await loadCrowdlock(c.url);
       if (!fresh.ok) throw new Error(`this Crowdlock couldn't be read again just now, so nothing was signed (${fresh.problems?.[0] ?? "it didn't load"})`);

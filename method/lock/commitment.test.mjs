@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { ECPair, lockAddress, networkFor } from "./lock.mjs";
 import {
   buildCommitment, verifyCommitment, completeCommitment, dustFor,
-  destinationLine, destinationHash, attestationStatement, attestationsAreValid,
+  destinationLine, destinationHash, attestationStatement, approvalIsValid,
   proposalLine, proposalHash,
   chainIsIntact, destinationIsPermitted, ZERO_PREV, MAX_FEE_FRACTION,
   stampScript, stampedAt,
@@ -59,18 +59,18 @@ const OTHER = bitcoin.payments.p2wpkh({ pubkey: Buffer.from(strangerKey.publicKe
 const INSTANCE = "3a0a0bca96ec2161d98ff9da05ae885d6b8d68e55ed412bc85dcc7fb16209b96";
 const OTHER_INSTANCE = "b".repeat(64);
 
-// Two attestors, and a third party who is not one. Attestations are real
+// Two co-signer keys, and a third party who is neither. Approvals are real
 // Bitcoin Signed Messages, produced here with an independent library, so the
 // tests prove our verification against somebody else's implementation rather
 // than against itself.
-const attestorKeyA = ECPair.makeRandom({ network: NETWORK });
-const attestorKeyB = ECPair.makeRandom({ network: NETWORK });
+const approverKeyA = ECPair.makeRandom({ network: NETWORK });
+const approverKeyB = ECPair.makeRandom({ network: NETWORK });
 const outsiderKey = ECPair.makeRandom({ network: NETWORK });
 const addrOf = (k) => bitcoin.payments.p2wpkh({ pubkey: Buffer.from(k.publicKey), network: NETWORK }).address;
-const ATTESTOR_A = addrOf(attestorKeyA);
-const ATTESTOR_B = addrOf(attestorKeyB);
+const APPROVER_A = addrOf(approverKeyA);
+const APPROVER_B = addrOf(approverKeyB);
 const OUTSIDER = addrOf(outsiderKey);
-const ATTESTORS = [ATTESTOR_A, ATTESTOR_B];
+const APPROVERS = [APPROVER_A, APPROVER_B];
 
 /** Sign an entry's attestation statement as `key`. */
 const attest = (entry, key) => ({
@@ -82,7 +82,7 @@ const attest = (entry, key) => ({
 
 /**
  * Destinations are dated by a stamp on the chain: a payment whose OP_RETURN
- * carries the entry and its attestations. STAMPS holds the stamp payments as
+ * carries the entry and its approval. STAMPS holds the stamp payments as
  * an explorer would describe them (/tx/<txid>).
  */
 const STAMPS = {};
@@ -96,9 +96,9 @@ const stampOf = (entry, when, { confirmed = true, script = stampScript(entry), v
   return txid;
 };
 
-/** An entry plus a valid attestation from A, stamped when it was added: the normal case. */
+/** An entry plus a valid approval from A, stamped when it was added: the normal case. */
 const attested = (entry, when = entry.added) => {
-  const signed = { ...entry, attestations: [attest(entry, attestorKeyA)] };
+  const signed = { ...entry, attestations: [attest(entry, approverKeyA)] };
   return { ...signed, stamp: stampOf(signed, when) };
 };
 
@@ -113,10 +113,10 @@ const e2 = attested({
   added: "2026-11-20T12:00:00Z", prev: destinationHash(e1),
 });
 const LIST = [e1, e2];
-// hrp: these fixtures are testnet, and an attestor's address carries its
-// network's prefix. Checking a tb1q attestation under mainnet rules derives a
+// hrp: these fixtures are testnet, and an approver's address carries its
+// network's prefix. Checking a tb1q approval under mainnet rules derives a
 // different address and blames the signer.
-const RULES = { attestors: ATTESTORS, threshold: 1, hrp: NETWORK.bech32, instance: INSTANCE, stamps: STAMPS };
+const RULES = { approvers: APPROVERS, hrp: NETWORK.bech32, instance: INSTANCE, stamps: STAMPS };
 
 const PROPOSAL_OPENS = "2026-11-21T00:00:00Z"; // 20 days after e1, 1 day after e2
 
@@ -126,7 +126,7 @@ line("THE PUBLISHED DESTINATIONS LIST");
 rule();
 line(`entry 1 line   ${destinationLine(e1).slice(0, 66)}…`);
 line(`entry 1 hash   ${destinationHash(e1)}`);
-line(`attestation    ${attestationStatement(e1)}`);
+line(`approval       ${attestationStatement(e1)}`);
 line();
 
 check("Chain is intact", chainIsIntact(LIST).ok, true);
@@ -160,7 +160,7 @@ check("An entry from another instance breaks the chain",
   "a signature made for one instance cannot verify against another");
 check("The same entry under a different instance hashes differently",
   destinationHash(e1) === destinationHash({ ...e1, instance: OTHER_INSTANCE }), false,
-  "so the attestation does not carry across");
+  "so the approval does not carry across");
 check("A line with no instance is refused",
   (() => { try { destinationLine({ ...e1, instance: undefined }); return false; } catch { return true; } })(),
   true, "every entry is bound to its declaration");
@@ -169,7 +169,7 @@ check("A line with no instance is refused",
 const backdated = [attested({ ...e2, index: 1, prev: ZERO_PREV, added: "2026-01-01T00:00:00Z" }, "2026-11-20T12:00:00Z")];
 const bd = destinationIsPermitted({ address: OTHER, entries: backdated, opensAt: PROPOSAL_OPENS, ...RULES });
 check("Backdating `added` does not buy age", bd.permitted, false,
-  "age comes from the stamp's block, not the attestor's claim");
+  "age comes from the stamp's block, not the writer's claim");
 
 // The attack as it stood until 17 November 2026: a date typed into the file.
 const typed = [{ ...backdated[0], stamp: undefined, firstSeen: "2026-01-01T00:00:00Z" }];
@@ -183,7 +183,7 @@ check("A stamp that carries a different entry is refused",
   destinationIsPermitted({ address: DEST, entries: someoneElses, opensAt: PROPOSAL_OPENS, ...RULES }).reason.includes("does not carry"), true);
 const unsigned = { ...e1, attestations: [] };
 const early = [{ ...e1, stamp: stampOf(unsigned, "2026-10-01T00:00:00Z") }];
-check("A stamp made before the entry was attested does not count (it covers the attestations)",
+check("A stamp made before the entry was approved does not count: nobody can stamp ahead, then take the key",
   destinationIsPermitted({ address: DEST, entries: early, opensAt: PROPOSAL_OPENS, ...RULES }).permitted, false);
 const paid = [{ ...e1, stamp: stampOf(e1, "2026-11-01T12:00:00Z", { value: 1000 }) }];
 check("A stamp output that carries money is not a stamp",
@@ -205,45 +205,32 @@ check("A stamp the explorer couldn't give us is refused",
 check("stampedAt gives the stamp's block time",
   stampedAt(e1, STAMPS[e1.stamp]).at === Date.parse("2026-11-01T12:00:00Z") / 1000, true);
 
-// --- Attestations ----------------------------------------------------------
-//
-// The list's only protection. For a long time nothing checked these at all.
+// --- Approval ---------------------------------------------------------------
 
 line();
-line("ATTESTATIONS");
+line("APPROVAL BY THE CO-SIGNER KEY");
 line();
 
-check("A properly attested entry passes", attestationsAreValid(e1, RULES).ok, true);
-
-check("An entry with no attestations at all is refused",
-  attestationsAreValid({ ...e1, attestations: [] }, RULES).ok, false,
-  "the whole finding: an unattested list used to read as attested");
-
-check("An attestation by somebody who is not a listed attestor is refused",
-  attestationsAreValid({ ...e1, attestations: [attest(e1, outsiderKey)] }, RULES).ok, false,
+check("A properly approved entry passes", approvalIsValid(e1, RULES).ok, true);
+check("An entry with no approval at all is refused",
+  approvalIsValid({ ...e1, attestations: [] }, RULES).ok, false);
+check("An approval by somebody who is not a co-signer key is refused",
+  approvalIsValid({ ...e1, attestations: [attest(e1, outsiderKey)] }, RULES).ok, false,
   "a real signature by the wrong person is still the wrong person");
-
+check("…and so is one beside a good one",
+  approvalIsValid({ ...e1, attestations: [attest(e1, approverKeyA), attest(e1, outsiderKey)] }, RULES).ok, false);
 check("A forged signature is refused",
-  attestationsAreValid({ ...e1, attestations: [{ address: ATTESTOR_A, signature: attest(e2, attestorKeyA).signature }] }, RULES).ok,
-  false, "A's signature over a DIFFERENT entry does not attest this one");
-
-check("An attestation moved from another instance is refused",
-  attestationsAreValid(
-    { ...e1, instance: OTHER_INSTANCE, attestations: e1.attestations }, { ...RULES, threshold: 1 },
-  ).ok, false, "the statement carries the entry hash, which carries the instance");
-
-// Threshold arithmetic. The second of these is the one worth having.
-const twoOf = { attestors: ATTESTORS, threshold: 2, hrp: NETWORK.bech32 };
-check("Two attestors where two are required passes",
-  attestationsAreValid({ ...e1, attestations: [attest(e1, attestorKeyA), attest(e1, attestorKeyB)] }, twoOf).ok, true);
-
-check("One attestor signing TWICE does not meet a threshold of two",
-  attestationsAreValid({ ...e1, attestations: [attest(e1, attestorKeyA), attest(e1, attestorKeyA)] }, twoOf).ok,
-  false, "distinct signers, or one attestor could meet any threshold alone");
-
-check("A threshold higher than the number of attestors is refused",
-  attestationsAreValid(e1, { attestors: [ATTESTOR_A], threshold: 2, hrp: NETWORK.bech32 }).ok, false,
-  "a rule that can never be satisfied is a broken list, not a safe one");
+  approvalIsValid({ ...e1, attestations: [{ address: APPROVER_A, signature: attest(e2, approverKeyA).signature }] }, RULES).ok,
+  false, "A's signature over a DIFFERENT entry does not approve this one");
+check("An approval moved from another instance is refused",
+  approvalIsValid({ ...e1, instance: OTHER_INSTANCE }, RULES).ok, false,
+  "the statement carries the entry hash, which carries the instance");
+{
+  const at = Date.parse(e1.added) / 1000, asked = { address: DEST, entries: LIST, opensAt: PROPOSAL_OPENS, ...RULES };
+  check("A key approves nothing stamped after it was retired",
+    destinationIsPermitted({ ...asked, retired: { [APPROVER_A]: at - 2 * 86400 } }).reason.includes("retired"), true);
+  check("…but what it approved before stands", destinationIsPermitted({ ...asked, retired: { [APPROVER_A]: at + 60 } }).permitted, true);
+}
 
 // --- The canonical proposal document ---------------------------------------
 
@@ -389,7 +376,7 @@ rejects("Pays a destination that has not waited out its period",
     utxoValue: utxo.value, network: NETWORK,
   }), "needs 7");
 
-// a destination nobody attested
+// a destination nobody listed
 const UNLISTED = bitcoin.payments.p2wpkh({ pubkey: ownerPubkey, network: NETWORK }).address;
 const toUnlisted = buildCommitment({
   proposalHash: PROPOSAL.hash,
@@ -398,7 +385,7 @@ const toUnlisted = buildCommitment({
   remainder: { fanPubkey: ownerPubkey, cosignerPubkey, locktime: LOCKTIME },
   network: NETWORK,
 });
-rejects("Pays a destination nobody attested",
+rejects("Pays a destination nobody listed",
   verifyCommitment({
     record: { ...record, tx: toUnlisted.hex }, destinationStamps: STAMPS, destinationEntries: LIST, destinationRules: RULES,
     proposal: { ...PROPOSAL, destination: UNLISTED },
@@ -413,19 +400,19 @@ rejects("Pays a revoked destination",
   }), "revoked by entry");
 
 // a list nobody vouched for: the finding, in the place a commitment meets it
-rejects("A commitment whose destinations list comes with no attestor set",
+rejects("A commitment whose destinations list comes with nobody to approve it",
   verifyCommitment({
     record, proposal: PROPOSAL, destinationStamps: STAMPS, destinationEntries: LIST,
     utxoValue: utxo.value, network: NETWORK,
-  }), "no attestor set");
+  }), "no co-signer key was supplied");
 
-// an entry whose attestation is real but by the wrong person
-rejects("A commitment against a list attested by an outsider",
+// an entry whose approval is real but by the wrong person
+rejects("A commitment against a list approved by an outsider",
   verifyCommitment({
     record, proposal: PROPOSAL,
     destinationStamps: STAMPS, destinationEntries: [{ ...e1, attestations: [attest(e1, outsiderKey)] }, e2],
     destinationRules: RULES, utxoValue: utxo.value, network: NETWORK,
-  }), "not a listed attestor");
+  }), "not this Crowdlock's co-signer key");
 
 // forged owner signature
 const forged = buildCommitment({
@@ -544,11 +531,11 @@ rule();
 // The Kop Fund's own file, given this test's co-signer. A second Crowdlock with
 // a different co-signer. The commitment above belongs to the first only.
 const kop = JSON.parse(readFileSync(new URL("../fixtures/the-kop-fund/crowdlocks/kop-fund.json", import.meta.url), "utf8"));
-// Its attestors are the ones its own file names (attestor_keys), whatever a
-// destinations file says about itself.
-const attestorKeys = [attestorKeyA, attestorKeyB].map((k) => Buffer.from(k.publicKey).toString("hex"));
-const ours = { ...kop, cosigner_keys: [cosignerPubkey.toString("hex")], attestor_keys: attestorKeys, attestor_threshold: 1 };
-const theirs = { ...kop, name: "Another Crowdlock", cosigner_keys: [Buffer.from(strangerKey.publicKey).toString("hex")], attestor_keys: attestorKeys, attestor_threshold: 1 };
+// Its destinations are approved by its own co-signer keys: here an older one
+// (approverKeyA) and the one the lock names.
+const hexOf = (k) => Buffer.from(k.publicKey).toString("hex");
+const ours = { ...kop, cosigner_keys: [hexOf(approverKeyA), cosignerPubkey.toString("hex")] };
+const theirs = { ...kop, name: "Another Crowdlock", cosigner_keys: [hexOf(strangerKey)] };
 
 const mine = verifyWith(record, { crowdlock: ours });
 check("Verifies under the Crowdlock that co-signs it", mine.valid, true, mine.reason || ours.name);
@@ -623,20 +610,28 @@ rejects("A fee below what the network needs to pass it on",
 check("dustFor: 294 for a plain segwit address, 330 for a lock, 546 for an old-style address",
   dustFor(bitcoin.address.toOutputScript(DEST, NETWORK)) === 294 && dustFor(lock.output) === 330 && dustFor(Buffer.from("76a914" + "00".repeat(20) + "88ac", "hex")) === 546, true);
 
-// The destinations list is this Crowdlock's, and its attestors are the Crowdlock's.
+// Separate attestor keys (until 23 December 2026) count for nothing on real
+// bitcoin; on a test Crowdlock from before then, what they approved stands.
+{
+  const old = { ...kop, cosigner_keys: [cosignerPubkey.toString("hex")], attestor_keys: [hexOf(approverKeyA)], attestor_threshold: 1 };
+  rejects("On real bitcoin an attestor key approves nothing", verifyWith(record, { crowdlock: old }), "not this Crowdlock's co-signer key");
+  check("…on a test Crowdlock, what one approved still stands", verifyWith(record, { crowdlock: { ...old, network: "testnet4" } }).valid, true);
+}
+
+// The destinations list is this Crowdlock's, approved by the Crowdlock's own key.
 const elsewhere = [attested({ ...e1, instance: OTHER_INSTANCE, attestations: undefined })];
 const crossed = destinationIsPermitted({ address: DEST, entries: elsewhere, opensAt: PROPOSAL_OPENS, ...RULES });
-check("An entry the same attestor signed for another Crowdlock is refused", crossed.permitted, false, crossed.reason);
+check("An entry the same key signed for another Crowdlock is refused", crossed.permitted, false, crossed.reason);
 check("…though it is a perfectly good list for that other Crowdlock",
   destinationIsPermitted({ address: DEST, entries: elsewhere, opensAt: PROPOSAL_OPENS, ...RULES, instance: OTHER_INSTANCE }).permitted, true);
 check("A check given no fingerprint is refused, not waved through",
-  destinationIsPermitted({ address: DEST, entries: LIST, opensAt: PROPOSAL_OPENS, attestors: ATTESTORS, threshold: 1, hrp: NETWORK.bech32 }).permitted, false);
-check("A check given no attestors is refused, not checked for age only",
+  destinationIsPermitted({ address: DEST, entries: LIST, opensAt: PROPOSAL_OPENS, approvers: APPROVERS, hrp: NETWORK.bech32 }).permitted, false);
+check("A check given nobody to approve is refused, not checked for age only",
   destinationIsPermitted({ address: DEST, entries: LIST, opensAt: PROPOSAL_OPENS, hrp: NETWORK.bech32, instance: INSTANCE }).permitted, false);
 const outsiderList = [{ ...e1, attestations: [attest(e1, outsiderKey)] }];
-rejects("A list attested by somebody the Crowdlock's file does not name, even when the list names them itself",
-  verifyCommitment({ record, proposal: PROPOSAL, destinationStamps: STAMPS, destinationEntries: outsiderList, destinationRules: { attestors: [OUTSIDER], threshold: 1, instance: INSTANCE },
-    utxoValue: utxo.value, network: NETWORK, crowdlock: ours }), "not a listed attestor");
+rejects("A list approved by somebody who is not the co-signer, even when the caller names them",
+  verifyCommitment({ record, proposal: PROPOSAL, destinationStamps: STAMPS, destinationEntries: outsiderList, destinationRules: { approvers: [OUTSIDER], instance: INSTANCE },
+    utxoValue: utxo.value, network: NETWORK, crowdlock: ours }), "not this Crowdlock's co-signer key");
 
 // A script in the input (security loop, round 2). The owner's signature does
 // not cover it; a lock's spend that has one is never mined.

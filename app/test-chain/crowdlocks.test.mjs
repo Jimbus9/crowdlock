@@ -267,13 +267,17 @@ check("The link points at the counting rule's section on the minimum", COUNTING_
   const e1 = { instance: I, index: 1, op: "add", address: "tb1qshop", text: "t", added: "x", prev: ZERO };
   const P = await import("../../method/js/proposals.mjs");
   const e2 = { instance: I, index: 2, op: "revoke", address: "tb1qshop", text: "t", added: "x", prev: P.destinationHash(e1) };
-  const base = { crowdlock: { attestor_keys: ["02aa"], attestor_threshold: 1, destination_wait_days: 7 }, destinations: { entries: [e1, e2] } };
+  const base = { crowdlock: { destination_wait_days: 7 }, destinations: { entries: [e1, e2] } };
   const seen = rulesOf(base);
   check("Nothing seen before: nothing to warn about", !rulesChanges(null, seen).changed);
   check("The same rules: no warning", !rulesChanges(seen, rulesOf(structuredClone(base))).changed);
-  const grown = { ...base, destinations: { entries: [e1, e2, { ...e1, index: 3, prev: P.destinationHash(e2) }] } };
-  check("The list growing at its end is not a change", !rulesChanges(seen, rulesOf(grown)).changed);
-  check("An attestor added is", rulesChanges(seen, rulesOf({ ...base, crowdlock: { ...base.crowdlock, attestor_keys: ["02aa", "02bb"] } })).changed);
+  const e3 = { ...e1, index: 3, address: "tb1qnew", text: "the seller", prev: P.destinationHash(e2) };
+  const grown = rulesChanges(seen, rulesOf({ ...base, destinations: { entries: [e1, e2, e3] } }));
+  check("A new destination is, named by who it is for and its address", grown.changed && grown.notes.length === 1 && /the seller, tb1qnew/.test(grown.notes[0]));
+  const { names: _n, ...kept } = seen;   // as phones kept them until 23 December 2026
+  check("…also on a phone that remembered the list the old way", rulesChanges({ ...kept, attestors: ["02aa"], threshold: 1 }, rulesOf({ ...base, destinations: { entries: [e1, e2, e3] } })).notes.length === 1
+    && !rulesChanges({ ...kept, attestors: ["02aa"], threshold: 1 }, rulesOf(base)).changed);
+  check("A revocation added is not: it can only stop a payment", !rulesChanges(rulesOf({ ...base, destinations: { entries: [e1] } }), seen).changed);
   check("The waiting period shortened is", rulesChanges(seen, rulesOf({ ...base, crowdlock: { ...base.crowdlock, destination_wait_days: 0 } })).changed);
   check("A revocation cut off the end of the list is", /shorter/.test(rulesChanges(seen, rulesOf({ ...base, destinations: { entries: [e1] } })).notes.join(" ")));
   check("An earlier entry rewritten is", /rewritten/.test(rulesChanges(seen, rulesOf({ ...base, destinations: { entries: [{ ...e1, address: "tb1qmine" }, e2] } })).notes.join(" ")));

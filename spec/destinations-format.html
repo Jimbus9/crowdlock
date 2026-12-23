@@ -34,8 +34,9 @@
 
 <main class="wrap doc">
 <h1 id="published-destinations-format">Published destinations format</h1>
-<p><strong>Version 1 · 24 October 2026</strong></p>
-<p><strong>17 November 2026:</strong> two checks that had been left to whoever read the list are now part of reading it. The attestors are the ones the Crowdlock&#39;s own file names, whatever the list says of itself; and every entry must carry this Crowdlock&#39;s fingerprint, not merely the same one as its neighbours.</p>
+<p><strong>Version 2 · 23 December 2026</strong> (version 1: 24 October 2026)</p>
+<p><strong>23 December 2026, version 2.</strong> An entry is approved by the Crowdlock&#39;s <strong>co-signer key</strong>. Version 1 had separate <em>attestor</em> keys for this. Once the co-signer key signed the whole list, whoever held it could name an attestor of their own, so the second key protected nobody. What protects members now is said plainly under &quot;What stands between a thief and members&#39; money&quot;. No Crowdlock on real bitcoin had an attestor or a destination. On a test Crowdlock started earlier, entries its attestors approved stand.</p>
+<p><strong>17 November 2026:</strong> two checks that had been left to whoever read the list are now part of reading it. An entry&#39;s approval is checked against the Crowdlock&#39;s own file, whatever the list says of itself; and every entry must carry this Crowdlock&#39;s fingerprint, not merely the same one as its neighbours.</p>
 <p><strong>17 November 2026, later:</strong> an entry&#39;s age is now counted from its <strong>stamp on the chain</strong> (see &quot;The waiting period&quot;), not from <code>firstSeen</code>. <code>firstSeen</code> was a date written into the file by whoever added the entry, so it could be backdated, which is the one thing the waiting period exists to prevent. An entry without a stamp can no longer be paid.</p>
 <p>The only addresses committed money may ever be sent to.</p>
 <p>Bitcoin cannot restrict where a coin goes without covenants, which the network
@@ -47,15 +48,13 @@ attractive thing in the project to attack. Draining locks would require
 corrupting this list as well as putting up a convincing proposal — not merely
 the second.</p>
 <h2 id="this-document-is-a-starting-point-not-a-settled-answer">This document is a starting point, not a settled answer</h2>
-<p>Nothing can be attested until there is something to buy and a body to receive
+<p>Nothing should be on this list until there is something to buy and a body to receive
 it, which is a long way off. What is written here is a workable first design
 recorded so that the problem is not discovered late — not a claim to have solved
 it.</p>
 <p>By the time it matters there should be a great many more people involved, several
 of whom will know more about securing a list like this than anybody who has
-worked on it so far. Their ideas should replace these if they are better. The one
-part worth defending is the separation below: <strong>the keys that attest a
-destination must never be the key that spends to it.</strong></p>
+worked on it so far. Their ideas should replace these if they are better.</p>
 <h2 id="where-the-list-lives">Where the list lives</h2>
 <p>Inside the Crowdlock&#39;s signed rules (<code>signed-file.md</code>), and it is <strong>append-only</strong>. Nothing is ever
 edited or deleted; a mistake is corrected by appending a revocation.</p>
@@ -90,40 +89,47 @@ instances could in principle produce an identical line, and an attestation signe
 for one would verify against the other. Binding every entry to its declaration&#39;s
 hash makes a signature meaningless outside the instance it was made for — the
 same property a registration already has, for the same reason.</p>
-<h2 id="attestation">Attestation</h2>
-<p>An entry is attested by signing this statement with the Bitcoin Signed Message
-convention, exactly as a registration signs the declaration:</p>
+<h2 id="approval">Approval</h2>
+<p>The Crowdlock&#39;s newest co-signer key approves an entry by signing this statement
+with the Bitcoin Signed Message convention, exactly as a registration signs the
+declaration, from that key&#39;s own native segwit address:</p>
 <pre><code>I attest destination entry 1 (sha256:&lt;hash of the line&gt;).
 </code></pre>
-<p>The instance needs no mention here, because the line it hashes already carries
-it.</p>
+<p>It is recorded on the entry, under <code>attestations</code>, as the address and the
+signature. The instance needs no mention here, because the line it hashes already
+carries it.</p>
 <p><strong>This sentence is a protocol constant and must not be translated</strong>, for the
 same reason as the membership statement: a verifier rebuilds it from the entry
-and compares bytes. Only the number and the hash change. See <strong>running your
-own</strong>, &quot;About the language&quot;.</p>
-<p>Deliberately the same mechanism as a registration, so the verifier already
-written for the register verifies these too. No new cryptography enters the
-project to protect its most sensitive list.</p>
-<h3 id="attestor-keys-must-never-be-the-co-signing-key">Attestor keys must never be the co-signing key</h3>
-<p>This is the point of the whole arrangement. If the key that attests destinations
-were the key that completes commitments, one compromise would deliver both halves
-and the list would protect nothing.</p>
-<p>The attestor keys are published <strong>in the Crowdlock&#39;s own file</strong> (<code>attestor_keys</code>),
-are separate from the co-signing key, and should be held on different hardware.
-A co-signing key must never appear as an attestor, and the Crowdlock&#39;s file is
-refused if one does.</p>
-<p>The list repeats them, as addresses, in its own <code>attestors</code> field, and the two
-must agree. <strong>A verifier takes the attestors from the Crowdlock&#39;s file, never
-from the list.</strong> A list that could name its own attestors could approve its own
-destinations, and could name the co-signer as one.</p>
-<h3 id="how-many-signatures">How many signatures</h3>
-<p>Day one: <strong>one attestor, one signature</strong>, held by a single person who also
-happens to hold the co-signing key — on a different key, on different hardware.
-That is stated plainly rather than dressed up. One person attesting is weak, and
-what actually does the work at this stage is the waiting period below.</p>
-<p>The required count rises with the number of attestors. The rule is a simple
-majority of published attestors, and it is recorded in the list&#39;s <code>threshold</code>
-field so that a verifier never has to guess.</p>
+and compares bytes. Only the number and the hash change. (It says &quot;attest&quot;, the
+word from version 1, because changing it would break signatures already made.)
+See <strong>running your own</strong>, &quot;About the language&quot;.</p>
+<p>Why sign the entry, when the same key signs the whole file it travels in?
+Because the entry&#39;s <strong>stamp</strong> covers this signature. Without it, anybody could
+stamp an address today, wait, steal the key later, and have a destination that
+is already old enough to pay.</p>
+<p><strong>A retired key approves nothing new.</strong> An entry stamped more than a day after
+the key that approved it was retired (<code>cosigner_retired</code>) is refused. What it
+approved while in use stands.</p>
+<p><strong>Nobody else&#39;s signature counts</strong>, whatever a list says of itself. An entry
+carrying a signature by any other key is refused, even beside a good one.</p>
+<h3 id="what-stands-between-a-thief-and-members-money">What stands between a thief and members&#39; money</h3>
+<p>One key adds destinations, publishes proposals and completes purchases. Somebody
+who stole it could add an address of their own. Four things then stand in their
+way, and none of them is a second key:</p>
+<ol>
+<li><strong>The waiting period</strong>, below: the address sits in public view, dated by the
+chain, before any proposal may name it.</li>
+<li><strong>Every member&#39;s phone says so.</strong> A phone that has seen the list before shows
+any new address, and who it is said to belong to, and pauses committing until
+the person has looked.</li>
+<li><strong>Each member signs their own money into that one proposal.</strong> Nothing moves for
+anybody who doesn&#39;t. Money already committed elsewhere can&#39;t be redirected.</li>
+<li><strong>The gathering window</strong>, in which the proposal is public too.</li>
+</ol>
+<p>Somebody opening the Crowdlock for the first time has nothing to compare with, so
+the second doesn&#39;t protect them. The answer to one key being too much power is
+several co-signers, any two of three, and that is where this is meant to go once
+there is a second person to hold one.</p>
 <h2 id="the-waiting-period">The waiting period</h2>
 <p><strong>An entry must have been stamped on the chain at least the Crowdlock&#39;s
 waiting period before a proposal naming it may open.</strong> The waiting period is the Crowdlock&#39;s own
@@ -133,34 +139,34 @@ is The Kop Fund&#39;s. A test Crowdlock may set it to zero, so a proposal can be
 tried in one sitting. (Until 10 November 2026 this document required fourteen
 days of every Crowdlock. The Kop Fund&#39;s founder judged a fortnight longer than
 needed, and that the length is each Crowdlock&#39;s to choose, not the method&#39;s.)</p>
-<p>This is the real protection while there is one attestor. At seven days, a
-fraudulent addition has to have been attested and stamped a week before its
+<p>At seven days, a
+fraudulent addition has to have been approved and stamped a week before its
 proposal opens, and the proposal then gathers in public (up to four weeks for
 The Kop Fund) before a penny moves. The app publishes an entry in the same step
 that stamps it.</p>
 <p><strong>Age is measured from the entry&#39;s stamp on the chain</strong>, not from its <code>added</code>
 field, and not from any other date written into the file. Whoever can write the
 file can write any date in it.</p>
-<p><strong>The stamp</strong> is an ordinary bitcoin payment, made by the attestor once the
-entry is attested, from their own wallet back to itself. It has one extra
+<p><strong>The stamp</strong> is an ordinary bitcoin payment, made once the
+entry is approved, from any wallet back to itself. It has one extra
 output: <code>OP_RETURN</code> followed by 32 bytes, holding no money. Those 32 bytes are
 the SHA-256 of the <strong>stamp line</strong>:</p>
-<pre><code>&lt;hash of the entry&#39;s signed line&gt;|&lt;attestor address&gt;:&lt;signature&gt;|…
+<pre><code>&lt;hash of the entry&#39;s signed line&gt;|&lt;approving address&gt;:&lt;signature&gt;
 </code></pre>
-<p>that is, the entry&#39;s hash (the same hash <code>prev</code> and the attestation statement
-use), then each attestation in the order the entry lists them, as address,
-colon, signature, joined by <code>|</code>. The payment&#39;s txid is recorded on the entry as
+<p>that is, the entry&#39;s hash (the same hash <code>prev</code> and the approval statement
+use), then its approval, as address, colon, signature. (An entry carrying more than
+one, as version 1 allowed, joins each with <code>|</code> in the order listed.) The payment&#39;s txid is recorded on the entry as
 <code>stamp</code>. The entry&#39;s age is counted from <strong>the time of the block the stamp
 payment is in</strong>.</p>
 <ul>
 <li><strong>A block cannot be backdated.</strong> Its time is fixed by the miners, to within a
 couple of hours, and is the same for everyone who reads the chain.</li>
-<li><strong>It covers the attestations, so it cannot be made ahead of time</strong> by anybody
-without an attestor&#39;s key. Somebody planning to add a destination later
+<li><strong>It covers the approval, so it cannot be made ahead of time</strong> by anybody
+without the co-signer key. Somebody planning to add a destination later
 cannot stamp it today and use its age then, unless they already hold the key.</li>
 <li><strong>An entry with no stamp, a stamp that does not carry the entry and its
-attestations, a stamp output holding money, or a stamp not yet in a block,
-is refused.</strong> If the attestations change, the entry must be stamped again,
+approval, a stamp output holding money, or a stamp not yet in a block,
+is refused.</strong> If the approval changes, the entry must be stamped again,
 and its age starts again.</li>
 <li><strong>A block&#39;s clock can run up to two hours fast</strong>, so a stamp can look a
 little younger than it is, never older: it can only make a destination wait
@@ -171,7 +177,7 @@ second proposal to the same destination stamps nothing.</li>
 </ul>
 <p>Until 17 November 2026 the age was counted from <code>firstSeen</code>, a date recorded on
 the entry by whoever added it. Before that, the code had fallen back to <code>added</code>
-whenever <code>firstSeen</code> was missing. Both handed an attestor precisely the
+whenever <code>firstSeen</code> was missing. Both handed whoever wrote the list precisely the
 backdating the waiting period exists to prevent: add an address this morning,
 write last month&#39;s date beside it, name it in a proposal this afternoon.
 Entries written before then may still carry a <code>firstSeen</code>; it is ignored.</p>
@@ -193,34 +199,21 @@ This is one of the places where the co-signer&#39;s refusal is doing real work.<
 <ol>
 <li>The hash chain is intact from entry 1 to the head of the list.</li>
 <li>There is an <code>add</code> entry for the destination.</li>
-<li>Its attestations meet the threshold and every one verifies.</li>
+<li>It is approved by this Crowdlock&#39;s co-signer key, one not retired when it was
+stamped, and every signature on it verifies.</li>
 <li>The entry&#39;s stamp is in a block at least the waiting period
 (<code>minimum_age_days</code>) before the proposal opened.</li>
 <li>There is no later <code>revoke</code> entry for that address.</li>
 </ol>
 <p>Any check failing means the commitment is not completed. All five are mechanical;
 none is a judgement call.</p>
-<p><strong>All five now run in code.</strong> <code>destinationIsPermitted</code> in <code>method/lock/commitment.mjs</code>
-performs them, and <code>verifyCommitment</code> calls it on every commitment. Until
-26 October only three did: nothing verified an attestation signature anywhere
-in the project, so a list could have been edited freely and still read as
-attested. The specification described the check; no code performed it, and a
-check nobody performs is a comment.</p>
-<p>Three rules in particular, learned from writing it:</p>
-<ul>
-<li><strong>Every signer must be a listed attestor.</strong> A real signature from somebody
-who is not on the list is still somebody who is not on the list.</li>
-<li><strong>Two signatures from the same attestor count once.</strong> Otherwise a single
-attestor meets any threshold alone, and the threshold means nothing.</li>
-<li><strong>A threshold higher than the number of attestors is a broken list</strong>, not a
-safe one, and is refused rather than treated as unsatisfiable.</li>
-</ul>
-<p>A commitment handed a destinations list with no attestor set is refused
-outright rather than checked for age alone. A list nobody vouches for is the
-attack this section exists to stop, and silently checking a weaker rule is how
-that attack would have succeeded.</p>
-<p>Attestor addresses carry the prefix of the network the instance runs on, so a
-testnet attestation is checked against testnet rules. Checking it against
+<p><strong>All five run in code</strong>: <code>destinationIsPermitted</code> in <code>method/lock/commitment.mjs</code>
+performs them, and <code>verifyCommitment</code> calls it on every commitment. The same rules
+are in <code>method/js/proposals.mjs</code> for phones and browsers, held to the same answers
+by the tests. A list handed over with nobody named to approve it is refused
+outright, not checked for age alone.</p>
+<p>The approving address carries the prefix of the network the instance runs on, so a
+testnet approval is checked against testnet rules. Checking it against
 mainnet derives a different address and reports, misleadingly, that the
 signature belongs to somebody else.</p>
 <h2 id="verifying-the-list-yourself">Verifying the list yourself</h2>
@@ -228,19 +221,19 @@ signature belongs to somebody else.</p>
 <ol>
 <li>Rebuild each entry&#39;s canonical line from the fields, including this
 instance&#39;s declaration hash. <strong>Every entry&#39;s <code>instance</code> must be this
-Crowdlock&#39;s declaration hash</strong>: an entry attested for another Crowdlock is
-not an entry of this list, even if the same attestor signed it.</li>
+Crowdlock&#39;s declaration hash</strong>: an entry approved for another Crowdlock is
+not an entry of this list, even if the same key signed it.</li>
 <li>Hash it, and confirm the next entry&#39;s <code>prev</code> matches.</li>
-<li>Verify each attestation against the attestor addresses of the keys the
+<li>Verify each approval against the addresses of the co-signer keys the
 Crowdlock&#39;s file names, using the same verifier the register uses.</li>
 <li>Check each entry&#39;s stamp on the chain (&quot;The waiting period&quot;): that block, not
 the date written in <code>added</code>, is how old it is.</li>
 </ol>
-<p>A list whose chain breaks, or whose attestations do not verify, is not to be
+<p>A list whose chain breaks, or whose approvals do not verify, is not to be
 relied on and no commitment should be completed against it.</p>
 <h2 id="what-this-does-not-protect-against">What this does not protect against</h2>
 <p><strong>A legitimate destination that is the wrong one.</strong> If an address is genuinely
-attested and genuinely waited out its waiting period, this document is satisfied
+approved and genuinely waited out its waiting period, this document is satisfied
 even if the purchase behind it is a bad idea. Nothing here judges whether a
 purchase is worth making. That is what the absence of commitments is for.</p>
 <p><strong>Routine small spends are the worse target, not the purchase.</strong> Nobody is going

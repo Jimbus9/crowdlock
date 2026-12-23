@@ -265,8 +265,8 @@ export async function saveSeenKeys(url: string, keys: string[]): Promise<void> {
   await SecureStore.setItemAsync(SEEN_KEYS, JSON.stringify(all));
 }
 
-// A Crowdlock's destination rules as this phone last saw them: its attestors,
-// how many must attest, its waiting period, and its destinations list (see
+// A Crowdlock's destination rules as this phone last saw them: its
+// destinations list, its waiting period, its fee limit and targets (see
 // rulesOf in src/crowdlocks.mjs). Not secret. A change is what makes somebody
 // look before committing or co-signing.
 const SEEN_RULES = "crowdlock.seenrules.v1";

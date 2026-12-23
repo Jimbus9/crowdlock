@@ -81,7 +81,7 @@ Said plainly, so that nobody adopts it for the wrong job:
 - **Speed.** A proposal takes weeks by design and settlement is paced across
   days. It cannot react to an opportunity that closes on Friday.
 - **Vague goals.** It needs an identifiable seller, a price, and an address that
-  can be published and attested in advance. "Fund our campaign" does not fit.
+  can be published in advance. "Fund our campaign" does not fit.
 - **Anybody who might need their money back on demand.** A lock is a lock.
 - **A trickle rather than a target.** Crowdlock funds something with a price: a
   stake, a building, a year's costs written as a figure and a date. It has no
@@ -135,12 +135,9 @@ one.
 | `cosigner_retired` | *Optional.* For each older co-signer key, the time (Unix seconds) it stopped being the one new locks use. A lock first paid after that, naming it, doesn't count. The app and the command-line tool write it when a key is changed, and never change it | Written with its next revision |
 | `gathering_window_max_days` | Longest a proposal may gather; each proposal chooses within it. Your choice; we recommend 28, long enough to reach supporters who only look now and then | 28 |
 | `settlement_window_max_days` | Longest settlement may take after that. Your choice; we recommend 14, room to pace the sending | 14 |
-| `destination_wait_days` | How long a destination must be public before a proposal may name it. Your choice; we recommend at least 7 on real bitcoin. A test copy may use 0 | 7 |
-| `attestor_keys` | Who attests destinations. **Never a co-signer's key** | **Not yet chosen** — an empty list |
-| `attestor_threshold` | How many attestations an entry needs | 1 |
+| `destination_wait_days` | How long a destination must be public before a proposal may name it. Your choice; we recommend at least 7 on real bitcoin. A test Crowdlock may use 0 | 7 |
 | `max_commitment_fee` | Fee cap on a commitment, as a fraction of the amount committed. At most 0.05 | 0.02 |
-| `register` | The names of the registrations and destinations files. Needed by the format; used only if a website keeps a spare copy of the members' records, which phones may read. Each record is checked, so a copy can be old but can't lie | `registrations.json`, `destinations.json` |
-| `chain_api` | Where the register reads balances from. Anybody can swap in their own | mempool.space |
+| `register` | *Optional.* Where a website of yours keeps a spare copy of the members' records, as `{ "registrations": "registrations.json" }`. Phones may read it. Each record is checked, so a copy can be old but can't lie | `registrations.json` |
 | `disclaimer` | Optional. Shown on your register page | Not affiliated with Liverpool FC |
 | `relays` | One to ten public Nostr relays: where the signed rules live, and where members post registrations, locks and commitments. No endpoint, account or key in the path | Five |
 | `spare_relays` | Optional. More relays, read as well, and published in advance so nobody picks a replacement on the day | Three |
@@ -189,7 +186,7 @@ members on hardware wallets cannot lock — nobody else is affected.
 wallet's own key, and a lock refuses a co-signer that is its owner.
 
 What the key can do: add the second signature to commitments members have
-already signed, to destinations already attested — nothing else. It cannot
+already signed, to destinations on its list, and sign the rules, that list and the proposals — nothing else. It cannot
 take or keep anybody's money. Lose it and no purchase can happen, but every
 lock still goes home on its date. Signing, when a proposal is funded, can be
 done with the app or the command-line tool, or by any program that signs, because commitments are standard partially signed
@@ -214,7 +211,7 @@ the last column is the code it calls.
 | Commit | `commit` | | `buildCommitment` in `app/src/wallet/commitments.mjs` |
 | Make a co-signer key | `key` | `method/cosigner/generate.mjs`, Sparrow or Electrum | |
 | Start one, change its rules | `start`, `rules` | | `buildCrowdlock` in `app/src/start.mjs`, `rulesWithSettings` in `app/src/crowdlocks.mjs` |
-| Add an attestor, a destination, a co-signer key, a declaration version | `attestor`, `destination`, `cosigner`, `version` | An attestor may sign in any wallet and give the tool the signature | The `rulesWith…` functions in `app/src/crowdlocks.mjs`, and `signFileWith` |
+| Add a destination, a co-signer key, a declaration version | `destination`, `cosigner`, `version` | | The `rulesWith…` functions in `app/src/crowdlocks.mjs`, and `signFileWith` |
 | Publish a proposal, complete it, or declare it dead | `propose`, `complete`, `dead` | | `app/src/cosigning.mjs` |
 
 Two limits, said plainly. **Committing and taking a lock home need the wallet's
@@ -258,7 +255,7 @@ network's own clock, the median time of the eleven blocks before the spending
 block, not that block's timestamp, which its miner chooses; a lock whose
 clock can't be read is reported as not checked, never as clean. So the register page and the app
 list every lock opened before its date that sent any of its money somewhere
-other than a destination the co-signer could pay at that moment (attested,
+other than a destination the co-signer could pay at that moment (approved,
 stamped and past its waiting period), back into the same lock or a lock of the
 same owner on the register, or out as more fee than a commitment may leave.
 It is read straight from the chain, the whole of each lock's history
@@ -328,7 +325,7 @@ One app can carry as many Crowdlocks as people add. Three rules keep them apart:
 This is not decoration. **Every signature in the method is made over a statement
 containing that hash**, so a signature cannot be lifted out of one instance and
 replayed into another. A registration proves agreement to *your* declaration, and
-a destination attestation attests an entry in *your* list.
+a destination approval approves an entry in *your* list.
 
 Two instances that copied the same parameters but wrote different declarations
 remain cryptographically separate, with no coordination and no registry of
@@ -386,7 +383,7 @@ title, its version, its fingerprint. The English around those is a protocol
 constant, like the `|` between fields or the `sha256:` prefix, and it is no more
 translatable than they are. Translate the first sentence and every member's
 signature stops verifying; translate the second and your destinations list can
-no longer be shown to be attested.
+no longer be shown to be approved.
 
 This is an uncomfortable rule and it is worth being straight about why it
 stands. A signed statement has to be reproducible byte for byte by anyone
@@ -425,8 +422,10 @@ Offered because it is cheaper to read than to rediscover:
   (Lapsed money is the exception we chose: the counted total already falls when
   a lock lapses, so nothing is hidden, and a second figure of uncommitted money
   reads as inflation. See the counting rule.)
-- **Separate the key that approves a destination from the key that spends to
-  it.** One compromise should not be able to deliver both halves.
+- **Have several co-signers as soon as there are several people.** One key that
+  signs the rules, the destinations and the purchases is one thing to steal. A
+  second key held by the same person, for a job the first can hand itself, is not
+  a second person: we built that, and took it out.
 - **Ask people whether they would contribute before building any of this.** We
   have still not done it. It remains the cheapest and most important untested
   assumption in the whole project, and we would be further along if we had

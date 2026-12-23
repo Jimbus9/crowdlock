@@ -4,7 +4,7 @@
 //
 // Run: node start.test.mjs
 
-import { buildCrowdlock, declarationSkeleton, NO_RETURNS, slugify } from "../src/start.mjs";
+import { buildCrowdlock, declarationSkeleton, NO_RETURNS } from "../src/start.mjs";
 import { rulesWithCosignerKey } from "../src/crowdlocks.mjs";
 import { checkCrowdlock, membershipStatement } from "../../method/js/crowdlock.mjs";
 import { accountFromWords, cosignerFromWords, newWords, signStatement, lockRecordFor } from "../src/wallet/core.mjs";
@@ -21,11 +21,9 @@ check("It comes from the same backup words, on its own path", co.path === "m/84'
 check("…and is never the member key", co.publicKey.slice(2) !== member.publicKey.slice(2));
 
 rule("WHAT A FOUNDER TYPES");
-const site = "https://somefan.github.io/the-pub-fund/";
 const base = {
   name: "The Pub Fund", about: "Regulars buying the Red Lion so it stays a pub for good.", title: "THE RED LION DECLARATION",
-  network: "mainnet", minimumSats: 100000, cosignerPubkey: "0330d54fd0dd420a6e5f8d3624f5f3482cae350f79d5f0753bf5beef9c2d91af3c", testCosignerPubkey: co.publicKey,
-  siteBase: site, today: "2026-11-01",
+  network: "mainnet", minimumSats: 100000, cosignerPubkey: "0330d54fd0dd420a6e5f8d3624f5f3482cae350f79d5f0753bf5beef9c2d91af3c",
 };
 const filled = declarationSkeleton("THE RED LION DECLARATION").replace(/\[Write it here[^\]]*\]/, "We are buying the Red Lion so that it stays a pub, owned by nobody who can sell it.");
 
@@ -39,54 +37,30 @@ r = buildCrowdlock({ ...base, declarationText: filled, cosignerPubkey: "not a ke
 check("Real bitcoin without a proper co-signer key is refused", !r.ok && r.problems.some((p) => p.includes("co-signer")));
 {
   const own = buildCrowdlock({ ...base, declarationText: filled, waitDays: 3, gatherDays: 5, settleDays: 2 });
-  const rc = own.ok && JSON.parse(own.files["crowdlocks/the-pub-fund.json"]);
-  const tc = own.ok && JSON.parse(own.files["crowdlocks/the-pub-fund-test.json"]);
-  check("The founder's own waiting, gathering and settling limits go into the file (the test copy waits none)",
-    rc && rc.destination_wait_days === 3 && rc.gathering_window_max_days === 5 && rc.settlement_window_max_days === 2
-      && tc.destination_wait_days === 0 && tc.gathering_window_max_days === 5, JSON.stringify(own.problems ?? ""));
-  const dflt = buildCrowdlock({ ...base, declarationText: filled });
-  const dc = JSON.parse(dflt.files["crowdlocks/the-pub-fund.json"]);
-  check("…and left alone, they are the recommended 7, 28 and 14", dc.destination_wait_days === 7 && dc.gathering_window_max_days === 28 && dc.settlement_window_max_days === 14);
+  check("The founder's own waiting, gathering and settling limits go into the file",
+    own.ok && own.file.destination_wait_days === 3 && own.file.gathering_window_max_days === 5 && own.file.settlement_window_max_days === 2, JSON.stringify(own.problems ?? ""));
+  const dflt = buildCrowdlock({ ...base, declarationText: filled }).file;
+  check("…and left alone, they are the recommended 7, 28 and 14", dflt.destination_wait_days === 7 && dflt.gathering_window_max_days === 28 && dflt.settlement_window_max_days === 14);
   r = buildCrowdlock({ ...base, declarationText: filled, settleDays: 0 });
   check("A settling limit of no days is refused", !r.ok && r.problems.some((p) => p.includes("settling")));
 }
-check("Names become safe file names", slugify("The Pub Fund — Red Lion!") === "the-pub-fund-red-lion" && slugify("") === "crowdlock");
 
 rule("WHAT IT BUILDS");
 const real = buildCrowdlock({ ...base, declarationText: filled });
-check("A real-bitcoin Crowdlock is built, with a test copy beside it", real.ok && real.fingerprints.length === 2, real.ok ? real.slug : real.problems.join("; "));
-const files = real.files;
-const built = (name) => {
-  const crowdlock = JSON.parse(files[name]);
-  const r = checkCrowdlock(crowdlock, { declarationText: files[crowdlock.declaration.file] });
-  return { ok: r.ok, problems: r.problems, crowdlock, statement: membershipStatement(crowdlock) };
-};
-const realLoaded = built(`crowdlocks/${real.slug}.json`);
-check("The real Crowdlock passes every check applied to anybody's", realLoaded.ok && realLoaded.crowdlock.network === "mainnet", realLoaded.problems.join("; "));
-const testLoaded = built(`crowdlocks/${real.slug}-test.json`);
-check("So does its test copy, on testnet4 with the phone's co-signer key",
-  testLoaded.ok && testLoaded.crowdlock.network === "testnet4" && testLoaded.crowdlock.cosigner_keys[0] === co.publicKey, testLoaded.problems.join("; "));
-check("The two have different fingerprints, so no signature can cross", realLoaded.crowdlock.declaration.sha256 !== testLoaded.crowdlock.declaration.sha256);
-check("Both name relays and spares",
-  [realLoaded, testLoaded].every((l) => l.crowdlock.relays.length === 5 && l.crowdlock.spare_relays.length === 3));
-check("Both start with a 2% fee limit", [realLoaded, testLoaded].every((l) => l.crowdlock.max_commitment_fee === 0.02));
-check("Nothing else is built: no inbox, no front page, no workflow", Object.keys(files).every((f) => /^(crowdlocks|test)\/|^(declaration\.txt|registrations\.json|destinations\.json)$/.test(f)), Object.keys(files).join(" "));
-const testOnly = buildCrowdlock({ ...base, network: "testnet4", cosignerPubkey: undefined, declarationText: filled });
-check("A test-only Crowdlock is just the test copy", testOnly.ok && testOnly.fingerprints.length === 1 && !("registrations.json" in testOnly.files));
-const realOnly = buildCrowdlock({ ...base, declarationText: filled, testCopy: false, testCosignerPubkey: "" });
-check("A real-bitcoin Crowdlock can be made with no test copy: one Crowdlock, one link, nothing under test/",
-  realOnly.ok && realOnly.fingerprints.length === 1 && realOnly.fingerprints[0].network === "mainnet" && realOnly.links.length === 1
-  && !Object.keys(realOnly.files).some((f) => f.startsWith("test/") || f.endsWith("-test.json"))
-  && realOnly.files[`crowdlocks/${realOnly.slug}.json`] === files[`crowdlocks/${real.slug}.json`],
-  realOnly.ok ? "" : realOnly.problems.join("; "));
-check("…and a test copy that is asked for still needs its key", !buildCrowdlock({ ...base, declarationText: filled, testCosignerPubkey: "" }).ok);
+const test = buildCrowdlock({ ...base, network: "testnet4", cosignerPubkey: co.publicKey, declarationText: filled });
+const passes = (b) => b.ok && checkCrowdlock(b.file, { declarationText: b.declarationText }).ok;
+check("On real bitcoin: one Crowdlock, which passes every check applied to anybody's", passes(real) && real.file.network === "mainnet" && real.declarationText.trim() === filled.trim(), real.problems?.join("; "));
+check("So does one on test bitcoin, with no wait for a destination", passes(test) && test.file.network === "testnet4" && test.file.cosigner_keys[0] === co.publicKey && test.file.destination_wait_days === 0, test.problems?.join("; "));
+check("…whose declaration says it is a test, so no signature can cross", test.declarationText.startsWith("TEST ONLY") && real.file.declaration.sha256 !== test.file.declaration.sha256);
+check("Both name relays and spares, and start with a 2% fee limit", [real, test].every((b) => b.file.relays.length === 5 && b.file.spare_relays.length === 3 && b.file.max_commitment_fee === 0.02));
+check("Neither names a website's files, an explorer or an attestor: nothing reads them", [real, test].every((b) => ["register", "chain_api", "attestor_keys", "attestor_threshold"].every((k) => !(k in b.file))));
 
 rule("THE METHOD'S OWN CODE TAKES ITS FIRST MEMBER AND LOCK");
 const { recordEventTemplate, recordFromEvent } = await import("../../method/js/records.mjs");
 const { rebuildRegister } = await import("../../method/js/rebuild.mjs");
 const { finalizeEvent, generateSecretKey, verifyEvent } = await import("nostr-tools/pure");
-const t = testLoaded.crowdlock;
-const signature = signStatement(member, testLoaded.statement);
+const t = test.file;
+const signature = signStatement(member, membershipStatement(t));
 const event = finalizeEvent(recordEventTemplate({ type: "join", address: member.address, signature }, t.declaration.sha256, 1800000000), generateSecretKey());
 check("A posted record is a valid Nostr event, which relays require", verifyEvent(event));
 check("…and one labelled for another Crowdlock is not read as this one's", recordFromEvent(event, "f".repeat(64)) === null);
@@ -122,19 +96,18 @@ rule("CO-SIGNER XPUBS, FOR HARDWARE WALLETS");
   const tp = xpubForNetwork(XP, "testnet4");
   check("The same xpub rewritten for test networks (tpub) stands for the same key, and converts back",
     tp.startsWith("tpub") && keyFromXpub(tp) === KEY && xpubForNetwork(tp, "mainnet") === XP);
-  check("A test copy's phone-made co-signer comes with its tpub", keyFromXpub(cosignerFromWords(words, "testnet4").xpub) === co.publicKey);
+  check("A key made on the phone's test path comes with its tpub", keyFromXpub(cosignerFromWords(words, "testnet4").xpub) === co.publicKey);
   check("Something that isn't an xpub stands for nothing", keyFromXpub(KEY) === null && keyFromXpub("xpub123") === null);
   check("An xpub that stands for one of the keys passes", checkCosignerXpubs({ cosigner_keys: [KEY], cosigner_xpubs: [XP] }).ok);
   const wrong = checkCosignerXpubs({ cosigner_keys: [co.publicKey], cosigner_xpubs: [XP] });
   check("An xpub for a key that isn't listed is refused — a hardware wallet would build a lock nobody counts", !wrong.ok && wrong.problems[0].includes("not one of"));
 
-  const withX = buildCrowdlock({ ...base, declarationText: filled, cosignerPubkey: XP, testCosignerPubkey: cosignerFromWords(words, "testnet4").xpub });
-  const rf = JSON.parse(withX.files[`crowdlocks/${real.slug}.json`]), tf = JSON.parse(withX.files[`crowdlocks/${real.slug}-test.json`]);
+  const withX = buildCrowdlock({ ...base, declarationText: filled, cosignerPubkey: XP }), rf = withX.file;
   check("Starting a Crowdlock with an xpub publishes the key and the xpub together",
-    withX.ok && rf.cosigner_keys[0] === KEY && rf.cosigner_xpubs[0] === XP && tf.cosigner_keys[0] === co.publicKey && tf.cosigner_xpubs[0].startsWith("tpub"));
+    withX.ok && rf.cosigner_keys[0] === KEY && rf.cosigner_xpubs[0] === XP);
 
   // Adding one to signed rules (the same rules the app signs as the next revision).
-  const plain = { ...JSON.parse(real.files[`crowdlocks/${real.slug}.json`]), cosigner_keys: [KEY] };
+  const plain = { ...real.file, cosigner_keys: [KEY] };
   const no = (...a) => { try { rulesWithCosignerKey(...a); return ""; } catch (e) { return e.message; } };
   const onlyX = rulesWithCosignerKey(plain, KEY, XP);
   check("An xpub for a key already there is added on its own, the keys unchanged", onlyX.cosigner_keys.join() === KEY && onlyX.cosigner_xpubs.join() === XP);

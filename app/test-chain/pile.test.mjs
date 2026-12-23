@@ -6,11 +6,11 @@
 
 import { readFileSync } from "node:fs";
 import { Transaction, address as baddress } from "bitcoinjs-lib";
-import { newWords, accountFromWords, newCosignerWords, cosignerKeyFromWords, signStatement, lockFor, buildCommitment, checkCommitment, commitmentPayment, commitmentTxid,
+import { newWords, accountFromWords, approveDestination, newCosignerWords, cosignerKeyFromWords, signStatement, lockFor, buildCommitment, checkCommitment, commitmentPayment, commitmentTxid,
   commitmentsToComplete, signedByOwners, completeAndSend, NETWORKS } from "../src/wallet/core.mjs";
 import { readPile, planFor } from "../../method/js/pile.mjs";
 import { membershipStatement } from "../../method/js/crowdlock.mjs";
-import { nextDestination, attestationStatement, stampScript } from "../../method/js/proposals.mjs";
+import { nextDestination, stampScript } from "../../method/js/proposals.mjs";
 import { readBack } from "../../method/js/readback.mjs";
 
 let failures = 0;
@@ -18,9 +18,9 @@ const check = (what, ok, detail = "") => { if (!ok) failures++; console.log(`${o
 
 const NET = "testnet4", net = NETWORKS[NET].network;
 const coWords = newCosignerWords(), coKey = cosignerKeyFromWords(coWords).publicKey;
-const owner = accountFromWords(newWords(), NET), stranger = accountFromWords(newWords(), NET), attestor = accountFromWords(newWords(), NET), seller = accountFromWords(newWords(), NET);
+const owner = accountFromWords(newWords(), NET), stranger = accountFromWords(newWords(), NET), seller = accountFromWords(newWords(), NET);
 const base = JSON.parse(readFileSync(new URL("../../crowdlocks/kop-fund-testnet4.json", import.meta.url)));
-const crowdlock = { ...base, cosigner_keys: [coKey], attestor_keys: [attestor.publicKey], attestor_threshold: 1, destination_wait_days: 0, max_commitment_fee: 0.02 };
+const crowdlock = { ...base, cosigner_keys: [coKey], destination_wait_days: 0, max_commitment_fee: 0.02 };
 const day = 86400, now = Math.floor(Date.now() / 1000), iso = (t) => new Date(t * 1000).toISOString().replace(".000Z", "Z");
 
 // The chain.
@@ -46,11 +46,12 @@ const chain = {
 let salt = 0;
 const fund = (address, value) => { const t = new Transaction(); t.version = 2; t.addInput(Buffer.alloc(32, ++salt % 256), salt); t.addOutput(baddress.toOutputScript(address, net), BigInt(value)); return { txid: put(t), vout: 0, value, confirmed: true }; };
 
-// The Crowdlock: a member with locks, an attested destination, a proposal.
+// The Crowdlock: a member with locks, an approved destination, a proposal.
 const list = { instance: crowdlock.declaration.sha256, entries: [] };
-const { entry } = nextDestination(list, { address: seller.address, text: "the seller" });
-entry.attestations = [{ address: attestor.address, signature: signStatement(attestor, attestationStatement(entry)) }];
-{ const t = new Transaction(); t.version = 2; t.addInput(Buffer.alloc(32, 9), 9); t.addOutput(Buffer.from(stampScript(entry), "hex"), 0n); entry.stamp = put(t); }
+const { entry: drawn } = nextDestination(list, { address: seller.address, text: "the seller" });
+let stampN = 9;
+const stamped = (e) => { const t = new Transaction(); t.version = 2; t.addInput(Buffer.alloc(32, 9), stampN++); t.addOutput(Buffer.from(stampScript(e), "hex"), 0n); return { ...e, stamp: put(t) }; };
+const entry = stamped(approveDestination({ words: coWords, crowdlock, entry: drawn }));
 const destinations = { ...list, entries: [entry] };
 const proposal = { hash: "ab".repeat(32), destination: seller.address, opens: iso(now - 3 * day), closes: iso(now - day), settles_by: iso(now + 10 * day), target: { sats: 100000 } };
 const T0 = now - 2 * day;
@@ -127,6 +128,9 @@ check("…and they cost the explorer one question about the lock's coins, not 40
   const newWords_ = newCosignerWords(), newKey = cosignerKeyFromWords(newWords_).publicKey;
   const retired = now - 20 * day;
   const changed = { ...crowdlock, cosigner_keys: [coKey, newKey], cosigner_retired: { [coKey]: retired } };
+  // Its destination was approved by the key now in use: the old one, retired
+  // before the stamp, could not.
+  const destinations = { ...list, entries: [stamped(approveDestination({ words: newWords_, crowdlock: changed, entry: drawn }))] };
   const a = lockOf(501), b = lockFor({ account: owner, cosignerPubkey: newKey, locktime: now + 300 * day + 502 });
   register.locks.push(regLock(a), regLock(b));
   const commitWith = async (l, v) => (await buildCommitment({ account: owner, chain, lock: l, coin: fund(l.address, v), proposalHash: proposal.hash, destination: proposal.destination, amount: "all", feeRate: 1, maxFee: 0.02 })).record;

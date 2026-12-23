@@ -41,7 +41,7 @@
 <li><strong>The payment now names its proposal</strong>, in a last output that carries no money. In version 1 the proposal was named only beside the payment, outside what the owner signed, so a commitment could be relabelled for any other proposal paying the same address, including one published long after the first had failed.</li>
 <li><strong>Five more things are checked</strong>, all of them things that would keep a payment off the network: the transaction&#39;s version, the input&#39;s sequence number, a high-S signature, an output too small to be passed on, and a fee too low to be passed on.</li>
 <li><strong>One coin counts once per proposal</strong> was already the rule; the app and The Kop Fund&#39;s website now apply it.</li>
-<li><strong>The destinations list is checked against the Crowdlock&#39;s own file</strong>: its attestors are the ones that file names, and every entry must carry that Crowdlock&#39;s fingerprint.</li>
+<li><strong>The destinations list is checked against the Crowdlock&#39;s own file</strong>: its approval must be by a key that file names (since 23 December 2026, the co-signer key; attestor keys before), and every entry must carry that Crowdlock&#39;s fingerprint.</li>
 </ul>
 <p>No real commitment had been made under version 1. A version-1 commitment does not verify under version 2.</p>
 <p><strong>17 November 2026, later.</strong> A second review found that a pile counted money that was not committed. Two checks are added, in every checker: <strong>the coin must have confirmed</strong>, and <strong>the lock must stay shut until the proposal&#39;s settling ends</strong> (<code>settles_by</code>). An unconfirmed coin can be replaced by its sender and vanish; a lock that opens sooner can be taken home by its owner alone, even after the co-signer has completed the commitment. The format itself is unchanged.</p>
@@ -155,8 +155,8 @@ signature with a high one.</li>
 no waiting period.</strong></li>
 <li><strong>The last output names this proposal</strong>, as above, and holds nothing.
 <strong>Output 0 pays the proposal&#39;s destination</strong>, and that destination is on the
-Crowdlock&#39;s published destinations list, attested by the attestors the
-Crowdlock&#39;s own file names, aged and not revoked — see the destinations
+Crowdlock&#39;s published destinations list, approved by the
+Crowdlock&#39;s own co-signer key, aged and not revoked — see the destinations
 format. Output 0 holds at least what the network will pass on for an output
 of its kind (294 sats to an ordinary segwit address).</li>
 <li><strong>If there are three outputs</strong>, output 1 pays a lock re-derived from the same
@@ -248,8 +248,8 @@ that has not waited out its waiting period, a revoked one, a declared locktime, 
 absurd fee, a remainder output that would smuggle coins out of the lock, and
 everything version 2 added: a commitment relabelled for another proposal, one
 with a waiting period or an unusual version, a high-S signature, outputs and a
-fee too small to be passed on, a list attested by somebody the Crowdlock&#39;s file
-does not name, and an entry attested for another Crowdlock.</p>
+fee too small to be passed on, a list approved by somebody the Crowdlock&#39;s file
+does not name, and an entry approved for another Crowdlock.</p>
 <p>The app&#39;s own builder and checker are in <code>app/src/wallet/core.mjs</code>, held to the
 reference checker&#39;s verdicts by <code>app/test-chain/wallet.test.mjs</code>, which also
 mines a commitment on a private chain.</p>

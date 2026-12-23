@@ -43,7 +43,7 @@ const sha256 = (buf) => createHash("sha256").update(buf).digest();
  * The canonical line that gets hashed and signed. One per entry.
  *
  * `instance` is the SHA-256 of this instance's declaration. It is in the line
- * so that an attestation signed for one instance cannot verify against another
+ * so that an approval signed for one instance cannot verify against another
  * — anybody may copy these documents, and several instances may run at once.
  */
 export function destinationLine({ instance, index, op, address, text, added, prev }) {
@@ -66,33 +66,11 @@ export function attestationStatement(entry) {
 }
 
 /**
- * Are an entry's attestations real, and are there enough of them?
- *
- * The destinations list is the only thing standing between a supporter and
- * sending money to an address somebody inserted. Its protection is entirely
- * the signatures on each entry — so for a long time this project had the
- * weakest possible version of that protection: entries carried attestations,
- * the specification described how they were signed, and no code ever checked
- * one. A list could have been edited freely and still read as attested.
- *
- * Each attestation is a Bitcoin Signed Message over attestationStatement(),
- * which carries the entry's hash, which carries the instance. So a signature
- * cannot be moved to another entry, another list, or another instance.
- *
- * Three things are required, and the second is the one that is easy to miss:
- * every signature must verify; every signer must be a listed attestor; and
- * two signatures from the SAME attestor count once, or a single attestor
- * could meet any threshold alone.
- *
- * Returns { ok, reason, signers } — `signers` being the distinct attestors
- * whose signatures verified.
- */
-/**
  * A destination's stamp on the chain (spec/destinations-format.md, "The
  * waiting period"): a payment whose OP_RETURN output carries the hash of the
- * entry and its attestations. The block it is in dates the entry, and nobody
- * can backdate a block. Covering the attestations means nobody without an
- * attestor's key can stamp an entry ahead of time.
+ * entry and the co-signer's approval of it. The block it is in dates the
+ * entry, and nobody can backdate a block. Covering the approval means nobody
+ * without the co-signer key can stamp an entry ahead of time.
  */
 export function stampLine(entry) {
   return [destinationHash(entry), ...(entry.attestations ?? []).map((a) => `${a.address}:${a.signature}`)].join("|");
@@ -117,7 +95,7 @@ export function stampedAt(entry, tx) {
   if (!tx || tx.txid !== entry.stamp) return { ok: false, at: null, reason: `entry ${entry.index}'s stamp could not be read from the chain` };
   const want = stampScript(entry);
   if (!(tx.vout ?? []).some((o) => o?.scriptpubkey === want && Number(o?.value) === 0)) {
-    return { ok: false, at: null, reason: `entry ${entry.index}'s stamp is a payment that does not carry this entry and its attestations` };
+    return { ok: false, at: null, reason: `entry ${entry.index}'s stamp is a payment that does not carry this entry and its approval` };
   }
   if (!tx.status?.confirmed || !Number.isInteger(tx.status.block_time)) {
     return { ok: false, at: null, reason: `entry ${entry.index}'s stamp is not in a block yet` };
@@ -125,38 +103,32 @@ export function stampedAt(entry, tx) {
   return { ok: true, at: tx.status.block_time, reason: "" };
 }
 
-export function attestationsAreValid(entry, { attestors = [], threshold = 1, hrp = "bc" } = {}) {
-  if (!Number.isInteger(threshold) || threshold < 1) {
-    return { ok: false, reason: "the threshold must be a positive whole number", signers: [] };
-  }
-  if (attestors.length < threshold) {
-    return { ok: false, reason: `the list names ${attestors.length} attestor(s) but requires ${threshold}`, signers: [] };
-  }
-
+/**
+ * Did this Crowdlock's co-signer key approve this entry?
+ *
+ * The destinations list is the only thing standing between a supporter and
+ * sending money to an address somebody inserted. The approval is a Bitcoin
+ * Signed Message over attestationStatement(), which carries the entry's hash,
+ * which carries the instance: it cannot be moved to another entry, another
+ * list or another instance.
+ *
+ * Every signature on it
+ * must be by one of `approvers` and must verify, and there must be at least
+ * one. A key that has been retired approves nothing stamped more than a day
+ * after (`retired`: address → when, in seconds; `at`: the stamp's block time).
+ */
+export function approvalIsValid(entry, { approvers = [], retired = {}, hrp = "bc", at = null } = {}) {
   const statement = attestationStatement(entry);
-  const permitted = new Set(attestors);
-  const signers = new Set();
-
+  let signed = false;
   for (const a of entry.attestations ?? []) {
     const address = String(a?.address ?? "").trim();
-    if (!permitted.has(address)) {
-      return { ok: false, reason: `entry ${entry.index} is attested by ${address || "nobody"}, who is not a listed attestor`, signers: [...signers] };
-    }
+    if (!approvers.includes(address)) return { ok: false, reason: `entry ${entry.index} is approved by ${address || "nobody"}, which is not this Crowdlock's co-signer key` };
+    if (at !== null && Number.isInteger(retired[address]) && at > retired[address] + 86400) return { ok: false, reason: `entry ${entry.index} was stamped after the co-signer key that approved it was retired` };
     const r = verifyMembership({ address, signature: String(a?.signature ?? ""), message: statement, hrp });
-    if (!r.valid) {
-      return { ok: false, reason: `entry ${entry.index}: ${address}'s attestation does not verify — ${r.reason}`, signers: [...signers] };
-    }
-    signers.add(address);
+    if (!r.valid) return { ok: false, reason: `entry ${entry.index}: ${address}'s approval does not verify — ${r.reason}` };
+    signed = true;
   }
-
-  if (signers.size < threshold) {
-    return {
-      ok: false,
-      reason: `entry ${entry.index} has ${signers.size} valid attestation(s) from distinct attestors, needs ${threshold}`,
-      signers: [...signers],
-    };
-  }
-  return { ok: true, reason: "", signers: [...signers] };
+  return signed ? { ok: true, reason: "" } : { ok: false, reason: `entry ${entry.index} is not approved by the co-signer key` };
 }
 
 /**
@@ -165,7 +137,7 @@ export function attestationsAreValid(entry, { attestors = [], threshold = 1, hrp
  */
 export function chainIsIntact(entries, instance = null) {
   let expected = ZERO_PREV;
-  // Every entry names the Crowdlock it was attested for. Given that
+  // Every entry names the Crowdlock it was approved for. Given that
   // Crowdlock's fingerprint, every entry must name it; without one, they
   // must at least all name the same.
   const wanted = instance ?? entries[0]?.instance;
@@ -188,11 +160,11 @@ export function chainIsIntact(entries, instance = null) {
  * easy attack, so this function is where the effort belongs.
  *
  * An entry's age is counted from its stamp on the chain (stampedAt): the
- * block time of a payment carrying the entry and its attestations. `stamps`
+ * block time of a payment carrying the entry and its approval. `stamps`
  * holds those payments as the explorer describes them, { txid: tx }. It is
- * deliberately NOT the `added` field, which the attestor writes and could set
+ * deliberately NOT the `added` field, which its writer could set
  * to any date they liked, nor any other date written into the file. Either
- * would hand an attestor exactly the backdating the waiting period exists
+ * would hand its writer exactly the backdating the waiting period exists
  * to prevent: add an address today, write last month's date, propose it this
  * afternoon. An entry with no stamp, or one not in a block yet, is refused.
  */
@@ -201,23 +173,22 @@ export function destinationIsPermitted({
   entries,
   opensAt,
   minimumAgeDays = MINIMUM_AGE_DAYS,
-  attestors = null,
-  threshold = null,
+  approvers = null,
+  retired = {},
   hrp = "bc",
   instance = null,
   stamps = {},
 }) {
   // The list must be this Crowdlock's own. Each entry carries the fingerprint
-  // of the Crowdlock it was attested for, and until 17 November 2026 nothing
+  // of the Crowdlock it was approved for, and until 17 November 2026 nothing
   // compared it with the Crowdlock doing the checking: an entry the same
-  // attestor had signed for another Crowdlock passed.
+  // key had signed for another Crowdlock passed.
   if (!/^[0-9a-f]{64}$/.test(String(instance ?? ""))) {
     return { permitted: false, reason: "no Crowdlock fingerprint was supplied, so the list cannot be tied to this Crowdlock" };
   }
-  // And it must be checked for attestation: with no attestor set this used to
-  // check age only.
-  if (!Array.isArray(attestors) || !Number.isInteger(threshold)) {
-    return { permitted: false, reason: "no attestor set was supplied, so the list cannot be checked for attestation" };
+  // And it must be approved, not merely old enough.
+  if (!Array.isArray(approvers)) {
+    return { permitted: false, reason: "no co-signer key was supplied, so the list cannot be checked for approval" };
   }
   const chain = chainIsIntact(entries, instance);
   if (!chain.ok) return { permitted: false, reason: `the list itself is broken: ${chain.reason}` };
@@ -229,14 +200,13 @@ export function destinationIsPermitted({
   const revoked = mine.filter((e) => e.op === "revoke" && e.index > added.index).pop();
   if (revoked) return { permitted: false, reason: `revoked by entry ${revoked.index}` };
 
-  // Attestations are checked on the entry that put this address on the list.
+  // Approval is checked on the entry that put this address on the list.
   // A revocation is believed without them: it can only stop a payment, never
   // allow one, and whoever can write a revocation into the file can stop a
   // payment in simpler ways.
-  const att = attestationsAreValid(added, { attestors, threshold, hrp });
-  if (!att.ok) return { permitted: false, reason: att.reason };
-
   const stamped = stampedAt(added, stamps?.[added.stamp] ?? null);
+  const approved = approvalIsValid(added, { approvers, retired, hrp, at: stamped.at });
+  if (!approved.ok) return { permitted: false, reason: approved.reason };
   if (!stamped.ok) return { permitted: false, reason: stamped.reason };
 
   const opens = Date.parse(opensAt);
@@ -451,7 +421,7 @@ export function verifyCommitment({
   record,                 // { proposal, lock, tx }
   proposal,               // { hash, destination, opensAt, settlesBy }
   destinationEntries = [],
-  destinationRules = null, // { attestors, threshold, instance } — used only when no Crowdlock is given
+  destinationRules = null, // { approvers, instance } — used only when no Crowdlock is given
   destinationStamps = {},  // { txid: tx } — the stamp payments, as an explorer describes them
   utxoValue,              // the value of the coin it spends, which MUST be read from a coin at the lock's own address: the signature is checked against it, and a value taken from any other coin proves nothing about the lock
   coinIsUnspent = null,   // true only for a coin that is confirmed and unspent
@@ -564,39 +534,38 @@ export function verifyCommitment({
   if (canonicalAddress(out0) !== canonicalAddress(proposal.destination)) return fail(`output 0 pays ${out0}, but the proposal names ${proposal.destination}`);
   note("output 0 pays the proposal's destination", true, out0);
 
-  // The attestors and threshold come from the destinations file itself when
-  // one is handed over, so a caller cannot accidentally check the list
-  // against a weaker rule than the list publishes. Passing the entries alone,
-  // with no attestor set, is refused rather than quietly checked for age
-  // only — an unattested list is the attack this is here to stop.
-  //
-  // Given the Crowdlock's file, the attestors are the ones IT names
-  // (attestor_keys), whatever the destinations file says about itself: a
-  // list must not be able to appoint its own attestors.
+  // Given the Crowdlock's file, only its own co-signer keys approve a
+  // destination, whatever a destinations list says about itself. A test
+  // Crowdlock from before 23 December 2026 may still list attestor_keys, and
+  // what they approved stands; on real bitcoin they count for nothing.
+  // Passing entries with nobody named is refused, not checked for age only.
   const hrpHere = network?.bech32 ?? "bc";
+  const at = (k) => memberAddressForOwnerKey(k, hrpHere);
   const rules = crowdlock
-    ? { attestors: (crowdlock.attestor_keys ?? []).map((k) => memberAddressForOwnerKey(k, hrpHere)), threshold: crowdlock.attestor_threshold, instance: crowdlock.declaration?.sha256 }
+    ? {
+      approvers: [...(crowdlock.cosigner_keys ?? []), ...(crowdlock.network !== "mainnet" ? crowdlock.attestor_keys ?? [] : [])].map(at),
+      retired: Object.fromEntries(Object.entries(crowdlock.cosigner_retired ?? {}).map(([k, when]) => [at(k), when])),
+      instance: crowdlock.declaration?.sha256,
+    }
     : (destinationRules ?? {});
-  if (!Array.isArray(rules.attestors) || rules.threshold === undefined) {
-    return fail("no attestor set was supplied, so the destinations list cannot be checked for attestation");
-  }
+  if (!Array.isArray(rules.approvers)) return fail("no co-signer key was supplied, so the destinations list cannot be checked for approval");
   const permitted = destinationIsPermitted({
     address: out0,
     entries: destinationEntries,
     opensAt: proposal.opensAt,
     minimumAgeDays,
-    attestors: rules.attestors,
-    threshold: rules.threshold,
+    approvers: rules.approvers,
+    retired: rules.retired,
     instance: rules.instance,
-    // An attestor's address is written in the prefix of the network this
-    // Crowdlock runs on. Checking a testnet attestation against mainnet
+    // An approver's address is written in the prefix of the network this
+    // Crowdlock runs on. Checking a testnet approval against mainnet
     // rules derives a different address and reports, misleadingly, that the
     // signature belongs to somebody else.
     hrp: hrpHere,
     stamps: destinationStamps,
   });
   if (!permitted.permitted) return fail(`destination not permitted: ${permitted.reason}`);
-  note("destination is attested, on the published list, and stamped long enough ago", true);
+  note("destination is approved, on the published list, and stamped long enough ago", true);
 
   // 7. the remainder, if any, goes back into a lock the owner still cannot escape
   const committedSats = tx.outs[0].value;

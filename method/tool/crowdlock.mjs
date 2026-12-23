@@ -48,7 +48,6 @@ For founders and co-signers
   key                          make a co-signer key
   start                        start a Crowdlock
   rules <link> [changes]       change its rules
-  attestor <link>              add a key that approves destinations
   destination <link>           add an address a purchase may pay
   propose <link>               publish a proposal
   complete <link>              complete a funded proposal and send every payment
@@ -181,9 +180,10 @@ async function open(link) {
  * Sign the next revision of a Crowdlock's rules and post it. If the change makes
  * another key the newest co-signer key, the present one hands over first, so both
  * keys' words are asked for. `before` runs once everything has been agreed and
- * the words are in hand, just before signing.
+ * the words are in hand, just before signing. `words`: the present key's, if the
+ * job has already asked for them.
  */
-async function signInto(c, makeRules, describe, { declarations = {}, before = async () => {} } = {}) {
+async function signInto(c, makeRules, describe, { declarations = {}, before = async () => {}, words: inHand = null } = {}) {
   const fp = c.crowdlock.declaration.sha256;
   const previous = store().files[fp];
   if (!previous || previous.file.revision !== c.signed.revision) throw new Stop("This computer doesn't hold its newest signed rules. Try again.");
@@ -196,7 +196,7 @@ async function signInto(c, makeRules, describe, { declarations = {}, before = as
   say(`\nIt becomes revision ${previous.file.revision + 1}. If you have changed its rules anywhere else in the last few minutes, stop and run this again.`);
   await yes("Sign it and post it for everybody?");
   const next = signerOf(rules), handing = next !== signer;
-  const oldWords = await wordsFor([signer], handing ? "The present co-signer key's words" : undefined);
+  const oldWords = inHand ?? await wordsFor([signer], handing ? "The present co-signer key's words" : undefined);
   const words = handing ? await wordsFor([next], "The new co-signer key's words") : oldWords;
   const make = () => signFileWith({ file: rules, previous, anchor: ANCHORS[fp] ?? store().anchors[fp] ?? signer, declarations: { ...previous.declarations, ...declarations }, words, oldWords: handing ? oldWords : null });
   make(); // it signs and checks, so nothing below can be for nothing
@@ -279,19 +279,17 @@ async function start() {
   const words = await wordsFor(null);
   const key = cosignerKeyFromWords(words);
   const built = buildCrowdlock({
-    name, about, title, declarationText: readFileSync(path, "utf8"), network, minimumSats: Number(minimum), testCopy: false,
-    cosignerPubkey: key.xpub, testCosignerPubkey: key.xpub, siteBase: "https://crowdlock.org/open/", today: new Date().toISOString().slice(0, 10),
+    name, about, title, declarationText: readFileSync(path, "utf8"), network, minimumSats: Number(minimum), cosignerPubkey: key.xpub,
   });
   if (!built.ok) throw new Stop(`It can't be started yet:\n  ${built.problems.join("\n  ")}`);
-  const { slug } = built.fingerprints[0];
-  const file = JSON.parse(built.files[`crowdlocks/${slug}.json`]);
+  const { file, declarationText } = built;
   const fp = file.declaration.sha256, links = signedLinksFor(fp, signerOf(file));
   file.site = links.web;
   say(`\n${file.name}\n  ${file.about}`);
   for (const [, [k, label, , write]] of Object.entries(RULES)) if (k !== "name" && k !== "about") say(`  ${label}: ${write(file[k])}`);
-  say(`  Co-signer key: ${key.publicKey}\n\nThe declaration can never be changed, only followed by a new version. This is what members will sign:\n\n${built.files[file.declaration.file]}`);
+  say(`  Co-signer key: ${key.publicKey}\n\nThe declaration can never be changed, only followed by a new version. This is what members will sign:\n\n${declarationText}`);
   await yes("Sign its rules and post them? It's public straight away, and can't be taken back.");
-  await publish(signFileWith({ file, previous: null, anchor: signerOf(file), declarations: { [fp]: built.files[file.declaration.file] }, words }));
+  await publish(signFileWith({ file, previous: null, anchor: signerOf(file), declarations: { [fp]: declarationText }, words }));
   keep((s) => { s.anchors[fp] = signerOf(file); });
   say(`\nIts link, for everybody:\n  ${links.web}\n\nIn the app:\n  ${links.app}`);
 }

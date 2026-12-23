@@ -18,7 +18,7 @@
 // /address/<lock>/txs, so the register page and the app read it the same way.
 
 import { lockIsGenuine, hrpFor, lockAddress } from "./lockrecord.mjs";
-import { chainIsIntact, attestationsAreValid, stampedAt, attestorsOf } from "./proposals.mjs";
+import { chainIsIntact, approvalIsValid, stampedAt, approversOf } from "./proposals.mjs";
 import { canonicalAddress } from "./verify.mjs";
 
 /**
@@ -36,22 +36,22 @@ export function isCoSigned(vin) {
 /**
  * Was this address a destination the co-signer could pay at time `at`
  * (seconds)? The same checks a commitment gets before it is completed: the
- * list is this Crowdlock's and its chain is intact, the entry is attested by
- * the attestors the Crowdlock's own file names, it is stamped on the chain,
+ * list is this Crowdlock's and its chain is intact, the entry is approved by
+ * the Crowdlock's co-signer key, it is stamped on the chain,
  * and it had waited out the Crowdlock's waiting period by `at`. Not revoked.
  *
  *   context  { crowdlock, stamps, at, hrp }: `stamps` the stamp payments as
  *            the explorer describes them, { txid: tx } (stampsFor in
  *            proposals.mjs). Without the Crowdlock's file nothing is listed.
  *
- * An `add` line alone is not enough: one unattested line would make a
+ * An `add` line alone is not enough: one unapproved line would make a
  * release read as a purchase.
  */
 export function isListedDestination(address, destinations, { crowdlock = null, stamps = {}, at = Infinity, hrp } = {}) {
   const entries = Array.isArray(destinations?.entries) ? destinations.entries : [];
   if (!crowdlock || !entries.length) return false;
-  const rules = attestorsOf(crowdlock, hrp ?? undefined);
-  if (!/^[0-9a-f]{64}$/.test(String(rules.instance ?? "")) || !Number.isInteger(rules.threshold)) return false;
+  const rules = approversOf(crowdlock, hrp ?? undefined);
+  if (!/^[0-9a-f]{64}$/.test(String(rules.instance ?? ""))) return false;
   if (!chainIsIntact(entries, rules.instance).ok) return false;
   const mine = entries.filter((e) => canonicalAddress(e.address) === canonicalAddress(address));
   const added = mine.filter((e) => e.op === "add").pop();
@@ -65,9 +65,8 @@ export function isListedDestination(address, destinations, { crowdlock = null, s
     const s = stampedAt(e, stamps?.[e.stamp] ?? null);
     return !s.ok || s.at <= at;
   })) return false;
-  if (!attestationsAreValid(added, { attestors: rules.attestors, threshold: rules.threshold, hrp: rules.hrp }).ok) return false;
   const stamped = stampedAt(added, stamps?.[added.stamp] ?? null);
-  if (!stamped.ok) return false;
+  if (!stamped.ok || !approvalIsValid(added, { ...rules, at: stamped.at }).ok) return false;
   const wait = Number.isInteger(crowdlock.destination_wait_days) ? crowdlock.destination_wait_days : 0;
   return at - stamped.at >= wait * 86400;
 }

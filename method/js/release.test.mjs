@@ -85,26 +85,24 @@ check("With the clock unread, it is reported as undecided, never as clean", unsu
     clocks[`b${locktime + 300}`] === locktime - 100 && asked.length === 2, asked.join(","));
 }
 
-// A destinations list the way a real one is made: each entry attested by the
-// attestor the Crowdlock's own file names, and stamped on the chain.
+// A destinations list the way a real one is made: each entry approved by the
+// Crowdlock's own co-signer key, and stamped on the chain.
 const INSTANCE = "3a".repeat(32);
-const attestor = ECPair.makeRandom({ network });
-const attHex = Buffer.from(attestor.publicKey).toString("hex");
-const attAddress = memberAddressForOwnerKey(attHex, "bc");
-const crowdlock = { network: "mainnet", cosigner_keys: [cosHex], attestor_keys: [attHex], attestor_threshold: 1,
+const coAddress = memberAddressForOwnerKey(cosHex, "bc");
+const crowdlock = { network: "mainnet", cosigner_keys: [cosHex],
   declaration: { sha256: INSTANCE }, destination_wait_days: 7, max_commitment_fee: 0.01 };
 const sign = async (text) => {
-  const sig = await signAsync(messageHash(text), attestor.privateKey);
+  const sig = await signAsync(messageHash(text), cos.privateKey);
   return Buffer.concat([Buffer.from([31 + sig.recovery]), Buffer.from(sig.toCompactRawBytes())]).toString("base64");
 };
 const stamps = {};
-/** specs: [{ op, address, stampedAt? (seconds), attest? (default true) }] */
+/** specs: [{ op, address, stampedAt? (seconds), approved? (default true) }] */
 async function makeList(specs) {
   const entries = [];
   for (const [i, sp] of specs.entries()) {
     const e = { instance: INSTANCE, index: i + 1, op: sp.op, address: sp.address, text: "t", added: "2029-01-01T00:00:00Z",
       prev: entries.length ? destinationHash(entries[entries.length - 1]) : ZERO_PREV };
-    if (sp.op === "add" && sp.attest !== false) e.attestations = [{ address: attAddress, signature: await sign(attestationStatement(e)) }];
+    if (sp.op === "add" && sp.approved !== false) e.attestations = [{ address: coAddress, signature: await sign(attestationStatement(e)) }];
     if (sp.op === "add" && sp.stampedAt) {
       e.stamp = (i + 1).toString(16).padStart(2, "0").repeat(32);
       stamps[e.stamp] = { txid: e.stamp, status: { confirmed: true, block_time: sp.stampedAt }, vout: [{ scriptpubkey: stampScript(e), value: 0 }] };
@@ -125,6 +123,8 @@ check("With the list empty, as it is today, every co-signed early spend is a rel
 const revoked = await makeList([{ op: "add", address: shop, stampedAt: longAgo }, { op: "revoke", address: shop }]);
 const readded = await makeList([{ op: "add", address: shop, stampedAt: longAgo }, { op: "revoke", address: shop }, { op: "add", address: shop, stampedAt: longAgo }]);
 const listed = (l, at = before) => isListedDestination(shop, l, { crowdlock, stamps, at });
+check("One approved by a key retired before it was stamped doesn't count as listed",
+  !isListedDestination(shop, list, { crowdlock: { ...crowdlock, cosigner_retired: { [cosHex]: longAgo - 2 * 86400 } }, stamps, at: before }));
 check("A revoked destination doesn't count as listed", !listed(revoked) && listed(list));
 check("Re-added after a revocation, it does", listed(readded));
 check("Other addresses' spends in the same history are ignored",
@@ -185,9 +185,9 @@ check("A fee bigger than a commitment may leave: an early release",
   earlyReleases(L, [withOuts([pay(shop, 100000), pay(sameLock, 300000), marker])], ctx).length === 1);
 check("Two markers: an early release (a commitment carries one)",
   earlyReleases(L, [withOuts([pay(shop, 100000), pay(sameLock, 398000), marker, marker])], ctx).length === 1);
-const unattested = { instance: INSTANCE, entries: [{ instance: INSTANCE, index: 1, op: "add", address: elsewhere, text: "t", added: "x", prev: ZERO_PREV }] };
-check("Paid to an address the file lists but nobody attested: an early release",
-  earlyReleases(L, [withOuts([pay(elsewhere, 498000)])], { ...ctx, destinations: unattested }).length === 1);
+const unapproved = { instance: INSTANCE, entries: [{ instance: INSTANCE, index: 1, op: "add", address: elsewhere, text: "t", added: "x", prev: ZERO_PREV }] };
+check("Paid to an address the file lists but the co-signer never approved: an early release",
+  earlyReleases(L, [withOuts([pay(elsewhere, 498000)])], { ...ctx, destinations: unapproved }).length === 1);
 const lateStamp = await makeList([{ op: "add", address: shop, stampedAt: before + 86400 }]);
 check("Paid to a destination stamped only after the payment: an early release",
   earlyReleases(L, [marked(asExplorer(coSignedToShop, before))], { ...ctx, destinations: lateStamp }).length === 1);
@@ -199,7 +199,7 @@ const shouted = await makeList([{ op: "add", address: shop.toUpperCase(), stampe
 check("A destination listed in capital letters is the same destination as the payment's small-letter address",
   earlyReleases(L, [marked(asExplorer(coSignedToShop, before))], { ...ctx, destinations: shouted }).length === 0);
 const unstamped = await makeList([{ op: "add", address: shop }]);
-check("Paid to an attested destination with no stamp: an early release",
+check("Paid to an approved destination with no stamp: an early release",
   earlyReleases(L, [marked(asExplorer(coSignedToShop, before))], { ...ctx, destinations: unstamped }).length === 1);
 check("Without the Crowdlock's own file, nothing counts as listed",
   earlyReleases(L, [marked(asExplorer(coSignedToShop, before))], { destinations: list, stamps }).length === 1);

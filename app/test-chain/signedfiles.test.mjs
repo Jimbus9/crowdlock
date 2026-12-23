@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join, dirname } from "node:path";
 import { newCosignerWords, cosignerKeyFromWords, signFileWith } from "../src/wallet/core.mjs";
-import { loadCrowdlock, connectSignedFiles, ANCHORS, memberSince, memberSinceText, rulesWithProposal, destinationsOf, rulesWithDestinations, idFor, fingerprintOfId, signedTargetOf, signedLinksFor, fileUrlFromOpenLink, rulesWithCosignerKey, rulesWithAttestorKey, rulesWithDeclarationVersion, rulesWithSettings, signedCandidates, originOf, markCopies } from "../src/crowdlocks.mjs";
+import { loadCrowdlock, connectSignedFiles, ANCHORS, memberSince, memberSinceText, rulesWithProposal, destinationsOf, rulesWithDestinations, idFor, fingerprintOfId, signedTargetOf, signedLinksFor, fileUrlFromOpenLink, rulesWithCosignerKey, rulesWithDeclarationVersion, rulesWithSettings, signedCandidates, originOf, markCopies } from "../src/crowdlocks.mjs";
 import { declarationHash, canonicalise } from "../../method/js/crowdlock.mjs";
 import { proposalHash, fieldsOf } from "../../method/js/proposals.mjs";
 
@@ -259,12 +259,6 @@ const handedB = signFileWith({ file: withKeyB2, previous: born, anchor: keyA, de
 reset(); onRelays = [born, handedB]; records = asRelay(recordsFromRegister(realRegister), nowS - 86400); linked[fp] = keyA;
 const afterHandB = await loadCrowdlock(idFor(fp), async () => new Response("", { status: 404 }));
 check("The old key hands over and the new key's revision is taken", afterHandB.ok && afterHandB.signed?.revision === 2 && afterHandB.signed?.signer === keyB, afterHandB.problems?.[0] ?? "");
-
-const noDest = { ...born.file, attestor_keys: [] }; delete noDest.destinations;
-const at1 = rulesWithAttestorKey(noDest, keyA), at2 = rulesWithAttestorKey(at1, keyB), at3 = rulesWithAttestorKey(at2, keyThief);
-check("Attestor keys: a majority is needed (1 of 1, 2 of 2, 2 of 3)", at1.attestor_threshold === 1 && at2.attestor_threshold === 2 && at3.attestor_threshold === 2);
-let lateAtt = ""; try { rulesWithAttestorKey({ ...noDest, destinations: { entries: [{}] } }, keyB); } catch (e) { lateAtt = e.message; }
-check("…and none can be added once destinations exist", /already has entries/.test(lateAtt));
 
 const v2Text = canonicalise(declarations[base.declaration.sha256] + "\nA new line for the test.\n");
 const v2Sha = declarationHash(v2Text);
