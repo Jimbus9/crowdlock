@@ -1,11 +1,10 @@
 // The Lock, Commit and joining pages' Ledger support, as one browser bundle.
 // (The joining page uses signStatementWith: the app's own Signed Message call.)
 //
-// WHAT THIS IS. A thin join between three things that already exist and are
-// already proved on a real Nano X in the app: the app's key module
-// (app/src/wallet/core.mjs — lock, take home, the Ledger account), the app's
-// adapter from Ledger's Device Management Kit to the Bitcoin library
-// (app/src/ledgerLink.mjs), and Ledger's own WebHID transport. It writes no key
+// WHAT THIS IS. A thin join between things that already exist: the app's key
+// module (app/src/wallet/core.mjs — lock, take home, the Ledger account), the
+// Bitcoin library's own connection to Ledger's Device Management Kit, and
+// Ledger's own WebHID transport. It writes no key
 // handling, signing or transaction building: every one of those is the app's
 // library call, unchanged. What is new here is only how a browser finds the
 // Ledger (the browser's own device chooser) and where the device's memory of
@@ -18,13 +17,12 @@ import { DeviceManagementKitBuilder } from "@ledgerhq/device-management-kit";
 import { webHidTransportFactory, webHidIdentifier } from "@ledgerhq/device-transport-kit-web-hid";
 import * as ledgerApi from "@bitcoinerlab/descriptors/ledger";
 import * as bitcoinApi from "@ledgerhq/ledger-bitcoin";
-import TransportBase from "@ledgerhq/hw-transport";
 import {
   NETWORKS, readLedgerAccount, ledgerAccountFrom, lockFor, buildLock, takeHome, lockState, signedLockRecord,
   xpubForKey, checkLedgerKey, buildCommitment, checkCommitment, commitmentPaid, commitmentPayment, commitmentTxid, signedByOwners, signStatementWith,
 } from "../../app/src/wallet/core.mjs";
 import { esploraChain } from "../../app/src/wallet/esplora.mjs";
-import { transportFor, withTimeout } from "../../app/src/ledgerLink.mjs";
+import { withTimeout } from "../../app/src/ledgerLink.mjs";
 
 const MIN_APP = "2.1.0";
 const STORE_KEY = "crowdlock.ledgerstore.v1";
@@ -86,8 +84,8 @@ async function withSession(device, network, fn) {
   try {
     session = await withTimeout(ledgerApi.connect({
       driver: {
-        transport: Promise.resolve({ default: transportFor(dmk(), TransportBase) }),
-        bitcoinApi: Promise.resolve(bitcoinApi),
+        dmk: dmk(),
+        bitcoinApi,
         device,
         app: { name: ledgerAppFor(network), minVersion: MIN_APP },
       },

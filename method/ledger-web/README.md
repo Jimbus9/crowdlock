@@ -4,7 +4,7 @@ Builds `js/vendor/crowdlock-ledger-web.bundle.js` for the Kop Fund's Lock page, 
 lock bitcoin and take a lock home from the browser (WebHID: Chrome, Edge, Brave on a computer).
 
 It adds no key handling of its own. `entry.mjs` joins the app's key module
-(`app/src/wallet/core.mjs`), the app's Ledger adapter (`app/src/ledgerLink.mjs`) and Ledger's
+(`app/src/wallet/core.mjs`), the app's connection time limit (`app/src/ledgerLink.mjs`) and Ledger's
 WebHID transport (`@ledgerhq/device-transport-kit-web-hid`, pinned), with the Device Management Kit
 pinned to the app's version.
 

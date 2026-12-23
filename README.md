@@ -54,7 +54,7 @@ Each app lists, opens and starts only Crowdlocks on its own network. Which one a
 | The look: colours, type and sizes; buttons, cards, warnings and the bars | `app/src/ui/theme.ts`, `app/src/ui/parts.tsx` |
 | Wallet and keys: words, addresses, locks, payments, commitments. **The only code that touches keys or builds a payment** | `app/src/wallet/` (`core.mjs` is the way in; `keys`, `locks`, `sending`, `commitments` do the work) |
 | Reading the chain and sending payments, through a block explorer and its backup | `app/src/wallet/esplora.mjs` |
-| Talking to a Ledger (an adapter that carries messages; it never sees a key) | `app/src/ledgerLink.mjs`, `app/src/ledgerDevice.ts`, `app/plugins/` |
+| Finding and talking to a Ledger (the Bitcoin library carries the messages; none of this sees a key) | `app/src/ledgerLink.mjs`, `app/src/ledgerDevice.ts`, `app/plugins/` |
 | Loading a Crowdlock from its signed rules and checking it, counting its total, sharing | `app/src/crowdlocks.mjs` |
 | Writing a proposal, adding up its pile and completing it, for the app and the tool alike | `app/src/cosigning.mjs` |
 | Which of the six steps Home offers next | `app/src/nextStep.mjs` |
