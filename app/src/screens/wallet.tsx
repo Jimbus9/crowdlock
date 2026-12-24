@@ -10,7 +10,7 @@ import {
   newWords, wordsAreValid, tidyWords, suggestWords, buildSend, checkLedgerKey, readLedgerAccount, accountFromWords,
 } from "../wallet/core.mjs";
 import { ledgerWalletText, withLedger, lookForLedgers, askForBluetooth, ledgerAppFor } from "../ledgerDevice";
-import { saveLedgerWallet, forgetWallet, canLock, readWords, forgetAddedCrowdlocks, forgetSavedLocks, forgetLedgerStore } from "../storage";
+import { saveLedgerWallet, forgetWallet, canLock, readWords, forgetAddedCrowdlocks, forgetSavedLocks, forgetLedgerStore, forgetSentSignatures } from "../storage";
 import { NETWORK, chain, EXPLORER_WEB } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
 import { Btn, NavRow, NoScreenshots, Warning } from "../ui/parts";
@@ -359,7 +359,7 @@ export function WalletScreen({ words, go }: { words: string; go: Go }) {
   };
 
   const [asking, setAsking] = useState(false);
-  const remove = async () => { await forgetWallet(); await forgetAddedCrowdlocks(); await forgetSavedLocks(); await forgetLedgerStore(); go({ name: "welcome" }); };
+  const remove = async () => { await forgetWallet(); await forgetAddedCrowdlocks(); await forgetSavedLocks(); await forgetLedgerStore(); await forgetSentSignatures(); go({ name: "welcome" }); };
 
   return (
     <View>

@@ -147,4 +147,30 @@ reset();
   ok("A phone with no fingerprint or face can't keep one: never unlocked", /can't keep a co-signer key/.test(none) && !mem.has(`crowdlock.cosigner.${P}`));
 }
 
+// A new version of a declaration, signed and sent, before the register shows it.
+reset();
+{
+  const DAY = 24 * 60 * 60 * 1000, at = 1800000000000;
+  const v2 = "crowdlock:aa|tb1qme|2", v3 = "crowdlock:aa|tb1qme|3", other = "crowdlock:aa|tb1qother|2";
+  ok("Nothing sent: the phone says so, and the card shows", !(await S.sentLately(v2, at)));
+  await S.saveSentSignature(v2, at);
+  const again = await import(pathToFileURL(join(dir, "storage.mjs")).href + "?reopened");
+  ok("A sent signature is still remembered after the app is closed and reopened", await again.sentLately(v2, at + 60000));
+  ok("…but not for the next version, or for another wallet", !(await S.sentLately(v3, at)) && !(await S.sentLately(other, at)));
+  ok("…and only for a day, so one the relays lost is asked for again", (await S.sentLately(v2, at + DAY - 1)) && !(await S.sentLately(v2, at + DAY)));
+  ok("…and not if the phone's clock has gone back to before it", !(await S.sentLately(v2, at - 1)));
+  await S.saveSentSignature(v3, at + DAY);
+  ok("…old ones are cleared out as new ones are saved", JSON.stringify(Object.keys(JSON.parse(mem.get("crowdlock.sentsignatures.v1").v))) === JSON.stringify([v3]));
+  await S.forgetSentSignatures();
+  ok("…removing the wallet forgets them", !(await S.sentLately(v3, at + DAY)));
+  mem.set("crowdlock.sentsignatures.v1", { v: "not json" });
+  ok("…a damaged entry counts as nothing sent", !(await S.sentLately(v2, at)));
+}
+// The page notes a signature only when a relay took it.
+{
+  const steps = readFileSync(join(here, "../src/screens/steps.tsx"), "utf8");
+  const marks = steps.split("\n").filter((l) => l.includes("markSignedJustNow("));
+  ok("A signature that couldn't be sent is never noted as sent", marks.length === 1 && marks[0].trim().startsWith("if (p.ok) "));
+}
+
 console.log(process.exitCode ? "\nThe wallet's storage has a problem." : "\nThe wallet's storage keeps the words apart, locked where it can.");
