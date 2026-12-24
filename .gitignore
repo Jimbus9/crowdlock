@@ -5,3 +5,7 @@ method/cosigner/cosigner-xpub.txt
 
 # nsyte settings for the nsite copy of the site (kept on the publisher's laptop)
 .nsite/
+
+# What method/site/cloudflare/build.mjs makes, and wrangler's own files
+.site-copy/
+.wrangler/
