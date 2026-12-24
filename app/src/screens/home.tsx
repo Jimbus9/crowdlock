@@ -76,7 +76,7 @@ function useOverview(account: any): Overview {
       const changed = keyChanges(await loadSeenKeys(c.url), c.crowdlock.cosigner_keys ?? [], await loadExpectedKeys(c.url)).changed;
       if (member && changed) notes.push({ url: c.url, name: c.crowdlock.name, kind: "keys" });
       if (member && rulesChanges(await loadSeenRules(c.url), rulesOf(c)).changed) notes.push({ url: c.url, name: c.crowdlock.name, kind: "rules" });
-      if (!signedJustNow(c, account.address) && newVersionToSign(c, account.address)) notes.push({ url: c.url, name: c.crowdlock.name, kind: "version" });
+      if (newVersionToSign(c, account.address) && !(await signedJustNow(c, account.address))) notes.push({ url: c.url, name: c.crowdlock.name, kind: "version" });
       const mine: MyLock[] = [];
       if (member) {
         const terms: { address: string; locktime: number; cosignerPubkey: string; recordSigned?: boolean }[] = [...locksOnRegister(c.register, account.address, c.crowdlock)];

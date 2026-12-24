@@ -90,9 +90,12 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
   const [keyChange, setKeyChange] = useState<{ added: string[]; removed: string[] } | null>(null);
   const [record, setRecord] = useState<{ releases: any[]; unreadable: number; held: string[] } | null>(null);
   const [ruleChange, setRuleChange] = useState<string[] | null>(null);
+  const [signedLately, setSignedLately] = useState(false);
 
   const load = useCallback(async () => {
     const loaded: Loaded = await loadCrowdlock(url);
+    // Read before the page is drawn, so the card never flashes up for someone who has just signed.
+    setSignedLately(loaded.ok && await signedJustNow(loaded, account.address));
     setC(loaded);
     if (loaded.ok) {
       // Has anyone changed its co-signer keys since this phone last looked?
@@ -153,7 +156,7 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
   const here = c.crowdlock.network === NETWORK;
   // Signed on this phone a short while ago, and the register hasn't caught up.
   const waitingToJoin = !me && !!signedHere[url] && Date.now() - signedHere[url] < SIGNED_WAIT_MS;
-  const toSign = here && !signedJustNow(c, account.address) ? newVersionToSign(c, account.address) : null;
+  const toSign = here && !signedLately ? newVersionToSign(c, account.address) : null;
   const mine = me ? versionSignedBy(c, me) : null;
 
   return (

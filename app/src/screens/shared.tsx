@@ -14,7 +14,7 @@ import { accountFromWords, ledgerAccountFrom } from "../wallet/core.mjs";
 import { isLedgerWallet, readLedgerWallet, ledgerUser, ledgerAppFor } from "../ledgerDevice";
 // @ts-ignore — plain module shared with the chain tests
 import { STARTING_LIST, memberSince, memberSinceText } from "../crowdlocks.mjs";
-import { loadAddedCrowdlocks, loadFeeSpeed, saveFeeSpeed, loadWalletText, loadOldEntry, saveWordsWallet, saveLedgerWallet, readWords } from "../storage";
+import { loadAddedCrowdlocks, loadFeeSpeed, saveFeeSpeed, loadWalletText, loadOldEntry, saveWordsWallet, saveLedgerWallet, readWords, saveSentSignature, sentLately } from "../storage";
 import type { FeeSpeed } from "../storage";
 import { NETWORK, chain } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
@@ -110,19 +110,23 @@ export const signedHere: Record<string, number> = {};
 export const SIGNED_WAIT_MS = 20 * 60 * 1000;
 
 /**
- * Versions signed in this app session and sent, but not yet on the register
- * (relays can take a few minutes). Without this, the page asks again
- * straight after signing. Forgotten when the app closes; by then the register
- * has it, or the card comes back, which is the honest answer.
+ * Versions signed on this phone and sent, but not yet on the register (relays
+ * can take a few minutes). Without this, the page asks again straight after
+ * signing. Kept on the phone for a day (saveSentSignature), so closing the app
+ * doesn't bring the card back; if the register still hasn't got it by then, the
+ * card returns, which is the honest answer.
  */
-const signedThisSession = new Set<string>();
 
 const signedKey = (c: Extract<Loaded, { ok: true }>, address: string) =>
   `${c.url}|${address}|${c.versions[c.versions.length - 1].version}`;
 
-export function markSignedJustNow(c: Extract<Loaded, { ok: true }>, address: string) { signedThisSession.add(signedKey(c, address)); }
+/** Only for a signature a relay has taken: one that couldn't be sent must go on being asked for. */
+export async function markSignedJustNow(c: Extract<Loaded, { ok: true }>, address: string) {
+  // The signature is sent either way. If the phone can't note it, the worst is being asked again.
+  await saveSentSignature(signedKey(c, address)).catch(() => {});
+}
 
-export function signedJustNow(c: Extract<Loaded, { ok: true }>, address: string) { return signedThisSession.has(signedKey(c, address)); }
+export async function signedJustNow(c: Extract<Loaded, { ok: true }>, address: string) { return sentLately(signedKey(c, address)); }
 
 export async function allLinks(): Promise<string[]> {
   const added = await loadAddedCrowdlocks();

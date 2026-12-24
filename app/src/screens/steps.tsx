@@ -82,7 +82,7 @@ export function SignScreen({ words, url, go }: { words: string; url: string; go:
     try { signature = await signStatementWith(await signingAccount(account), toSign.current.statement); }
     catch (e: any) { setResult({ ok: false, text: String(e.message ?? e) }); setBusy(false); return; }
     const p = await postToRelays(c.crowdlock, { type: "join", address: account.address, signature });
-    if (p.ok) markSignedJustNow(c, account.address);
+    if (p.ok) await markSignedJustNow(c, account.address);
     setResult(p.ok
       ? { ok: true, text: `Signed version ${toSign.current.version} and sent. The register will show it within a few minutes.` }
       : { ok: false, text: "It couldn't be sent just now. Your signature is fine. Check your connection, or turn off any VPN, and try again." });
