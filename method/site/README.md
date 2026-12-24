@@ -40,5 +40,26 @@ nostr copy; it cannot change any Crowdlock's rules, which are signed by that
 Crowdlock's co-signer key (`spec/signed-file.md`). After a change here, publish
 it again from a clean clone: `nsyte deploy . --sync`.
 
-`get/test/` points at a GitHub release and goes stale on every copy but this
-one until app downloads live in more places.
+On that copy `get/test/` still points at a GitHub release, and goes stale.
+
+**Cloudflare.** `wrangler.jsonc` at the top of the repository makes a full copy
+there, with the apps inside it, so it needs nothing from GitHub once it is up.
+`method/site/cloudflare/build.mjs` gathers the pages, downloads the newest test
+app and real-bitcoin app, and writes each app in parts, because Cloudflare takes
+no file over 25 MiB. `worker.mjs` sends the parts as one download:
+
+- `get/test/` downloads the copy's own test app (`get/test/crowdlock-test.apk`).
+- `get/app/crowdlock-mainnet.apk` is the real-bitcoin app. No page links to it
+  until the outside review is done.
+- Each has a `.sha256` beside it. GitHub shows the same number on its release.
+
+With the repository connected in Cloudflare (Workers & Pages, no build command,
+deploy command `npx wrangler deploy`), every push to `main` updates the copy. A
+real-bitcoin release is not a push, so push after making one, or press "Retry
+build" in Cloudflare. If the build can't get an app, it stops and the copy
+already up stays as it was. To try it here, without an account:
+
+    npx wrangler dev
+
+If GitHub goes, run `npx wrangler deploy` from any copy of this repository, after
+pointing the two addresses in `build.mjs` at wherever the apps are.
