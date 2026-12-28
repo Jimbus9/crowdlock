@@ -333,6 +333,38 @@ export async function forgetLedgerStore(): Promise<void> {
   await SecureStore.deleteItemAsync(LEDGER_STORE);
 }
 
+// New versions of a declaration this wallet has signed and a relay has taken,
+// and when, until the register shows them. Without this, closing the app
+// straight after signing brings back the card asking for the signature. Kept
+// for a day only: a relay can take a record and lose it, and if the register
+// still doesn't have it by then, asking again is right. Not secret.
+const SENT_SIGNATURES = "crowdlock.sentsignatures.v1";
+const SENT_SIGNATURE_MS = 24 * 60 * 60 * 1000;
+
+async function readSentSignatures(now: number): Promise<Record<string, number>> {
+  try {
+    const all = JSON.parse((await SecureStore.getItemAsync(SENT_SIGNATURES)) ?? "{}") ?? {};
+    // One dated in the future (the phone's clock was put back) counts for nothing.
+    return Object.fromEntries(Object.entries(all).filter(([, at]) => typeof at === "number" && at <= now && now - at < SENT_SIGNATURE_MS)) as Record<string, number>;
+  } catch { return {}; }
+}
+
+/** Was this signature sent from this phone in the last day? */
+export async function sentLately(what: string, now = Date.now()): Promise<boolean> {
+  return Object.hasOwn(await readSentSignatures(now), what);
+}
+
+/** Note a signature a relay has taken. Never call this for one that couldn't be sent. */
+export async function saveSentSignature(what: string, now = Date.now()): Promise<void> {
+  const all = await readSentSignatures(now);
+  all[what] = now;
+  await SecureStore.setItemAsync(SENT_SIGNATURES, JSON.stringify(all));
+}
+
+export async function forgetSentSignatures(): Promise<void> {
+  await SecureStore.deleteItemAsync(SENT_SIGNATURES);
+}
+
 // When a Crowdlock's address has changed, refile everything above that is
 // kept under its old address (see ./moves.mjs). Run at every start, before
 // anything reads these records; running it again changes nothing. A failure

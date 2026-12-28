@@ -48,6 +48,7 @@
 <p><strong>17 November 2026, security loop.</strong> Three things. <strong>A lock dated by block height is refused</strong> on every network but a private test chain: it used to be left uncompared with the settling date, so a lock dated by a height already passed, which its owner can take home alone, counted as committed money and could be completed. <strong>The record&#39;s <code>remainder</code> is written down here</strong>; the code always had it. And <strong>only the parts of a record listed here are judged or kept</strong>: anything else a poster adds is dropped.</p>
 <p><strong>17 November 2026, security loop, round 2.</strong> Two more. <strong>The input&#39;s own script must be empty</strong> (step 2): the owner&#39;s signature does not cover it, so anybody could add one to a member&#39;s commitment, and the copy counted and could never be paid. And <strong>a commitment counts as paid only if the coin it spent was the lock&#39;s</strong> (&quot;Counting the pile&quot;): a payment&#39;s id says nothing about who signed, so an ordinary payment to the seller could be dressed as a paid commitment.</p>
 <p><strong>21 December 2026.</strong> &quot;Submission&quot; and &quot;Counting the pile&quot; rewritten: commitments live on the Crowdlock&#39;s relays, and <strong>who signed one is checked before anything limits how many are looked at</strong>. The format is unchanged.</p>
+<p><strong>23 December 2026.</strong> Two descriptions brought up to date. Step 9 now gives the week&#39;s margin every checker has asked for since November, and the lowest fee is described as this format&#39;s own rule: Bitcoin Core&#39;s default has been lower since version 29.1. What passes and what fails is unchanged.</p>
 <p>A commitment is how a supporter backs one specific purchase with their own
 locked money. What a proposal is and how it settles is in the <strong>proposal and
 settlement format</strong>; this document is the record itself.</p>
@@ -166,8 +167,11 @@ this Crowdlock, and holds at least 330 sats.</li>
 lapsed may have taken it home, which voids their commitment permanently. A
 coin that has not confirmed can be replaced by whoever sent it, so it counts
 toward nothing until it has.</li>
-<li><strong>The lock stays shut until the proposal&#39;s settling ends</strong>: its locktime is
-after the proposal&#39;s <code>settles_by</code>. A lock that opens sooner can be taken
+<li><strong>The lock stays shut until more than a week after the proposal&#39;s settling
+ends</strong>: its locktime is more than seven days after the proposal&#39;s
+<code>settles_by</code> (on a private test chain, any time after it). The fee is fixed
+when the owner signs, so a payment may confirm slowly, and the week gives it
+time. A lock that opens sooner can be taken
 home by its owner alone at any time from then on, so its money is not
 committed. <strong>A lock dated by block height is refused outright</strong> on every
 network but a private test chain: a height already passed is a lock its
@@ -191,8 +195,12 @@ mistyped figure, destroying a supporter&#39;s money as miner fee — an error no
 can reverse and which no other check would catch.</p>
 <p>And it must reject one whose fee is <strong>below one sat for every virtual byte</strong> of
 the payment as it will finally be sent, with the co-signer&#39;s signature added (72
-bytes more than the commitment as recorded). Below that the network does not
-pass a payment on, so the commitment could not be settled.</p>
+bytes more than the commitment as recorded). That is this format&#39;s own floor, not
+the network&#39;s: Bitcoin Core has passed on payments paying a tenth of that by
+default since version 29.1, but nodes set their own limit, and it rises when the
+network is busy. Paying the floor is no promise that a payment will be passed on
+when it is sent (proposal and settlement format, &quot;If the network refuses a
+payment, the co-signer stops&quot;).</p>
 <h2 id="counting-the-pile">Counting the pile</h2>
 <pre><code>committed = Σ (output 0 value of every commitment that passes verification
                and whose coin is confirmed and still unspent)

@@ -1,0 +1,19 @@
+// The copy of crowdlock.org on Cloudflare (method/site/README.md, "Other copies
+// of the site"). `npx wrangler deploy` runs the build first, then uploads what
+// it made. Nothing here is a secret.
+{
+  "name": "crowdlock",
+  "main": "method/site/cloudflare/worker.mjs",
+  "compatibility_date": "2026-12-01",
+  // Served at crowdlock.org only. Without these two, every deploy turns the
+  // workers.dev and preview addresses back on.
+  "workers_dev": false,
+  "preview_urls": false,
+  "build": { "command": "node method/site/cloudflare/build.mjs" },
+  "assets": {
+    "directory": "./.site-copy",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none"
+  }
+}

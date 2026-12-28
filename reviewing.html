@@ -50,7 +50,7 @@
 <li><strong>Commitments and settlement.</strong> Each fan pre-signs a spend of their lock to a listed destination with nLockTime 0. The co-signer completes them when a proposal is funded. There is no vote.</li>
 <li><strong>The lock record checker.</strong> Rebuilds a lock&#39;s address from its terms without bitcoinjs, and must match the proven code byte for byte.</li>
 <li><strong>The app&#39;s wallet module and key handling.</strong> Builds, signs and refuses spends using bitcoinjs-lib and @bitcoinerlab/descriptors; makes new recovery words; keeps them in the phone&#39;s keystore.</li>
-<li><strong>The Ledger adapter.</strong> The join between Ledger&#39;s Device Management Kit and the Bitcoin library, in the app and in the browser.</li>
+<li><strong>The Ledger connection.</strong> The join between Ledger&#39;s Device Management Kit and the Bitcoin library, in the app and in the browser.</li>
 <li><strong>The signed rules and the relays.</strong> A Crowdlock&#39;s file, with its proposals and destinations inside, is signed by its newest co-signer key and posted to public Nostr relays. Each phone checks it, then builds the register itself from the signed records it finds there. That is the only way a Crowdlock runs: no server, website or repository takes part. (Until December 2026 a job on GitHub, the relay inbox, did this. It has been removed.)</li>
 <li><strong>The co-signer.</strong> What the key can and cannot do, how it is made, and what its holder is trusted for.</li>
 </ol>
@@ -87,7 +87,7 @@
 <tr><td>App: block explorers, and which one is believed</td><td><code>app/src/wallet/esplora.mjs</code>, <code>explorerFor</code> in <code>app/src/crowdlocks.mjs</code></td></tr>
 <tr><td>App: the co-signer&#39;s screen</td><td><code>CoSign</code> in <code>app/src/screens/proposals.tsx</code>, over <code>app/src/cosigning.mjs</code></td></tr>
 <tr><td>App tests on a private chain</td><td><code>app/test-chain/</code></td></tr>
-<tr><td>Ledger adapter (app and website)</td><td><code>app/src/ledgerLink.mjs</code>, <code>app/src/ledgerDevice.ts</code>, <code>method/ledger-web/</code></td></tr>
+<tr><td>Ledger connection (app and website)</td><td><code>app/src/ledgerLink.mjs</code>, <code>app/src/ledgerDevice.ts</code>, <code>method/ledger-web/</code></td></tr>
 <tr><td>The written specification</td><td><code>spec/lock-format.md</code>, <code>spec/commitment-format.md</code>, <code>spec/registration-format.md</code>, <code>spec/counting-rule.md</code>, <code>spec/proposal-and-settlement.md</code>, <code>spec/destinations-format.md</code>, <code>spec/signed-file.md</code></td></tr>
 <tr><td>Method overview</td><td><code>spec/running-your-own.md</code>, <code>README.md</code></td></tr>
 </tbody></table></div>

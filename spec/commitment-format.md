@@ -21,6 +21,8 @@ No real commitment had been made under version 1. A version-1 commitment does no
 
 **21 December 2026.** "Submission" and "Counting the pile" rewritten: commitments live on the Crowdlock's relays, and **who signed one is checked before anything limits how many are looked at**. The format is unchanged.
 
+**23 December 2026.** Two descriptions brought up to date. Step 9 now gives the week's margin every checker has asked for since November, and the lowest fee is described as this format's own rule: Bitcoin Core's default has been lower since version 29.1. What passes and what fails is unchanged.
+
 A commitment is how a supporter backs one specific purchase with their own
 locked money. What a proposal is and how it settles is in the **proposal and
 settlement format**; this document is the record itself.
@@ -162,8 +164,11 @@ rest needs no network.
    lapsed may have taken it home, which voids their commitment permanently. A
    coin that has not confirmed can be replaced by whoever sent it, so it counts
    toward nothing until it has.
-9. **The lock stays shut until the proposal's settling ends**: its locktime is
-   after the proposal's `settles_by`. A lock that opens sooner can be taken
+9. **The lock stays shut until more than a week after the proposal's settling
+   ends**: its locktime is more than seven days after the proposal's
+   `settles_by` (on a private test chain, any time after it). The fee is fixed
+   when the owner signs, so a payment may confirm slowly, and the week gives it
+   time. A lock that opens sooner can be taken
    home by its owner alone at any time from then on, so its money is not
    committed. **A lock dated by block height is refused outright** on every
    network but a private test chain: a height already passed is a lock its
@@ -192,8 +197,12 @@ can reverse and which no other check would catch.
 
 And it must reject one whose fee is **below one sat for every virtual byte** of
 the payment as it will finally be sent, with the co-signer's signature added (72
-bytes more than the commitment as recorded). Below that the network does not
-pass a payment on, so the commitment could not be settled.
+bytes more than the commitment as recorded). That is this format's own floor, not
+the network's: Bitcoin Core has passed on payments paying a tenth of that by
+default since version 29.1, but nodes set their own limit, and it rises when the
+network is busy. Paying the floor is no promise that a payment will be passed on
+when it is sent (proposal and settlement format, "If the network refuses a
+payment, the co-signer stops").
 
 ## Counting the pile
 
