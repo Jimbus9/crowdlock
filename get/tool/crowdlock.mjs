@@ -56052,7 +56052,8 @@ var SETTINGS = [
   "gathering_window_max_days",
   "settlement_window_max_days",
   "destination_wait_days",
-  "relays"
+  "relays",
+  "spare_relays"
 ];
 function rulesWithSettings(previousFile, changes, now = void 0) {
   const { revision: _r, ...rules2 } = previousFile;
@@ -56084,7 +56085,10 @@ function rulesWithSettings(previousFile, changes, now = void 0) {
   }
   if (!same2(next.relays, rules2.relays)) {
     if (!(next.relays ?? []).some((r2) => (rules2.relays ?? []).includes(r2))) throw new Error("Keep at least one of its relays, so phones on the old list can still find the new one.");
-    if (Array.isArray(rules2.spare_relays)) next.spare_relays = rules2.spare_relays.filter((r2) => !next.relays.includes(r2));
+  }
+  if (Array.isArray(next.spare_relays)) {
+    next.spare_relays = next.spare_relays.filter((r2) => !(next.relays ?? []).includes(r2));
+    if (same2(next, rules2)) throw new Error("Nothing has been changed.");
   }
   const r = checkCrowdlock(next);
   if (!r.ok) throw new Error(`Those settings don't check: ${r.problems[0]}`);
@@ -57565,7 +57569,7 @@ Share page gives it. Put it in quotes.
 
 Changes to its rules, as many as you like:
   fee=2%  minimum=0.002  lengths=1,3  gather=28  settle=14  wait=7
-  name="\u2026"  about="\u2026"  relays=wss://one,wss://two
+  name="\u2026"  about="\u2026"  relays=wss://one,wss://two  spares=wss://three
 
 Options:
   --explorer <address>   ask another block explorer (https://\u2026/api)
@@ -57747,7 +57751,8 @@ var RULES = {
   wait: ["destination_wait_days", "Days a new destination waits", (t) => number3(t), String],
   name: ["name", "Name", (t) => t.trim(), String],
   about: ["about", "What it's for", (t) => t.trim(), (v) => String(v ?? "")],
-  relays: ["relays", "Relays", (t) => [...new Set(t.split(/[\s,]+/).filter(Boolean))], (v) => (v ?? []).join(", ")]
+  relays: ["relays", "Relays", (t) => [...new Set(t.split(/[\s,]+/).filter(Boolean))], (v) => (v ?? []).join(", ")],
+  spares: ["spare_relays", "Spare relays", (t) => [...new Set(t.split(/[\s,]+/).filter(Boolean))], (v) => (v ?? []).join(", ")]
 };
 var number3 = (t) => /^\d+(\.\d+)?$/.test(t.trim()) ? Number(t.trim()) : NaN;
 async function show(link, options) {

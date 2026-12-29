@@ -140,7 +140,7 @@ one.
 | `register` | *Optional.* Where a website of yours keeps a spare copy of the members' records, as `{ "registrations": "registrations.json" }`. Phones may read it. Each record is checked, so a copy can be old but can't lie | `registrations.json` |
 | `disclaimer` | Optional. Shown on your register page | Not affiliated with Liverpool FC |
 | `relays` | One to ten public Nostr relays: where the signed rules live, and where members post registrations, locks and commitments. No endpoint, account or key in the path | Five |
-| `spare_relays` | Optional. More relays, read as well, and published in advance so nobody picks a replacement on the day | Three |
+| `spare_relays` | Optional. More relays, read as well, and published in advance so nobody picks a replacement on the day | Two |
 | `proposals`, `destinations` | Your proposals and your destinations list, signed in with everything else (`signed-file.md`) | None yet |
 
 Choose them deliberately. Shorter windows suit a smaller, more connected crowd; a
