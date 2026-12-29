@@ -57254,7 +57254,7 @@ Keep a note of it with your backup words: with both, the lock can always be open
   if (!membershipOf(c.register, account.address)) throw new t.Stop(`This wallet (${account.address}) hasn't joined ${f2.name} yet. Do that first, with "join".`);
   const waiting2 = await waitingBalance(chain, account.address);
   const minimum = BigInt(f2.minimum_counted_lock_sats);
-  if (waiting2.confirmed < minimum) throw new t.Stop(`${t.btc(waiting2.confirmed)} is waiting in this wallet, less than the smallest lock that counts. Send bitcoin to ${account.address} and wait for it to confirm.`);
+  if (waiting2.confirmed < minimum) throw new t.Stop(`${t.btc(waiting2.confirmed)} is waiting in this wallet, less than the smallest lock that counts. ${waiting2.arriving > 0n ? `Another ${t.btc(waiting2.arriving)} is on its way to it but hasn't confirmed yet. Run this again when it has.` : `Send bitcoin to ${account.address} and wait for it to confirm.`}`);
   const typed = await t.ask(`${t.btc(waiting2.confirmed)} is waiting. How much to lock, in BTC (Enter for all of it):`);
   const sats = typed ? parseBtc(typed) : waiting2.confirmed;
   if (sats === null || sats > waiting2.confirmed) throw new t.Stop("That isn't an amount this wallet holds. Nothing was done.");

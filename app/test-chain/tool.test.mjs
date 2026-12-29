@@ -152,6 +152,13 @@ r = await run(["lock", link], [longest, newWords()]);
 check("A wallet that hasn't joined can't lock", r.code === 1 && /hasn't joined/.test(r.out), r.out.slice(-300));
 r = await run(["lock", link], [longest, secondWords, "0.00005"]);
 check("Less than the smallest that counts is refused", r.code === 1 && /wouldn't count/.test(r.out), r.out.slice(-300));
+{
+  const third = newWords(), wallet = accountFromWords(third, "testnet4");
+  r = await run(["join", link], [third, "yes"]);
+  add([], [{ hex: txTo(baddress.toOutputScript(wallet.address, networks.testnet), 70000, ++salt).toHex(), confirmed: false }]);
+  r = await run(["lock", link], [longest, third]);
+  check("Bitcoin sent but not confirmed yet is said to be on its way", r.code === 1 && /Another 0\.00070000 BTC is on its way/.test(r.out), r.out.slice(-300));
+}
 const before = kinds("lock").length;
 r = await run(["lock", link], [longest, secondWords, "0.004", "no"]);
 check("A lock is shown first, and no locks nothing", r.code === 1 && /Network fee/.test(r.out) && kinds("lock").length === before, r.out.slice(-300));
@@ -222,7 +229,7 @@ check("A new version of the declaration is published, with what changes shown", 
 r = await run(["read", link]);
 check("…and it is what a new member reads and signs", /and its garden/.test(r.out) && /v2 \(sha256:/.test(r.out), r.out.slice(-300));
 r = await run(["join", link], [secondWords, "yes"]);
-check("A member signs the new version with the same command", r.code === 0 && kinds("join").length === 3, r.out.slice(-300));
+check("A member signs the new version with the same command", r.code === 0 && kinds("join").length === 4, r.out.slice(-300));
 r = await run(["dead", link], ["yes", nextWords]);
 check("Nothing has fallen short, so nothing can be declared dead", r.code === 1 && /nothing to declare dead/.test(r.out), r.out.slice(-300));
 {

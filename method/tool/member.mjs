@@ -82,7 +82,7 @@ export async function lock(t, link, _more, options) {
   if (!membershipOf(c.register, account.address)) throw new t.Stop(`This wallet (${account.address}) hasn't joined ${f.name} yet. Do that first, with "join".`);
   const waiting = await waitingBalance(chain, account.address);
   const minimum = BigInt(f.minimum_counted_lock_sats);
-  if (waiting.confirmed < minimum) throw new t.Stop(`${t.btc(waiting.confirmed)} is waiting in this wallet, less than the smallest lock that counts. Send bitcoin to ${account.address} and wait for it to confirm.`);
+  if (waiting.confirmed < minimum) throw new t.Stop(`${t.btc(waiting.confirmed)} is waiting in this wallet, less than the smallest lock that counts. ${waiting.arriving > 0n ? `Another ${t.btc(waiting.arriving)} is on its way to it but hasn't confirmed yet. Run this again when it has.` : `Send bitcoin to ${account.address} and wait for it to confirm.`}`);
   const typed = await t.ask(`${t.btc(waiting.confirmed)} is waiting. How much to lock, in BTC (Enter for all of it):`);
   const sats = typed ? parseBtc(typed) : waiting.confirmed;
   if (sats === null || sats > waiting.confirmed) throw new t.Stop("That isn't an amount this wallet holds. Nothing was done.");
