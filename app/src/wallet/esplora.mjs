@@ -236,7 +236,17 @@ export function esploraChain(baseUrl, rawFetch = globalThis.fetch, timeoutMs = T
     },
     async medianTime() {
       const hash = await get("/blocks/tip/hash", "text");
-      return (await get(`/block/${hash.trim()}`, "json", true)).mediantime;
+      try { return (await get(`/block/${hash.trim()}`, "json", true)).mediantime; }
+      catch (e) {
+        // A public explorer is several servers, and for a while they can hold
+        // different newest blocks: the one asked about this block may never
+        // have heard of it. The list of newest blocks is one answer from one
+        // server, and carries the same clock.
+        if (!/answered 404/.test(String(e?.message ?? e))) throw e;
+        const t = (await get("/blocks"))?.[0]?.mediantime;
+        if (!Number.isInteger(t)) throw e;
+        return t;
+      }
     },
     /**
      * The explorer's three recommended rates, sats/vbyte, never below `minFee`
