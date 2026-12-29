@@ -55630,7 +55630,14 @@ function esploraChain(baseUrl, rawFetch = globalThis.fetch, timeoutMs = TIMEOUT_
     },
     async medianTime() {
       const hash = await get("/blocks/tip/hash", "text");
-      return (await get(`/block/${hash.trim()}`, "json", true)).mediantime;
+      try {
+        return (await get(`/block/${hash.trim()}`, "json", true)).mediantime;
+      } catch (e) {
+        if (!/answered 404/.test(String(e?.message ?? e))) throw e;
+        const t = (await get("/blocks"))?.[0]?.mediantime;
+        if (!Number.isInteger(t)) throw e;
+        return t;
+      }
     },
     /**
      * The explorer's three recommended rates, sats/vbyte, never below `minFee`

@@ -386,6 +386,14 @@ check("A failed answer isn't remembered", calls === 2, `${calls} calls`);
   await tc.medianTime(); askAfresh(tip); const mt = await tc.medianTime();
   check("Checking again re-reads the chain's tip but not a block it already has",
     mt === 1000 && asked.filter((u) => u.endsWith("/blocks/tip/hash")).length === 2 && asked.filter((u) => u.includes("/block/abc")).length === 1, asked.join(" "));
+  // mempool.space's servers disagreed about the newest block on testnet4 on
+  // 29 December 2026: more than half of all take-homes stopped at a 404.
+  const split = async (url) => String(url).endsWith("/blocks/tip/hash") ? new Response("theirs") : String(url).endsWith("/blocks") ? Response.json([{ id: "ours", mediantime: 2000 }, { mediantime: 1 }]) : new Response("Block not found", { status: 404 });
+  check("When the explorer's servers disagree about the newest block, the chain's clock is still read",
+    await esploraChain("https://split", split, 50).medianTime() === 2000);
+  const nothing = async (url) => String(url).endsWith("/blocks/tip/hash") ? new Response("theirs") : new Response("Block not found", { status: 404 });
+  let noClock = ""; try { await esploraChain("https://split2", nothing, 50).medianTime(); } catch (e) { noClock = e.message; }
+  check("...and an explorer that can't say either way is an error, never a guess", /404/.test(noClock), noClock);
 
   // A lock found empty after its date is finished: it isn't asked about again
   // until the fan checks by hand (the caller empties the note then).
