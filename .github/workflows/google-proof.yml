@@ -1,0 +1,110 @@
+# Makes the small signed file that proves to Google we hold the Crowdlock app's
+# signing key (Android developer registration). Run by hand only.
+#
+# It is not the app. It holds the app's package name and a code Google gives
+# us, and nothing else, and phones should refuse to install it
+# (.github/scripts/make-google-proof.sh says how). The real app, its build and
+# its releases are untouched.
+#
+# Two jobs, as in the real-bitcoin build (app-mainnet.yml):
+#
+#   build  makes the unsigned file. No secrets, read-only token.
+#   sign   checks the file holds only what it should, then signs it. It runs in
+#          the "real-bitcoin" environment, so GitHub hands it the key only on
+#          the main branch and only once a named person has approved the run.
+#
+# The signed file goes in a DRAFT release, which only people who can write to
+# this repository can see. It is never published: delete it once Google has it.
+
+name: Proof for Google
+
+on:
+  workflow_dispatch:
+    inputs:
+      snippet:
+        description: The code shown in the Android Developer Console
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Make the unsigned file
+        env:
+          SNIPPET: ${{ inputs.snippet }}
+        run: bash .github/scripts/make-google-proof.sh "$SNIPPET" google-proof-unsigned.apk
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: google-proof-unsigned
+          path: google-proof-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    environment: real-bitcoin
+    permissions:
+      contents: write   # to save the signed file in a draft release
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            app/signing-certificate.sha256
+            .github/scripts/make-google-proof.sh
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: google-proof-unsigned
+
+      - name: Check it holds only what it should
+        env:
+          SNIPPET: ${{ inputs.snippet }}
+        run: bash .github/scripts/make-google-proof.sh --check "$SNIPPET" google-proof-unsigned.apk
+
+      - name: Sign it with the app's own key
+        env:
+          SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          expected="$(tr -d ' :\r\n' < app/signing-certificate.sha256 | tr 'A-F' 'a-f')"
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          key="$RUNNER_TEMP/crowdlock-release.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$SIGNING_KEY" | /usr/bin/base64 -d > "$key"
+          "$tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-pass env:SIGNING_PASSWORD \
+            --ks-key-alias crowdlock --v1-signing-enabled true --v2-signing-enabled true \
+            --out google-proof.apk google-proof-unsigned.apk
+          rm -f "$key"
+          "$tools/apksigner" verify --verbose --print-certs google-proof.apk | tee signed.txt
+          grep -q "Number of signers: 1" signed.txt
+          grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" signed.txt
+          fingerprint="$(grep -m1 'certificate SHA-256 digest' signed.txt | awk '{print $NF}' | tr 'A-F' 'a-f')"
+          if [ "$fingerprint" != "$expected" ]; then
+            echo "::error::Signed with certificate $fingerprint, but app/signing-certificate.sha256 says $expected."
+            exit 1
+          fi
+
+      - name: Save it in a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "google-proof-${GITHUB_RUN_ID}" google-proof.apk \
+            --target "$GITHUB_SHA" --draft --latest=false \
+            --title "Proof for Google: NOT the app, never publish" \
+            --notes "An empty file that proves to Google who holds the app's signing key. Not the Crowdlock app. Delete this draft once Google has it."

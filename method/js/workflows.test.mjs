@@ -36,7 +36,7 @@ const checkoutsKeepToken = (t) => {
   return [...s.matchAll(/uses:\s*actions\/checkout@[^\n]*\n((?:\s+with:\n(?:\s{10,}[^\n]*\n)*)?)/g)].some((m) => !/persist-credentials:\s*false/.test(m[1]));
 };
 
-for (const name of ["app.yml", "app-mainnet.yml"]) {
+for (const name of ["app.yml", "app-mainnet.yml", "google-proof.yml"]) {
   const { head, jobs } = jobsOf(read(name));
   check(`${name}: the workflow's own token can only read`, !canWrite(head));
   for (const [job, text] of Object.entries(jobs)) {
@@ -56,6 +56,15 @@ for (const name of ["app.yml", "app-mainnet.yml"]) {
   check("app-mainnet.yml: only the signing job is in the real-bitcoin environment",
     /environment:\s*real-bitcoin/.test(strip(jobs.sign ?? "")) && !/environment:/.test(strip(jobs.build ?? "")));
   check("app-mainnet.yml: it is started by hand only", /\non:\n  workflow_dispatch:\n/.test(read("app-mainnet.yml")) && !/\n  push:/.test(strip(read("app-mainnet.yml"))));
+}
+{
+  // The proof for Google has the real app's name and signature: it must never be published as a release.
+  const t = strip(read("google-proof.yml")), { jobs } = jobsOf(read("google-proof.yml"));
+  check("google-proof.yml: only the signing job is in the real-bitcoin environment",
+    /environment:\s*real-bitcoin/.test(strip(jobs.sign ?? "")) && !/environment:|secrets\./.test(strip(jobs.build ?? "")));
+  check("google-proof.yml: it is started by hand only", /\non:\n  workflow_dispatch:\n/.test(t) && !/\n  (push|pull_request\w*):/.test(t));
+  check("google-proof.yml: its release is a draft and is never published", /gh release create [^\n]*\\\n[^\n]*--draft /.test(t) && !/gh release edit|--draft=false/.test(t));
+  check("google-proof.yml: the file is checked before the key is used", (jobs.sign ?? "").indexOf("--check") > 0 && jobs.sign.indexOf("--check") < jobs.sign.indexOf("secrets."));
 }
 
 // Every action, in every workflow here, is pinned to an exact commit: a version tag can be moved to other code
