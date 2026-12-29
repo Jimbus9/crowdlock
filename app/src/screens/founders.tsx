@@ -618,6 +618,7 @@ function ChangeRules({ c, onChange }: { c: Extract<Loaded, { ok: true }>; onChan
     { key: "name", label: "Name", show: String, read: (t) => t.trim(), say: String },
     { key: "about", label: "What it's for, in one sentence", lines: true, show: (v) => v ?? "", read: (t) => t.trim(), say: String },
     { key: "relays", label: "Relays, one to a line", note: "Where its members' records are posted. Keep at least one of the present ones.", lines: true, show: (v) => (v ?? []).join("\n"), read: (t) => [...new Set(t.split(/\s+/).filter(Boolean))], say: (v) => v.join(", ") },
+    { key: "spare_relays", label: "Spare relays, one to a line", note: "Read as well as the ones above, in case those stop answering.", lines: true, show: (v) => (v ?? []).join("\n"), read: (t) => [...new Set(t.split(/\s+/).filter(Boolean))], say: (v) => (v ?? []).join(", ") },
   ];
   const shown = fields.filter((f) => !f.hidden);
   const changes: Record<string, any> = {};

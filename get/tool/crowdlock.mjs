@@ -55204,8 +55204,8 @@ async function completeAndSend({ words, records, chain, publish: publish2 = (
 
 // app/src/start.mjs
 var NO_RETURNS = "Nobody who signs this, locks money for it or commits money to it will receive anything financial in return, ever: no payout, no dividend, no interest and no share of any profit. Money goes in; nothing financial comes out.";
-var DEFAULT_RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net", "wss://nostr.mom", "wss://offchain.pub"];
-var DEFAULT_SPARES = ["wss://relay.snort.social", "wss://nostr-pub.wellorder.net", "wss://relay.nostr.bg"];
+var DEFAULT_RELAYS = ["wss://relay.ditto.pub", "wss://nos.lol", "wss://nostr.data.haus", "wss://purplerelay.com", "wss://relay.primal.net"];
+var DEFAULT_SPARES = ["wss://no.str.cr", "wss://nostr.mom"];
 var TEST_LENGTHS = [1 / 8766, 1 / 365.25, 1];
 var REAL_LENGTHS = [1, 3];
 function declarationSkeleton(title = "OUR DECLARATION") {
@@ -55876,14 +55876,13 @@ var ANCHORS = {
   "29f943a5bf2c110200cb33d0299b00960b19f10f1942d14699aec154b39316df": "022d292cdd06b930b79f74167f14727645aa06c439323e6e4c00070524b9a80341"
 };
 var DEFAULT_RELAYS2 = [
-  "wss://relay.damus.io",
+  "wss://relay.ditto.pub",
   "wss://nos.lol",
+  "wss://nostr.data.haus",
+  "wss://purplerelay.com",
   "wss://relay.primal.net",
-  "wss://nostr.mom",
-  "wss://offchain.pub",
-  "wss://relay.snort.social",
-  "wss://nostr-pub.wellorder.net",
-  "wss://relay.nostr.bg"
+  "wss://no.str.cr",
+  "wss://nostr.mom"
 ];
 var signedFiles = null;
 function connectSignedFiles(impl) {
@@ -56053,7 +56052,8 @@ var SETTINGS = [
   "gathering_window_max_days",
   "settlement_window_max_days",
   "destination_wait_days",
-  "relays"
+  "relays",
+  "spare_relays"
 ];
 function rulesWithSettings(previousFile, changes, now = void 0) {
   const { revision: _r, ...rules2 } = previousFile;
@@ -56085,7 +56085,10 @@ function rulesWithSettings(previousFile, changes, now = void 0) {
   }
   if (!same2(next.relays, rules2.relays)) {
     if (!(next.relays ?? []).some((r2) => (rules2.relays ?? []).includes(r2))) throw new Error("Keep at least one of its relays, so phones on the old list can still find the new one.");
-    if (Array.isArray(rules2.spare_relays)) next.spare_relays = rules2.spare_relays.filter((r2) => !next.relays.includes(r2));
+  }
+  if (Array.isArray(next.spare_relays)) {
+    next.spare_relays = next.spare_relays.filter((r2) => !(next.relays ?? []).includes(r2));
+    if (same2(next, rules2)) throw new Error("Nothing has been changed.");
   }
   const r = checkCrowdlock(next);
   if (!r.ok) throw new Error(`Those settings don't check: ${r.problems[0]}`);
@@ -57566,7 +57569,7 @@ Share page gives it. Put it in quotes.
 
 Changes to its rules, as many as you like:
   fee=2%  minimum=0.002  lengths=1,3  gather=28  settle=14  wait=7
-  name="\u2026"  about="\u2026"  relays=wss://one,wss://two
+  name="\u2026"  about="\u2026"  relays=wss://one,wss://two  spares=wss://three
 
 Options:
   --explorer <address>   ask another block explorer (https://\u2026/api)
@@ -57748,7 +57751,8 @@ var RULES = {
   wait: ["destination_wait_days", "Days a new destination waits", (t) => number3(t), String],
   name: ["name", "Name", (t) => t.trim(), String],
   about: ["about", "What it's for", (t) => t.trim(), (v) => String(v ?? "")],
-  relays: ["relays", "Relays", (t) => [...new Set(t.split(/[\s,]+/).filter(Boolean))], (v) => (v ?? []).join(", ")]
+  relays: ["relays", "Relays", (t) => [...new Set(t.split(/[\s,]+/).filter(Boolean))], (v) => (v ?? []).join(", ")],
+  spares: ["spare_relays", "Spare relays", (t) => [...new Set(t.split(/[\s,]+/).filter(Boolean))], (v) => (v ?? []).join(", ")]
 };
 var number3 = (t) => /^\d+(\.\d+)?$/.test(t.trim()) ? Number(t.trim()) : NaN;
 async function show(link, options) {

@@ -60,7 +60,7 @@ Share page gives it. Put it in quotes.
 
 Changes to its rules, as many as you like:
   fee=2%  minimum=0.002  lengths=1,3  gather=28  settle=14  wait=7
-  name="…"  about="…"  relays=wss://one,wss://two
+  name="…"  about="…"  relays=wss://one,wss://two  spares=wss://three
 
 Options:
   --explorer <address>   ask another block explorer (https://…/api)
@@ -226,6 +226,7 @@ const RULES = {
   name: ["name", "Name", (t) => t.trim(), String],
   about: ["about", "What it's for", (t) => t.trim(), (v) => String(v ?? "")],
   relays: ["relays", "Relays", (t) => [...new Set(t.split(/[\s,]+/).filter(Boolean))], (v) => (v ?? []).join(", ")],
+  spares: ["spare_relays", "Spare relays", (t) => [...new Set(t.split(/[\s,]+/).filter(Boolean))], (v) => (v ?? []).join(", ")],
 };
 const number = (t) => (/^\d+(\.\d+)?$/.test(t.trim()) ? Number(t.trim()) : NaN);
 

@@ -52,7 +52,7 @@ const passes = (b) => b.ok && checkCrowdlock(b.file, { declarationText: b.declar
 check("On real bitcoin: one Crowdlock, which passes every check applied to anybody's", passes(real) && real.file.network === "mainnet" && real.declarationText.trim() === filled.trim(), real.problems?.join("; "));
 check("So does one on test bitcoin, with no wait for a destination", passes(test) && test.file.network === "testnet4" && test.file.cosigner_keys[0] === co.publicKey && test.file.destination_wait_days === 0, test.problems?.join("; "));
 check("…whose declaration says it is a test, so no signature can cross", test.declarationText.startsWith("TEST ONLY") && real.file.declaration.sha256 !== test.file.declaration.sha256);
-check("Both name relays and spares, and start with a 2% fee limit", [real, test].every((b) => b.file.relays.length === 5 && b.file.spare_relays.length === 3 && b.file.max_commitment_fee === 0.02));
+check("Both name relays and spares, and start with a 2% fee limit", [real, test].every((b) => b.file.relays.length === 5 && b.file.spare_relays.length === 2 && b.file.max_commitment_fee === 0.02));
 check("Neither names a website's files, an explorer or an attestor: nothing reads them", [real, test].every((b) => ["register", "chain_api", "attestor_keys", "attestor_threshold"].every((k) => !(k in b.file))));
 
 rule("THE METHOD'S OWN CODE TAKES ITS FIRST MEMBER AND LOCK");

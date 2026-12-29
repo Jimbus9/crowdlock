@@ -100,8 +100,8 @@ export const ANCHORS = {
 
 /** Relays asked for a signed file before the phone knows a Crowdlock's own. */
 export const DEFAULT_RELAYS = [
-  "wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net", "wss://nostr.mom",
-  "wss://offchain.pub", "wss://relay.snort.social", "wss://nostr-pub.wellorder.net", "wss://relay.nostr.bg",
+  "wss://relay.ditto.pub", "wss://nos.lol", "wss://nostr.data.haus", "wss://purplerelay.com",
+  "wss://relay.primal.net", "wss://no.str.cr", "wss://nostr.mom",
 ];
 
 let signedFiles = null;
@@ -409,7 +409,7 @@ export function rulesWithDeclarationVersion(previousFile, { sha256, reason, toda
 
 /** The settings a co-signer can change in signed rules (James, 21 December 2026). Everything else in the file is identity, keys or lists with jobs of their own. */
 export const SETTINGS = ["name", "about", "max_commitment_fee", "minimum_counted_lock_sats", "lock_lengths_years",
-  "gathering_window_max_days", "settlement_window_max_days", "destination_wait_days", "relays"];
+  "gathering_window_max_days", "settlement_window_max_days", "destination_wait_days", "relays", "spare_relays"];
 
 /**
  * The rules of the last signed revision with some settings changed. Throws,
@@ -457,7 +457,11 @@ export function rulesWithSettings(previousFile, changes, now = undefined) {
   }
   if (!same(next.relays, rules.relays)) {
     if (!(next.relays ?? []).some((r) => (rules.relays ?? []).includes(r))) throw new Error("Keep at least one of its relays, so phones on the old list can still find the new one.");
-    if (Array.isArray(rules.spare_relays)) next.spare_relays = rules.spare_relays.filter((r) => !next.relays.includes(r));
+  }
+  // A relay is live or spare, never both: one made live leaves the spares.
+  if (Array.isArray(next.spare_relays)) {
+    next.spare_relays = next.spare_relays.filter((r) => !(next.relays ?? []).includes(r));
+    if (same(next, rules)) throw new Error("Nothing has been changed.");
   }
   const r = checkCrowdlock(next);
   if (!r.ok) throw new Error(`Those settings don't check: ${r.problems[0]}`);

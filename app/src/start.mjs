@@ -14,8 +14,8 @@ import { isPublicKey, keyFromXpub } from "./wallet/core.mjs";
 export const NO_RETURNS =
   "Nobody who signs this, locks money for it or commits money to it will receive anything financial in return, ever: no payout, no dividend, no interest and no share of any profit. Money goes in; nothing financial comes out.";
 
-export const DEFAULT_RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net", "wss://nostr.mom", "wss://offchain.pub"];
-export const DEFAULT_SPARES = ["wss://relay.snort.social", "wss://nostr-pub.wellorder.net", "wss://relay.nostr.bg"];
+export const DEFAULT_RELAYS = ["wss://relay.ditto.pub", "wss://nos.lol", "wss://nostr.data.haus", "wss://purplerelay.com", "wss://relay.primal.net"];
+export const DEFAULT_SPARES = ["wss://no.str.cr", "wss://nostr.mom"];
 
 const TEST_LENGTHS = [1 / 8766, 1 / 365.25, 1];   // an hour, a day, a year
 const REAL_LENGTHS = [1, 3];

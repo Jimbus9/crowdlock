@@ -305,6 +305,10 @@ check("…and its text travels with the signed rules, so members see it", afterV
   check("Swapping every relay at once is refused", /Keep at least one/.test(no(at, { relays: ["wss://new.example"] })));
   const spare = at.spare_relays?.[0];
   const moved = rulesWithSettings(at, { relays: [at.relays[0], spare] });
+  const swapped = rulesWithSettings(at, { relays: [at.relays[1], "wss://new.example"], spare_relays: ["wss://spare.example", "wss://new.example"] });
+  check("Relays and spares can be replaced in one change, and none is listed as both", swapped.spare_relays.join() === "wss://spare.example" && swapped.relays.length === 2);
+  check("Spares can change on their own, and the live relays stay", (() => { const n = rulesWithSettings(at, { spare_relays: ["wss://spare.example"] }); return n.spare_relays.join() === "wss://spare.example" && n.relays.join() === at.relays.join(); })());
+  check("A spare that isn't a relay address is refused", /spare_relays/.test(no(at, { spare_relays: ["https://spare.example"] })));
   check("A spare made live is no longer listed as spare", moved.relays.includes(spare) && !moved.spare_relays.includes(spare));
 }
 ANCHORS[fp] = savedAnchor;
