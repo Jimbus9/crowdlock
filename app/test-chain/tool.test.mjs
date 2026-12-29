@@ -83,6 +83,9 @@ check("Only the co-signer key can approve a destination", r.code === 1 && /don't
 fund(owner.address, 50000);
 r = await run(["destination", link], [seller.address, "the seller", words, ownerWords, "no"]);
 check("A destination is shown first, and no spends nothing", r.code === 1 && /the seller/.test(r.out) && net().txs.length === 1, r.out.slice(-300));
+const other = "https://other.example/api";
+r = await run(["destination", link, "--explorer", other], [seller.address, "the seller", words, ownerWords, "no"], { FAKE_EXPLORER: other });
+check("With --explorer, a destination's stamp is prepared from that explorer", r.code === 1 && /The stamp's network fee/.test(r.out) && net().txs.length === 1, r.out.slice(-300));
 r = await run(["destination", link], [seller.address, "the seller", words, ownerWords, "yes"]);
 check("Yes approves it, stamps it on the chain and signs it in", r.code === 0 && revision() === 2 && newest().file.destinations?.entries?.length === 1 && net().txs.length === 2, r.out.slice(-500));
 confirm();
@@ -227,6 +230,8 @@ check("Nothing has fallen short, so nothing can be declared dead", r.code === 1 
   const old = draftProposal(newest().file, { title: "The car park", text: "Behind the pub.", destination: seller.address, price: "100", currency: "GBP", target: "0.5", gatherDays: "2", settleDays: "1" }, Date.now() - 9 * 86400000);
   const was = newest(), b = signFileWith({ file: rulesWithProposal(was.file, old.p), previous: was, anchor: key, declarations: was.declarations, words: nextWords });
   add([post(fileEventTemplate(b, Math.floor(Date.now() / 1000)))]);
+  r = await run(["dead", link, "--explorer", "nonsense"], ["no"]);
+  check("Declaring one dead uses the explorer it was given, so a wrong one stops it", r.code === 1 && /no block explorer/.test(r.out), r.out.slice(-300));
   r = await run(["dead", link], ["yes", words, nextWords]);
   check("One that fell short is, and only the newest key can say so", r.code === 0 && /Those words don't make/.test(r.out) && kinds("notice").length === 1, r.out.slice(-400));
   r = await run(["show", link]);

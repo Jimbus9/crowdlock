@@ -45,7 +45,7 @@ export async function cosigner(t, link) {
     : `\nNew locks will use ${k}.\nThe present key hands over to it, so the words of both are needed, this once. Locks already made keep counting, and a purchase from them still needs the older key's words: keep its paper. The older key is recorded as retired today, and a lock first paid more than a day after that, naming it, won't count.\nMake sure it isn't the key of a wallet that locks here: one person could then lock and approve alone.`));
 }
 
-export async function destination(t, link, options) {
+export async function destination(t, link, _more, options) {
   const { c } = await t.open(link);
   const f = c.crowdlock, network = f.network, chain = t.chainFor(network, options);
   for (const e of c.destinations.entries) t.say(`  ${e.index}. ${e.op === "revoke" ? "Revoked: " : ""}${e.text}: ${e.address}`);
@@ -83,7 +83,7 @@ export async function version(t, link, [path]) {
   { declarations: { [sha256]: text } });
 }
 
-export async function dead(t, link, options) {
+export async function dead(t, link, _more, options) {
   const { c } = await t.open(link);
   const network = c.crowdlock.network, chain = t.chainFor(network, options), short = [];
   for (const p of c.proposals) {

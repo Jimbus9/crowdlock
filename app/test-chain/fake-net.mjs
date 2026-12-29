@@ -29,6 +29,8 @@ const addressOf = (script) => { try { return baddress.fromOutputScript(script, n
 const shape = ({ hex, confirmed }) => { const tx = Transaction.fromHex(hex); return { txid: tx.getId(), status: { confirmed, block_time: 1700000000, block_height: 100 },
   vin: tx.ins.map((i) => ({ txid: Buffer.from(i.hash).reverse().toString("hex"), vout: i.index })), vout: tx.outs.map((o) => ({ value: Number(o.value), scriptpubkey: Buffer.from(o.script).toString("hex"), scriptpubkey_address: addressOf(o.script) })) }; };
 globalThis.fetch = async (url, init = {}) => {
+  // Set, only this explorer answers: what --explorer is for.
+  if (process.env.FAKE_EXPLORER && !String(url).startsWith(process.env.FAKE_EXPLORER)) return new Response("down", { status: 500 });
   const path = String(url).replace(/^https?:\/\/[^/]+(\/testnet4)?\/api/, ""), json = (x) => new Response(JSON.stringify(x), { status: 200 });
   if (init.method === "POST") return new Response(change((s) => { const id = Transaction.fromHex(init.body).getId(); if (!s.txs.some((t) => shape(t).txid === id)) s.txs.push({ hex: init.body, confirmed: false }); return id; }));
   const all = read().txs.map((t) => ({ ...shape(t), hex: t.hex }));

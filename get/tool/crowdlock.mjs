@@ -57454,7 +57454,7 @@ New locks will use ${k}.
 The present key hands over to it, so the words of both are needed, this once. Locks already made keep counting, and a purchase from them still needs the older key's words: keep its paper. The older key is recorded as retired today, and a lock first paid more than a day after that, naming it, won't count.
 Make sure it isn't the key of a wallet that locks here: one person could then lock and approve alone.`));
 }
-async function destination(t, link, options) {
+async function destination(t, link, _more, options) {
   const { c } = await t.open(link);
   const f2 = c.crowdlock, network = f2.network, chain = t.chainFor(network, options);
   for (const e of c.destinations.entries) t.say(`  ${e.index}. ${e.op === "revoke" ? "Revoked: " : ""}${e.text}: ${e.address}`);
@@ -57512,7 +57512,7 @@ Every signature and lock stands. New members sign this version, and only members
     { declarations: { [sha2569]: text } }
   );
 }
-async function dead(t, link, options) {
+async function dead(t, link, _more, options) {
   const { c } = await t.open(link);
   const network = c.crowdlock.network, chain = t.chainFor(network, options), short = [];
   for (const p2 of c.proposals) {
