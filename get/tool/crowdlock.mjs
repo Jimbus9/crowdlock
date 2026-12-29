@@ -55204,8 +55204,8 @@ async function completeAndSend({ words, records, chain, publish: publish2 = (
 
 // app/src/start.mjs
 var NO_RETURNS = "Nobody who signs this, locks money for it or commits money to it will receive anything financial in return, ever: no payout, no dividend, no interest and no share of any profit. Money goes in; nothing financial comes out.";
-var DEFAULT_RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net", "wss://nostr.mom", "wss://offchain.pub"];
-var DEFAULT_SPARES = ["wss://relay.snort.social", "wss://nostr-pub.wellorder.net", "wss://relay.nostr.bg"];
+var DEFAULT_RELAYS = ["wss://relay.ditto.pub", "wss://nos.lol", "wss://nostr.data.haus", "wss://purplerelay.com", "wss://relay.primal.net"];
+var DEFAULT_SPARES = ["wss://no.str.cr", "wss://nostr.mom"];
 var TEST_LENGTHS = [1 / 8766, 1 / 365.25, 1];
 var REAL_LENGTHS = [1, 3];
 function declarationSkeleton(title = "OUR DECLARATION") {
@@ -55876,14 +55876,13 @@ var ANCHORS = {
   "29f943a5bf2c110200cb33d0299b00960b19f10f1942d14699aec154b39316df": "022d292cdd06b930b79f74167f14727645aa06c439323e6e4c00070524b9a80341"
 };
 var DEFAULT_RELAYS2 = [
-  "wss://relay.damus.io",
+  "wss://relay.ditto.pub",
   "wss://nos.lol",
+  "wss://nostr.data.haus",
+  "wss://purplerelay.com",
   "wss://relay.primal.net",
-  "wss://nostr.mom",
-  "wss://offchain.pub",
-  "wss://relay.snort.social",
-  "wss://nostr-pub.wellorder.net",
-  "wss://relay.nostr.bg"
+  "wss://no.str.cr",
+  "wss://nostr.mom"
 ];
 var signedFiles = null;
 function connectSignedFiles(impl) {

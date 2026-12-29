@@ -100,8 +100,8 @@ export const ANCHORS = {
 
 /** Relays asked for a signed file before the phone knows a Crowdlock's own. */
 export const DEFAULT_RELAYS = [
-  "wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net", "wss://nostr.mom",
-  "wss://offchain.pub", "wss://relay.snort.social", "wss://nostr-pub.wellorder.net", "wss://relay.nostr.bg",
+  "wss://relay.ditto.pub", "wss://nos.lol", "wss://nostr.data.haus", "wss://purplerelay.com",
+  "wss://relay.primal.net", "wss://no.str.cr", "wss://nostr.mom",
 ];
 
 let signedFiles = null;
