@@ -21,7 +21,7 @@ import { postCommitment } from "../relays.mjs";
 import { pileOf, settleProposal, coinsToCommit } from "../cosigning.mjs";
 import { NETWORK, chain } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
-import { Btn, NavRow, Warning } from "../ui/parts";
+import { Btn, CardLink, NavRow, Warning } from "../ui/parts";
 import {
   whileOpen, useBack, useRefresh, CheckedLine, Input, walletAccount, LedgerHint, btc, when, money, parseBtc, atUtc, VB_COMMIT, VB_COMMIT_PART, useFeeRate, aboutFee, SPEED_LABEL,
   FeeChoice, SumRow, Confirm, s, signingAccount,
@@ -92,7 +92,7 @@ export function Proposals({ c, account, onOpen, onAll, all = false }: { c: Extra
         <Pressable key={p.hash} accessibilityRole="button" onPress={() => onOpen(p.hash)} style={s.card}>
           <Text style={[s.p, s.bold]}>{p.title}</Text>
           <ProposalStatus c={c} p={p} account={account} />
-          <Text style={s.link}>Read it and see who's committed →</Text>
+          <CardLink>Read it and see who's committed →</CardLink>
         </Pressable>
       ))}
       {!all && onAll && past > 0 && <NavRow title="Past proposals" sub={`${past} finished: paid, declared dead, or over`} onPress={onAll} />}

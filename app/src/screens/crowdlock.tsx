@@ -22,7 +22,7 @@ import { postToRelays, fetchAllSignedFiles } from "../relays.mjs";
 import { loadAddedCrowdlocks, saveAddedCrowdlocks, loadSavedLocks, loadSeenKeys, saveSeenKeys, loadExpectedKeys, saveExpectedKeys, loadSeenRules, saveSeenRules, loadSeenLocks, saveSeenLocks, loadSignedFile, loadLinkedAnchor, saveLinkedAnchor } from "../storage";
 import { NETWORK, IS_TEST_MONEY, chain } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
-import { Btn, NavRow, Warning } from "../ui/parts";
+import { Btn, CardLink, NavRow, Warning } from "../ui/parts";
 import { useMemberSince, finishedLocks, signedHere, SIGNED_WAIT_MS, signedJustNow, allLinks, useRefresh, CheckedLine, Input, walletAccount, LedgerHint, signingAccount, btc, when, s } from "./shared";
 import type { Go, Loaded, LockTerms, LockRow } from "./shared";
 import { Proposals } from "./proposals";
@@ -66,7 +66,7 @@ export function CrowdlockList({ words, address, go }: { words: string; address: 
             <Text style={s.note}>{totals[c.url]
               ? `${btc(totals[c.url].sats)} locked · ${totals[c.url].members} member${totals[c.url].members === 1 ? "" : "s"} with a lock that counts`
               : "Counting what is locked…"}</Text>
-            <Text style={m ? s.good : s.link}>{m ? "You're a member" : "Read the declaration and join →"}</Text>
+            {m ? <Text style={s.good}>You're a member</Text> : <CardLink>Read the declaration and join →</CardLink>}
           </Pressable>
         );
       })}
@@ -587,7 +587,7 @@ export function FindCrowdlocks({ words, go }: { words: string; go: Go }) {
             : f.unread ? <Text style={s.note}>Its total couldn't be read just now</Text>
             : <Text style={s.note}>{btc(f.sats)} locked · {f.members} member{f.members === 1 ? "" : "s"} with a lock that counts</Text>}
           {f.sharesWith && <Text style={s.error}>This and {f.sharesWith} name the same declaration or co-signer key, and neither has more bitcoin locked. Only one can be the real one: get the link from its founder, or check it with someone you trust, before you open it.</Text>}
-          <Text style={f.inList ? s.good : s.link}>{f.inList ? "In your list" : "Have a look →"}</Text>
+          {f.inList ? <Text style={s.good}>In your list</Text> : <CardLink>Have a look →</CardLink>}
         </Pressable>
       ))}
     </View>

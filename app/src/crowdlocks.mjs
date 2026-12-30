@@ -108,8 +108,8 @@ let signedFiles = null;
 /**
  * Set once by the app at start: where signed files are kept and how relays
  * are read. { load(fp), save(fp, url, bundle), fingerprintFor(url), fetch(fp, relays),
- * records(fp, relays), repost(fp, relays, items), loadRegister(fp), saveRegister(fp, r),
- * lastRepost(fp), setLastRepost(fp, t), seenLocks(url): what locksSeen returned }.
+ * records(fp, relays), repost(fp, jobs, onRelay), postFile(bundle, relays, options),
+ * loadRegister(fp), saveRegister(fp, r), lastRepost(what), setLastRepost(what, t), seenLocks(url): what locksSeen returned }.
  */
 export function connectSignedFiles(impl) { signedFiles = impl; }
 
@@ -139,30 +139,71 @@ async function newestSignedFile(fingerprint, relays, { anchor: forced = null, bu
   if (!given) { try { found = await signedFiles.fetch(fingerprint, asked); } catch {} }
   const pick = chooseFile(found, { anchor, fingerprint, current: stored });
   if (!pick.ok) return pick.conflict ? { conflict: pick.problems[0] } : null;
-  // When the relays last had a copy of this revision posted, to keep it there.
-  const posted = Math.max(0, ...found.filter((b) => b?.file?.revision === pick.chosen.revision).map((b) => b.postedAt ?? 0));
-  return { ...pick.chosen, newer: pick.newer, posted };
+  // byRelay: what each relay holds, to keep these rules there.
+  return { ...pick.chosen, newer: pick.newer, byRelay: found.byRelay ?? [] };
 }
 
-// How often a phone checks that a Crowdlock's signed rules are still on the
-// relays, and how old the newest copy there may be before it posts them again.
-// Find reads Crowdlocks from the relays, so rules that fade from them fade from Find.
-const RULES_CHECK_EVERY = 7 * 86400;
-const RULES_REPOST_AFTER = 30 * 86400;
+// Keeping a Crowdlock on its relays. Relays drop posts, the soonest of ours
+// after about a month, and one can miss a post that the others have. So once a
+// day a phone that opens a Crowdlock looks at each relay by itself, and posts
+// again whatever that relay lacks or has only in an old copy: the signed rules
+// (Find reads Crowdlocks from the relays, so rules that fade from them fade
+// from Find) and the members' records.
+const CHECK_EVERY = 86400;
+const POST_AGAIN_AFTER = 21 * 86400;
+// A relay that takes posts and doesn't show them would be sent them every day.
+const SAME_RELAY_AGAIN = 3 * 86400;
+const MOST_REPOSTS = 200; // to one relay in one go
+
+/**
+ * What to post again and where: [{ url, items }].
+ *   urls     the relays it belongs on
+ *   byRelay  what was read from each: [{ url, complete, posted }] (relays.mjs)
+ *   items    [{ key, ... }], everything that should be there
+ * A relay read to the end is given what it lacks. One that wasn't may hold what
+ * it didn't show, so it is given only what no relay has a recent copy of.
+ */
+export function repostPlan(urls, byRelay, items, now) {
+  const fresh = (posted, key) => (posted?.get(key) ?? 0) >= now - POST_AGAIN_AFTER;
+  const read = new Map((byRelay ?? []).map((r) => [r.url, r]));
+  const somewhere = new Set(items.filter(({ key }) => (byRelay ?? []).some((r) => fresh(r.posted, key))).map((x) => x.key));
+  return [...new Set([...urls, ...read.keys()])].map((url) => {
+    const r = read.get(url);
+    return { url, items: items.filter(({ key }) => !fresh(r?.posted, key) && (r?.complete || !somewhere.has(key))).slice(0, MOST_REPOSTS) };
+  }).filter((job) => job.items.length);
+}
+
+const keeping = new Set(); // what is being posted now: a page opened again meanwhile mustn't start a second round
+
+/** Once a day, post again what the relays lack. `post(jobs, done)` posts, and calls done(url, took) for each relay. */
+async function keepAlive(what, urls, byRelay, items, post) {
+  if (keeping.has(what)) return;
+  keeping.add(what);
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const last = await signedFiles.lastRepost(what);
+    if (last && now - last < CHECK_EVERY) return;
+    // No relay answered: no connection, most likely. Look again next time.
+    if (!(byRelay ?? []).some((r) => r.complete || r.posted.size)) return;
+    const jobs = [];
+    for (const job of repostPlan(urls, byRelay, items, now)) {
+      const before = await signedFiles.lastRepost(`${what}|${job.url}`);
+      if (!before || now - before >= SAME_RELAY_AGAIN) jobs.push(job);
+    }
+    if (jobs.length) await post(jobs, async (url, took) => { if (took) await signedFiles.setLastRepost(`${what}|${url}`, now); });
+    await signedFiles.setLastRepost(what, now);
+  } catch {}
+  finally { keeping.delete(what); }
+}
 
 function keepRulesAlive(crowdlock, signed) {
   if (!signedFiles?.postFile || !signedFiles.lastRepost) return;
-  const fp = crowdlock.declaration.sha256, key = `${fp}|rules`;
   const relays = [...new Set([...(crowdlock.relays ?? []), ...(crowdlock.spare_relays ?? []), ...DEFAULT_RELAYS])];
-  (async () => {
-    try {
-      const now = Math.floor(Date.now() / 1000);
-      const last = await signedFiles.lastRepost(key);
-      if (last && now - last < RULES_CHECK_EVERY) return;
-      if ((signed.posted ?? 0) < now - RULES_REPOST_AFTER) await signedFiles.postFile(signed.bundle, relays);
-      await signedFiles.setLastRepost(key, now);
-    } catch {}
-  })();
+  // Compared whole: a stranger's file with the same number isn't a copy of these.
+  keepAlive(`${crowdlock.declaration.sha256}|rules`, relays, signed.byRelay, [{ key: JSON.stringify(signed.bundle) }], async (jobs, done) => {
+    const { took = [] } = await signedFiles.postFile(signed.bundle, jobs.map((j) => j.url), { only: true }) ?? {};
+    for (const url of took) await done(url, 1);
+  });
 }
 
 /** Where a signed file's authority starts: the key its first handover is from, or the key that signed it. */
@@ -200,13 +241,6 @@ export function signedCandidates(bundles, network = null) {
   return out;
 }
 
-// How often a phone posts a Crowdlock's records again, and how old a
-// record's newest copy on the relays may get before it is posted again
-// (relays drop posts after about 90 days).
-const REPOST_EVERY = 86400;
-const REPOST_AFTER = 45 * 86400;
-const MOST_REPOSTS = 200;
-
 /**
  * A website's spare copy of the members' records, if this Crowdlock's name is
  * a website's address. Only records are read from it, and rebuildRegister
@@ -227,7 +261,7 @@ async function spareRecords(fileUrl, crowdlock, fetchImpl, waitMs) {
 /**
  * The register, rebuilt from every copy of its records this phone can find:
  * the relays, its own last copy, and a website's spare copy. Saves the result,
- * and once a day posts again any record the relays have lost or will soon
+ * and once a day posts again any record a relay has lost or will soon
  * drop. Null if nothing at all was found.
  */
 async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = false, spareWaitMs = SPARE_WAIT_MS } = {}) {
@@ -262,22 +296,16 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
   if (peek || !signedFiles?.saveRegister) return { registrations: register, destinations };
   try { await signedFiles.saveRegister(fp, { registrations: register, destinations }); } catch {}
 
-  // Keep them alive: what the relays lack, or hold only in old copies.
-  (async () => {
-    try {
-      const last = await signedFiles.lastRepost(fp);
-      const now = Math.floor(Date.now() / 1000);
-      if (last && now - last < REPOST_EVERY) return;
-      const fresh = new Map(onRelays.map((x) => [x.key, x.lastPosted ?? 0]));
-      // A lock nobody signed and never seen holding bitcoin may be junk: it is
-      // left to whoever posted it.
-      const heldTerms = new Set((Array.isArray(proven) ? proven : proven?.locks ?? []).map((l) => `${l.owner_pubkey}|${l.cosigner_pubkey}|${l.locktime}`));
-      const worth = (r) => r.type !== "lock" || !!r.owner_signature || heldTerms.has(`${r.owner_pubkey}|${r.cosigner_pubkey}|${r.locktime}`);
-      const mine = recordsFromRegister(register).filter(({ record }) => worth(record)).filter(({ record }) => (fresh.get(JSON.stringify(record)) ?? 0) < now - REPOST_AFTER);
-      if (mine.length) await signedFiles.repost(fp, relays, mine.slice(0, MOST_REPOSTS));
-      await signedFiles.setLastRepost(fp, now);
-    } catch {}
-  })();
+  // Keep them alive. A lock nobody signed and never seen holding bitcoin may be
+  // junk: it is left to whoever posted it.
+  if (signedFiles.repost && signedFiles.lastRepost) {
+    const heldTerms = new Set((Array.isArray(proven) ? proven : proven?.locks ?? []).map((l) => `${l.owner_pubkey}|${l.cosigner_pubkey}|${l.locktime}`));
+    const worth = (r) => r.type !== "lock" || !!r.owner_signature || heldTerms.has(`${r.owner_pubkey}|${r.cosigner_pubkey}|${r.locktime}`);
+    // In no fixed order, so two phones at it together don't both post the same ones first.
+    const mine = recordsFromRegister(register).filter(({ record }) => worth(record))
+      .map((x) => ({ ...x, key: JSON.stringify(x.record), r: Math.random() })).sort((a, b) => a.r - b.r);
+    keepAlive(fp, relays, onRelays.byRelay, mine, (jobs, done) => signedFiles.repost(fp, jobs, done));
+  }
   return { registrations: register, destinations };
 }
 

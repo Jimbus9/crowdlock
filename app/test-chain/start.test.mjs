@@ -53,6 +53,13 @@ check("On real bitcoin: one Crowdlock, which passes every check applied to anybo
 check("So does one on test bitcoin, with no wait for a destination", passes(test) && test.file.network === "testnet4" && test.file.cosigner_keys[0] === co.publicKey && test.file.destination_wait_days === 0, test.problems?.join("; "));
 check("…whose declaration says it is a test, so no signature can cross", test.declarationText.startsWith("TEST ONLY") && real.file.declaration.sha256 !== test.file.declaration.sha256);
 check("Both name relays and spares, and start with a 2% fee limit", [real, test].every((b) => b.file.relays.length === 5 && b.file.spare_relays.length === 2 && b.file.max_commitment_fee === 0.02));
+{
+  const said = (about) => buildCrowdlock({ ...base, about, network: "testnet4", cosignerPubkey: co.publicKey, declarationText: filled }).file.about;
+  const line = " On Bitcoin's test network, for practising with test money.";
+  check("On test bitcoin, a purpose with no full stop is given one before the test line", said("Testing sharing") === `Testing sharing.${line}`, said("Testing sharing"));
+  check("…one that ends its own sentence isn't", ["Is it ours yet?", "It stays a pub!", "He said \"it stays a pub.\"", "(It stays a pub.)"].every((a) => said(a) === a + line));
+  check("…and on real bitcoin it is left as typed", buildCrowdlock({ ...base, about: "Testing sharing", declarationText: filled }).file.about === "Testing sharing");
+}
 check("Neither names a website's files, an explorer or an attestor: nothing reads them", [real, test].every((b) => ["register", "chain_api", "attestor_keys", "attestor_threshold"].every((k) => !(k in b.file))));
 
 rule("THE METHOD'S OWN CODE TAKES ITS FIRST MEMBER AND LOCK");

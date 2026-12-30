@@ -608,7 +608,7 @@ function ChangeRules({ c, onChange }: { c: Extract<Loaded, { ok: true }>; onChan
   const hasDestinations = (now.destinations?.entries ?? []).length > 0;
   // Every setting: how it is written in its box, read back, and said in words.
   const days = (t: string) => plainNumber(t);
-  const fields: { key: string; label: string; note?: string; lines?: boolean; keys?: "decimal-pad"; show: (v: any) => string; read: (t: string) => any; say: (v: any) => string; hidden?: boolean }[] = [
+  const fields: { key: string; label: string; note?: string; lines?: boolean; asTyped?: boolean; keys?: "decimal-pad"; show: (v: any) => string; read: (t: string) => any; say: (v: any) => string; hidden?: boolean }[] = [
     { key: "max_commitment_fee", label: "Largest network fee a commitment may leave, in % of it", note: "At most 5%. Too low, and people can't commit when the network is busy.", keys: "decimal-pad", show: (v) => String(+(v * 100).toFixed(4)), read: (t) => +(plainNumber(t) / 100).toFixed(6), say: percent },
     { key: "minimum_counted_lock_sats", label: "Smallest lock that counts, in BTC", note: "It can be lowered but not raised: smaller locks already made would stop counting.", keys: "decimal-pad", show: (v) => btc(BigInt(v)).replace(/ BTC$/, "").replace(/0+$/, "").replace(/\.$/, ""), read: (t) => { const v = parseBtc(t); return v === null ? NaN : Number(v); }, say: satsText },
     { key: "lock_lengths_years", label: "Lock lengths on offer, in years", note: "Whole years, with commas between them. Locks already made keep their dates. The shortest can't be taken away: locks made at that length would stop counting.", hidden: now.network !== "mainnet", show: (v) => v.join(", "), read: (t) => [...new Set(t.split(/[\s,]+/).filter(Boolean).map(plainNumber))].sort((a, b) => a - b), say: yearsText },
@@ -617,8 +617,8 @@ function ChangeRules({ c, onChange }: { c: Extract<Loaded, { ok: true }>; onChan
     { key: "destination_wait_days", label: "Days a new destination waits before a proposal can use it", hidden: hasDestinations, keys: "decimal-pad", show: String, read: days, say: (v) => `${v} days` },
     { key: "name", label: "Name", show: String, read: (t) => t.trim(), say: String },
     { key: "about", label: "What it's for, in one sentence", lines: true, show: (v) => v ?? "", read: (t) => t.trim(), say: String },
-    { key: "relays", label: "Relays, one to a line", note: "Where its members' records are posted. Keep at least one of the present ones.", lines: true, show: (v) => (v ?? []).join("\n"), read: (t) => [...new Set(t.split(/\s+/).filter(Boolean))], say: (v) => v.join(", ") },
-    { key: "spare_relays", label: "Spare relays, one to a line", note: "Read as well as the ones above, in case those stop answering.", lines: true, show: (v) => (v ?? []).join("\n"), read: (t) => [...new Set(t.split(/\s+/).filter(Boolean))], say: (v) => (v ?? []).join(", ") },
+    { key: "relays", label: "Relays, one to a line", note: "Where its members' records are posted. Keep at least one of the present ones.", lines: true, asTyped: true, show: (v) => (v ?? []).join("\n"), read: (t) => [...new Set(t.split(/\s+/).filter(Boolean))], say: (v) => v.join(", ") },
+    { key: "spare_relays", label: "Spare relays, one to a line", note: "Read as well as the ones above, in case those stop answering.", lines: true, asTyped: true, show: (v) => (v ?? []).join("\n"), read: (t) => [...new Set(t.split(/\s+/).filter(Boolean))], say: (v) => (v ?? []).join(", ") },
   ];
   const shown = fields.filter((f) => !f.hidden);
   const changes: Record<string, any> = {};
@@ -673,7 +673,7 @@ function ChangeRules({ c, onChange }: { c: Extract<Loaded, { ok: true }>; onChan
     <Text style={s.note}>These are its rules as last signed (revision {now.revision}). Change what you need and leave the rest. Locks already made are never affected.</Text>
     {shown.map((f) => <View key={f.key}>
       <Text style={s.label}>{f.label}</Text>
-      <Input style={s.input} value={edits[f.key] ?? f.show(now[f.key])} onChangeText={(t) => { setEdits((x) => ({ ...x, [f.key]: t })); setMsg(null); }} multiline={!!f.lines} keyboardType={f.keys} autoCapitalize={f.key === "relays" ? "none" : "sentences"} autoCorrect={f.key !== "relays"} />
+      <Input style={s.input} value={edits[f.key] ?? f.show(now[f.key])} onChangeText={(t) => { setEdits((x) => ({ ...x, [f.key]: t })); setMsg(null); }} multiline={!!f.lines} keyboardType={f.keys} autoCapitalize={f.asTyped ? "none" : "sentences"} autoCorrect={!f.asTyped} />
       {f.note && <Text style={s.note}>{f.note}</Text>}
     </View>)}
     {hasDestinations && <Text style={s.note}>The wait for a new destination ({now.destination_wait_days} days) is fixed now that it has destinations.</Text>}

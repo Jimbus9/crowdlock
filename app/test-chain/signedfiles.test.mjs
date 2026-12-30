@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join, dirname } from "node:path";
 import { newCosignerWords, cosignerKeyFromWords, signFileWith } from "../src/wallet/core.mjs";
-import { loadCrowdlock, connectSignedFiles, ANCHORS, memberSince, memberSinceText, rulesWithProposal, destinationsOf, rulesWithDestinations, idFor, fingerprintOfId, signedTargetOf, signedLinksFor, fileUrlFromOpenLink, rulesWithCosignerKey, rulesWithDeclarationVersion, rulesWithSettings, signedCandidates, originOf, markCopies } from "../src/crowdlocks.mjs";
+import { loadCrowdlock, connectSignedFiles, DEFAULT_RELAYS, ANCHORS, memberSince, memberSinceText, rulesWithProposal, destinationsOf, rulesWithDestinations, idFor, fingerprintOfId, signedTargetOf, signedLinksFor, fileUrlFromOpenLink, rulesWithCosignerKey, rulesWithDeclarationVersion, rulesWithSettings, repostPlan, signedCandidates, originOf, markCopies } from "../src/crowdlocks.mjs";
 import { declarationHash, canonicalise } from "../../method/js/crowdlock.mjs";
 import { proposalHash, fieldsOf } from "../../method/js/proposals.mjs";
 
@@ -45,17 +45,17 @@ const site = ({ file = rulesWith([keyA]), down = false, registerDown = false } =
 };
 
 /** A phone: its own store, and relays that answer with `onRelays`. */
-let stored = {}, urls = {}, onRelays = [], records = [], savedRegisters = {}, reposted = [], lastRepost = {}, linked = {}, postedFiles = [], seenHeld = null;
+let stored = {}, urls = {}, onRelays = [], records = [], savedRegisters = {}, reposted = [], lastRepost = {}, linked = {}, postedFiles = [], postedTo = [], repostedTo = {}, seenHeld = null;
 const phone = (withRegister = false) => connectSignedFiles({
   loadAnchor: async (f) => linked[f] ?? null,
-  postFile: async (b) => { postedFiles.push(b); return { ok: true, accepted: 1, total: 1 }; },
+  postFile: async (b, relays) => { postedFiles.push(b); postedTo = relays; return { ok: true, accepted: relays.length, total: relays.length, took: relays }; },
   load: async (f) => stored[f] ?? null,
   save: async (f, url, b) => { stored[f] = b; urls[url] = f; },
   fingerprintFor: async (url) => urls[url] ?? null,
   fetch: async () => onRelays,
   ...(withRegister ? {
     records: async () => records,
-    repost: async (f, relays, items) => { reposted.push(...items); return items.length; },
+    repost: async (f, jobs, done) => { for (const j of jobs) { reposted.push(...j.items); repostedTo[j.url] = j.items.length; await done(j.url, j.items.length); } },
     loadRegister: async (f) => savedRegisters[f] ?? null,
     saveRegister: async (f, r) => { savedRegisters[f] = r; },
     lastRepost: async (f) => lastRepost[f] ?? null,
@@ -63,7 +63,7 @@ const phone = (withRegister = false) => connectSignedFiles({
     seenLocks: async () => seenHeld,
   } : {}),
 });
-const reset = () => { postedFiles = []; linked = {}; stored = {}; urls = {}; onRelays = []; records = []; savedRegisters = {}; reposted = []; lastRepost = {}; };
+const reset = () => { postedFiles = []; postedTo = []; repostedTo = {}; linked = {}; stored = {}; urls = {}; onRelays = []; records = []; savedRegisters = {}; reposted = []; lastRepost = {}; };
 
 // --- Never signed ----------------------------------------------------------
 phone(); reset();
@@ -131,7 +131,15 @@ check("Rules signed but register unreachable: says exactly that", !noReg.ok && /
 // --- The register, rebuilt with no inbox (method/js/rebuild.mjs) ----------
 const { recordsFromRegister } = await import("../../method/js/rebuild.mjs");
 const realRegister = JSON.parse(readFileSync(join(REPO, base.register.registrations), "utf8"));
-const asRelay = (items, at) => items.map(({ record }) => ({ record, at, key: JSON.stringify(record), lastPosted: at }));
+// What was read, as fetchRecords gives it: by default from one relay, read to the end.
+const R1 = "wss://one.example", R2 = "wss://two.example";
+const asRelay = (items, at, relays = [{ url: R1, complete: true }]) => {
+  const list = items.map(({ record }) => ({ record, at, key: JSON.stringify(record) }));
+  return Object.assign(list, { answered: relays.length, asked: relays.length,
+    byRelay: relays.map((r) => ({ posted: new Map(list.map((x) => [x.key, at])), ...r })) });
+};
+// Every relay the Crowdlock names, all holding the same.
+const everywhere = [...base.relays, ...(base.spare_relays ?? [])].map((url) => ({ url, complete: true }));
 const nowS = Math.floor(Date.now() / 1000);
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
@@ -144,15 +152,21 @@ check("WEBSITE AND ITS REGISTER DOWN: the register is rebuilt from the relays", 
 check("…every lock with it", rebuiltDown.ok && rebuiltDown.register.locks.length === realRegister.locks.length);
 check("…and the phone keeps a copy", savedRegisters[fp]?.registrations?.members?.length === realRegister.members.length);
 
-records = []; lastRepost = {}; reposted = []; seenHeld = { locks: realRegister.locks };
+records = asRelay([], nowS, everywhere); lastRepost = {}; reposted = []; seenHeld = { locks: realRegister.locks };
 const fromSaved = await loadCrowdlock(URL_, site({ down: true, registerDown: true }));
 check("RELAYS EMPTY TOO: the register opens from the phone's own copy", fromSaved.ok && fromSaved.register.members.length === realRegister.members.length, fromSaved.problems?.[0] ?? "");
 await settle();
-check("…and its records are posted again, since no relay has them", reposted.length === recordsFromRegister(realRegister).length, `${reposted.length} posted`);
+check("…and its records are posted again, since no relay has them", reposted.length === everywhere.length * recordsFromRegister(realRegister).length, `${reposted.length} posted`);
 reposted = [];
 await loadCrowdlock(URL_, site({ down: true, registerDown: true })); await settle();
 check("…but not again the same day", reposted.length === 0);
-lastRepost = {}; seenHeld = null;
+lastRepost[fp] -= 86401;
+await loadCrowdlock(URL_, site({ down: true, registerDown: true })); await settle();
+check("…nor the next day, to relays that took them and still don't show them", reposted.length === 0 && nowS - lastRepost[fp] < 60);
+lastRepost = {}; records = [];
+await loadCrowdlock(URL_, site({ down: true, registerDown: true })); await settle();
+check("No relay answering: nothing is posted, and it looks again next time", reposted.length === 0 && !lastRepost[fp]);
+records = asRelay([], nowS, everywhere); seenHeld = null;
 await loadCrowdlock(URL_, site({ down: true, registerDown: true })); await settle();
 check("A lock nobody signed, and never seen holding bitcoin, isn't posted again: it may be junk",
   reposted.some((x) => x.record.type === "join") && !reposted.some((x) => x.record.type === "lock" && !x.record.owner_signature), `${reposted.length} posted`);
@@ -161,11 +175,34 @@ reposted = [];
 reset(); onRelays = [r1x];
 const oneMember = { ...realRegister, members: realRegister.members.slice(0, 1), locks: [] };
 const extra = recordsFromRegister(realRegister).filter((x) => x.record.address !== oneMember.members[0].address || x.record.type === "lock");
-records = asRelay(extra, nowS - 3600);
+records = asRelay(extra, nowS - 3600, everywhere);
 const merged = await loadCrowdlock(URL_, (url) => String(url).endsWith(base.register.registrations) ? Promise.resolve(new Response(JSON.stringify(oneMember), { status: 200 })) : site()(url));
 check("A stale website register is topped up with what the relays hold", merged.ok && merged.register.members.length === realRegister.members.length, merged.problems?.[0] ?? "");
 await settle();
-check("…and only the records the relays lack are posted again", reposted.length > 0 && reposted.length <= oneMember.members.length + 2, `${reposted.length} posted`);
+check("…and only the records the relays lack are posted again", reposted.length > 0 && reposted.length <= everywhere.length * (oneMember.members.length + 2), `${reposted.length} posted`);
+
+// Relay by relay (30 December 2026): one that lacks a record is given it,
+// though the others have it.
+{
+  const all = recordsFromRegister(realRegister), DAY = 86400, key = (x) => JSON.stringify(x.record);
+  const full = (at) => new Map(all.map((x) => [key(x), at])), short = full(nowS - DAY); short.delete(key(all[0]));
+  const run = async (relays) => { reset(); onRelays = [r1x]; seenHeld = { locks: realRegister.locks };
+    records = asRelay(all, nowS - DAY, [...everywhere.slice(2), ...relays]);
+    await loadCrowdlock(URL_, site({ down: true, registerDown: true })); await settle(); return repostedTo; };
+  const [A, B] = everywhere.map((r) => r.url), good = { url: A, complete: true };
+  let to = await run([good, { url: B, complete: true, posted: short }]);
+  check("ONE RELAY MISSING ONE RECORD is given that record, and the others nothing", JSON.stringify(to) === JSON.stringify({ [B]: 1 }) && key(reposted[0]) === key(all[0]), JSON.stringify(to));
+  to = await run([good, { url: B, complete: true, posted: full(nowS - 22 * DAY) }]);
+  check("…one whose copies are three weeks old is given all of them", JSON.stringify(to) === JSON.stringify({ [B]: all.length }), JSON.stringify(to));
+  to = await run([good, { url: B, complete: true, posted: full(nowS - 20 * DAY) }]);
+  check("…and one with copies newer than that, nothing", Object.keys(to).length === 0, JSON.stringify(to));
+  to = await run([good, { url: B, complete: false, posted: short }]);
+  check("A relay that couldn't be read to the end isn't sent what others have", Object.keys(to).length === 0, JSON.stringify(to));
+  const many = Array.from({ length: 450 }, (_, i) => ({ key: `r${i}` }));
+  const plan = repostPlan([R1, R2], [{ url: R1, complete: true, posted: new Map() }], many, nowS);
+  check("At most 200 go to one relay in one go, one that didn't answer included", plan.length === 2 && plan.every((j) => j.items.length === 200));
+  seenHeld = null;
+}
 
 reset(); onRelays = [r1x];
 const nothing = await loadCrowdlock(URL_, site({ down: true, registerDown: true }));
@@ -359,20 +396,27 @@ ANCHORS[fp] = savedAnchor;
   check("…and one already believed still wins over more bitcoin", !t[0].copyOf && t[1].copyOf === "real" && !t[1].outranked);
 
   // Kept on the relays: a phone that opens it posts the rules again when the relays' copy is old.
-  reset(); linked[fp] = keyA; onRelays = [real1, real2];
+  const rulesRelays = [...new Set([...everywhere.map((r) => r.url), ...DEFAULT_RELAYS])];
+  const rulesRead = (bundles, held) => Object.assign([...bundles], { byRelay: rulesRelays.map((url, i) => ({ url, complete: true, posted: new Map(held(i)) })) });
+  const old = [JSON.stringify(real2), nowS - 22 * 86400], recent = [JSON.stringify(real2), nowS - 86400];
+  reset(); linked[fp] = keyA; onRelays = rulesRead([real1, real2], () => [old]);
   records = asRelay(recordsFromRegister(realRegister), nowS - 86400);
   await loadCrowdlock(idFor(fp), async () => new Response("", { status: 404 }));
   await new Promise((r) => setTimeout(r, 50));
-  check("Rules with no recent copy on the relays are posted again", postedFiles.length === 1 && postedFiles[0].file.revision === 2);
+  check("Rules with no recent copy on the relays are posted again", postedFiles.length === 1 && postedFiles[0].file.revision === 2 && postedTo.length === rulesRelays.length);
   await loadCrowdlock(idFor(fp), async () => new Response("", { status: 404 }));
   await new Promise((r) => setTimeout(r, 50));
-  check("…at most once a week from one phone", postedFiles.length === 1);
+  check("…at most once a day from one phone", postedFiles.length === 1);
   reset(); linked[fp] = keyA;
-  const fresh2 = JSON.parse(JSON.stringify(real2)); Object.defineProperty(fresh2, "postedAt", { value: nowS - 86400, enumerable: false });
-  onRelays = [real1, fresh2]; records = asRelay(recordsFromRegister(realRegister), nowS - 86400);
+  onRelays = rulesRead([real1, JSON.parse(JSON.stringify(real2))], () => [recent]); records = asRelay(recordsFromRegister(realRegister), nowS - 86400);
   await loadCrowdlock(idFor(fp), async () => new Response("", { status: 404 }));
   await new Promise((r) => setTimeout(r, 50));
   check("…and not when the relays already hold a recent copy", postedFiles.length === 0);
+  reset(); linked[fp] = keyA;
+  onRelays = rulesRead([real1, real2], (i) => (i === 1 ? [[JSON.stringify(real1), nowS]] : [recent])); records = asRelay(recordsFromRegister(realRegister), nowS - 86400);
+  await loadCrowdlock(idFor(fp), async () => new Response("", { status: 404 }));
+  await new Promise((r) => setTimeout(r, 50));
+  check("One relay holding only an older revision is given the newest, and only that relay", postedFiles.length === 1 && postedFiles[0].file.revision === 2 && postedTo.join() === rulesRelays[1], postedTo.join());
   ANCHORS[fp] = saved;
 }
 

@@ -110,29 +110,43 @@ const SIGNED_FILE_WAIT = 4000;
  * genuine: the caller checks them (chooseFile in method/js/rulebook.mjs).
  */
 export async function fetchSignedFiles(fingerprint, relays, ms = SIGNED_FILE_WAIT) {
-  const seen = new Map();
-  await Promise.all(plus(relays).map(async (u) => {
-    let relay;
+  const seen = new Map(), MOST = 50;
+  const byRelay = await Promise.all(plus(relays).map(async (u) => {
+    const held = { url: u, complete: false, posted: new Map() };
+    let relay, events = 0;
+    const started = Date.now();
     try {
       relay = await withTimeout(Relay.connect(u), ms);
       await withTimeout(new Promise((resolve) => {
-        const sub = relay.subscribe([{ kinds: [FILE_KIND], "#x": [fingerprint], limit: 50 }], {
-          onevent(e) { keepBundle(seen, e, fingerprint); },
+        const sub = relay.subscribe([{ kinds: [FILE_KIND], "#x": [fingerprint], limit: MOST }], {
+          onevent(e) { events++; const b = keepBundle(seen, e, fingerprint); if (b) notePosted(held.posted, JSON.stringify(b), e.created_at); },
           oneose() { sub.close(); resolve(); },
         });
       }), ms);
+      held.complete = events < MOST && Date.now() - started < SAID_NOTHING;
     } catch {}
     finally { try { relay?.close(); } catch {} }
+    return held;
   }));
-  return [...seen.values()];
+  // What each relay holds, so that one missing the rules can be given them.
+  return Object.assign([...seen.values()], { byRelay });
 }
 
-/** Keep a bundle read from an event, once per content, noting (unsaved) when it was last posted. */
+// nostr-tools stops waiting after 4.4 seconds and says the relay has finished,
+// whether or not it has. An answer that took this long proves nothing missing.
+const SAID_NOTHING = 4000;
+
+/** Note when a relay's newest copy of something was posted. A date still to come is made up, and would keep a fading record looking fresh. */
+function notePosted(posted, key, at) {
+  if (at > Date.now() / 1000 + 86400) return;
+  if (!(posted.get(key) >= at)) posted.set(key, at);
+}
+
+/** Keep a bundle read from an event, once per content. Returns it, or null if it isn't one. */
 function keepBundle(seen, e, fingerprint) {
   const b = seen.get(e.content) ?? bundleFromEvent(e, fingerprint);
-  if (!b) return;
-  if (!(b.postedAt >= e.created_at)) Object.defineProperty(b, "postedAt", { value: e.created_at, enumerable: false, configurable: true });
-  seen.set(e.content, b);
+  if (b) seen.set(e.content, b);
+  return b;
 }
 
 /**
@@ -160,22 +174,26 @@ export async function fetchAllSignedFiles(relays, ms = SIGNED_FILE_WAIT * 2) {
   return [...seen.values()];
 }
 
-/** Post a signed Crowdlock file to these relays. Returns { ok, accepted, total }. */
-export async function postSignedFile(bundle, relays) {
+/**
+ * Post a signed Crowdlock file to these relays, and the person's own unless
+ * `only`. Returns { ok, accepted, total, took }, `took` the relays that have it.
+ */
+export async function postSignedFile(bundle, relays, { only = false } = {}) {
+  const asked = only ? relays : plus(relays);
   const event = finalizeEvent(fileEventTemplate(bundle, Math.floor(Date.now() / 1000)), generateSecretKey());
-  const results = await Promise.all(plus(relays).map(async (url) => {
+  const results = await Promise.all(asked.map(async (url) => {
     let relay;
     try { relay = await withTimeout(Relay.connect(url), TIMEOUT); await withTimeout(relay.publish(event), TIMEOUT); return true; }
     catch { return false; }
     finally { try { relay?.close(); } catch {} }
   }));
-  const accepted = results.filter(Boolean).length;
-  return { ok: accepted > 0, accepted, total: results.length };
+  const took = asked.filter((_, i) => results[i]);
+  return { ok: took.length > 0, accepted: took.length, total: asked.length, took };
 }
 
 // ---------------------------------------------------------------------------
 // A Crowdlock's records, read and kept alive with no inbox
-// (method/js/rebuild.mjs). Relays drop posts after about 90 days, so phones
+// (method/js/rebuild.mjs). Relays drop posts, some after about a month, so phones
 // post the records they hold again. A record posted again says, in its
 // "since" field, the date it was first seen: the event's own time is now, or
 // a relay pruning by age would drop it straight away. Either date is only
@@ -190,25 +208,32 @@ const sinceSeconds = (d) => (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test
  * from every relay asked. [{ record, at, key }], one per distinct record,
  * `at` the earliest time any copy gives. Says nothing about whether any is
  * genuine: rebuildRegister checks them.
+ *
+ * Also on the list: `answered` and `asked`, how many relays; and `byRelay`,
+ * [{ url, complete, posted }], what each one holds: `posted` maps a record's
+ * key to when its newest copy there was posted, and `complete` is false when
+ * a record not in it may be there all the same.
  */
 export async function fetchRecords(fingerprint, relays, ms = 8000) {
   const found = new Map(), asked = plus(relays);
   let answered = 0;
   const since = Math.floor(Date.now() / 1000) - RECORD_WINDOW;
-  await Promise.all(asked.map(async (u) => {
-    let relay;
+  const byRelay = await Promise.all(asked.map(async (u) => {
+    const held = { url: u, complete: false, posted: new Map() };
+    let relay, cut = false;
     try {
       relay = await withTimeout(Relay.connect(u), ms);
       const ask = (filter) => withTimeout(new Promise((resolve) => {
-        const events = [];
+        const events = [], started = Date.now();
         const sub = relay.subscribe([{ kinds: [RECORD_KIND], "#x": [fingerprint], ...filter }], {
           onevent(e) { events.push(e); },
-          oneose() { sub.close(); resolve(events); },
+          oneose() { if (Date.now() - started >= SAID_NOTHING) cut = true; sub.close(); resolve(events); },
         });
       }), ms);
       // Back to the start of the window, not only the newest posts, for as
       // long as a page can reasonably wait.
-      for (const e of (await readBack(ask, since, { budget: ms })).events) {
+      const read = await readBack(ask, since, { budget: ms });
+      for (const e of read.events) {
         const record = recordFromEvent(e, fingerprint);
         if (!record) continue;
         let said = null;
@@ -216,35 +241,53 @@ export async function fetchRecords(fingerprint, relays, ms = 8000) {
         const at = Math.min(e.created_at, said ?? Infinity);
         const key = JSON.stringify(record);
         const before = found.get(key);
-        if (!before || at < before.at) found.set(key, { record, at, key, lastPosted: Math.max(before?.lastPosted ?? 0, e.created_at) });
-        else before.lastPosted = Math.max(before.lastPosted, e.created_at);
+        if (!before || at < before.at) found.set(key, { record, at, key });
+        notePosted(held.posted, key, e.created_at);
       }
+      held.complete = read.complete && !cut;
       answered++;
     } catch {}
     finally { try { relay?.close(); } catch {} }
+    return held;
   }));
   // How many relays answered, so that none found can be told from none asked.
-  return Object.assign([...found.values()], { answered, asked: asked.length });
+  return Object.assign([...found.values()], { answered, asked: asked.length, byRelay });
 }
 
+// Between one record and the next on the same relay: a burst looks like spam,
+// and a free relay may cut it off.
+const BETWEEN_POSTS = 1000;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
 /**
- * Post records again, each with the date it was first seen. One connection
- * a relay. Returns how many records at least one relay took.
+ * Post records again, each with the date it was first seen: `jobs` is
+ * [{ url, items: [{ record, at }] }], what each relay lacks. One connection a
+ * relay, one record at a time. A relay that says to slow down, hangs up or
+ * refuses three running is left alone. Returns [{ url, took }], how many each
+ * relay took, and tells `onRelay` the same as each one finishes.
  */
-export async function repostRecords(fingerprint, relays, items) {
+export async function repostRecords(fingerprint, jobs, onRelay = async (_url, _took) => {}, between = BETWEEN_POSTS) {
   const day = (at) => (Number.isFinite(at) && at > 0 ? new Date(at * 1000).toISOString().slice(0, 10) : undefined);
   const now = Math.floor(Date.now() / 1000);
-  const events = items.map(({ record, at }) => finalizeEvent(recordEventTemplate({ ...record, since: day(at) }, fingerprint, now), generateSecretKey()));
-  const took = new Set();
-  await Promise.all(plus(relays).map(async (url) => {
-    let relay;
+  // The same post for every relay, so ones that share posts keep it once.
+  const events = new Map();
+  const eventFor = ({ record, at }) => {
+    const key = JSON.stringify(record);
+    if (!events.has(key)) events.set(key, finalizeEvent(recordEventTemplate({ ...record, since: day(at) }, fingerprint, now), generateSecretKey()));
+    return events.get(key);
+  };
+  return Promise.all(jobs.map(async ({ url, items }) => {
+    let relay, took = 0, refused = 0;
     try {
       relay = await withTimeout(Relay.connect(url), TIMEOUT);
-      for (let i = 0; i < events.length; i++) {
-        try { await withTimeout(relay.publish(events[i]), TIMEOUT); took.add(i); } catch {}
+      for (let i = 0; i < items.length; i++) {
+        if (i) await wait(between);
+        try { await withTimeout(relay.publish(eventFor(items[i])), TIMEOUT); took++; refused = 0; }
+        catch (e) { if (!relay.connected || ++refused === 3 || /rate|slow down|too (many|fast|much)/i.test(String(e?.message ?? e))) break; }
       }
     } catch {}
     finally { try { relay?.close(); } catch {} }
+    await onRelay(url, took);
+    return { url, took };
   }));
-  return took.size;
 }

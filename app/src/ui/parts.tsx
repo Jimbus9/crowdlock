@@ -65,6 +65,20 @@ export function Card({ children, plain }: { children: ReactNode; plain?: boolean
 }
 
 /**
+ * The words at the foot of a card that opens something. The line is drawn
+ * under the words, not by the font: Manrope's own underline touches the foot
+ * of the letters, which look cut off.
+ */
+export function CardLink({ children }: { children: string }) {
+  const t = useTheme();
+  return (
+    <View style={{ alignSelf: "flex-start", marginTop: gap.s, borderBottomWidth: 1, borderBottomColor: t.brand }}>
+      <Text style={{ fontFamily: font.bold, fontSize: 15, lineHeight: 21, color: t.brand }}>{children}</Text>
+    </View>
+  );
+}
+
+/**
  * A warning, at one of two levels. The level is always said in words and
  * marked with a shape as well as a colour: a square "!" for "this can't be
  * undone", a round "i" for "know this before you go on".

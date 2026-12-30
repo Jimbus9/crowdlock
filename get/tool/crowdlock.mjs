@@ -54448,8 +54448,8 @@ function isListedDestination(address, destinations, { crowdlock = null, stamps =
   })) return false;
   const stamped = stampedAt(added, stamps?.[added.stamp] ?? null);
   if (!stamped.ok || !approvalIsValid(added, { ...rules2, at: stamped.at }).ok) return false;
-  const wait = Number.isInteger(crowdlock.destination_wait_days) ? crowdlock.destination_wait_days : 0;
-  return at - stamped.at >= wait * 86400;
+  const wait2 = Number.isInteger(crowdlock.destination_wait_days) ? crowdlock.destination_wait_days : 0;
+  return at - stamped.at >= wait2 * 86400;
 }
 function staysLocked(address, lock2, { crowdlock, register, hrp }) {
   const a = String(address ?? "").toLowerCase();
@@ -55257,7 +55257,7 @@ ${text}`);
   const file = {
     format: 1,
     name: real ? name : `${name} \u2014 TEST`,
-    about: real ? about : `${about} On Bitcoin's test network, for practising with test money.`,
+    about: real ? about : `${/[.!?…。！？][)\]"'”’»]*$/.test(about) ? about : `${about}.`} On Bitcoin's test network, for practising with test money.`,
     disclaimer: real ? "Nobody receives anything financial in return, ever. This is not an investment." : "TEST ONLY. Test bitcoin has no value.",
     declaration: { title: real ? title : `${title} \u2014 test`, version: 1, file: "declaration.txt", sha256: declarationHash(text) },
     network,
@@ -55508,7 +55508,7 @@ var BUSY = "the block explorer is busy \u2014 wait a minute and try again";
 var memories = /* @__PURE__ */ new WeakMap();
 var busy = (status2) => status2 === 429 || status2 === 503;
 var pause = (ms) => new Promise((r) => setTimeout(r, ms));
-function esploraChain(baseUrl, rawFetch = globalThis.fetch, timeoutMs = TIMEOUT_MS, { rememberMs = REMEMBER_MS, retries = RETRIES, wait = pause, minFee = 1, downMs = DOWN_MS, backup = "", preferMs = PREFER_MS } = {}) {
+function esploraChain(baseUrl, rawFetch = globalThis.fetch, timeoutMs = TIMEOUT_MS, { rememberMs = REMEMBER_MS, retries = RETRIES, wait: wait2 = pause, minFee = 1, downMs = DOWN_MS, backup = "", preferMs = PREFER_MS } = {}) {
   const fetchImpl = withTimeout(rawFetch, timeoutMs);
   if (!memories.has(rawFetch)) memories.set(rawFetch, /* @__PURE__ */ new Map());
   const memory = memories.get(rawFetch);
@@ -55541,7 +55541,7 @@ function esploraChain(baseUrl, rawFetch = globalThis.fetch, timeoutMs = TIMEOUT_
       if (!busy(res.status)) throw new Error(`the block explorer answered ${res.status}`);
       if (attempt >= retries) throw new Error(BUSY);
       const said = Number(res.headers?.get?.("retry-after"));
-      await wait(Number.isFinite(said) && said > 0 ? Math.min(said, 10) * 1e3 : 2e3 * (attempt + 1));
+      await wait2(Number.isFinite(said) && said > 0 ? Math.min(said, 10) * 1e3 : 2e3 * (attempt + 1));
       attempt++;
     }
   };
@@ -55919,29 +55919,52 @@ async function newestSignedFile(fingerprint, relays, { anchor: forced = null, bu
   }
   const pick = chooseFile(found, { anchor, fingerprint, current: stored });
   if (!pick.ok) return pick.conflict ? { conflict: pick.problems[0] } : null;
-  const posted = Math.max(0, ...found.filter((b) => b?.file?.revision === pick.chosen.revision).map((b) => b.postedAt ?? 0));
-  return { ...pick.chosen, newer: pick.newer, posted };
+  return { ...pick.chosen, newer: pick.newer, byRelay: found.byRelay ?? [] };
 }
-var RULES_CHECK_EVERY = 7 * 86400;
-var RULES_REPOST_AFTER = 30 * 86400;
+var CHECK_EVERY = 86400;
+var POST_AGAIN_AFTER = 21 * 86400;
+var SAME_RELAY_AGAIN = 3 * 86400;
+var MOST_REPOSTS = 200;
+function repostPlan(urls, byRelay, items, now) {
+  const fresh = (posted, key2) => (posted?.get(key2) ?? 0) >= now - POST_AGAIN_AFTER;
+  const read2 = new Map((byRelay ?? []).map((r) => [r.url, r]));
+  const somewhere = new Set(items.filter(({ key: key2 }) => (byRelay ?? []).some((r) => fresh(r.posted, key2))).map((x) => x.key));
+  return [.../* @__PURE__ */ new Set([...urls, ...read2.keys()])].map((url) => {
+    const r = read2.get(url);
+    return { url, items: items.filter(({ key: key2 }) => !fresh(r?.posted, key2) && (r?.complete || !somewhere.has(key2))).slice(0, MOST_REPOSTS) };
+  }).filter((job) => job.items.length);
+}
+var keeping = /* @__PURE__ */ new Set();
+async function keepAlive(what, urls, byRelay, items, post) {
+  if (keeping.has(what)) return;
+  keeping.add(what);
+  try {
+    const now = Math.floor(Date.now() / 1e3);
+    const last = await signedFiles.lastRepost(what);
+    if (last && now - last < CHECK_EVERY) return;
+    if (!(byRelay ?? []).some((r) => r.complete || r.posted.size)) return;
+    const jobs = [];
+    for (const job of repostPlan(urls, byRelay, items, now)) {
+      const before = await signedFiles.lastRepost(`${what}|${job.url}`);
+      if (!before || now - before >= SAME_RELAY_AGAIN) jobs.push(job);
+    }
+    if (jobs.length) await post(jobs, async (url, took) => {
+      if (took) await signedFiles.setLastRepost(`${what}|${url}`, now);
+    });
+    await signedFiles.setLastRepost(what, now);
+  } catch {
+  } finally {
+    keeping.delete(what);
+  }
+}
 function keepRulesAlive(crowdlock, signed) {
   if (!signedFiles?.postFile || !signedFiles.lastRepost) return;
-  const fp = crowdlock.declaration.sha256, key2 = `${fp}|rules`;
   const relays = [.../* @__PURE__ */ new Set([...crowdlock.relays ?? [], ...crowdlock.spare_relays ?? [], ...DEFAULT_RELAYS2])];
-  (async () => {
-    try {
-      const now = Math.floor(Date.now() / 1e3);
-      const last = await signedFiles.lastRepost(key2);
-      if (last && now - last < RULES_CHECK_EVERY) return;
-      if ((signed.posted ?? 0) < now - RULES_REPOST_AFTER) await signedFiles.postFile(signed.bundle, relays);
-      await signedFiles.setLastRepost(key2, now);
-    } catch {
-    }
-  })();
+  keepAlive(`${crowdlock.declaration.sha256}|rules`, relays, signed.byRelay, [{ key: JSON.stringify(signed.bundle) }], async (jobs, done) => {
+    const { took = [] } = await signedFiles.postFile(signed.bundle, jobs.map((j) => j.url), { only: true }) ?? {};
+    for (const url of took) await done(url, 1);
+  });
 }
-var REPOST_EVERY = 86400;
-var REPOST_AFTER = 45 * 86400;
-var MOST_REPOSTS = 200;
 async function spareRecords(fileUrl, crowdlock, fetchImpl, waitMs) {
   const path = String(crowdlock.register?.registrations ?? "");
   if (!LINK.test(fileUrl) || !/^[\w./-]+\.json$/.test(path) || path.includes("..") || path.startsWith("/")) return [];
@@ -55981,20 +56004,12 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
     await signedFiles.saveRegister(fp, { registrations: register, destinations });
   } catch {
   }
-  (async () => {
-    try {
-      const last = await signedFiles.lastRepost(fp);
-      const now = Math.floor(Date.now() / 1e3);
-      if (last && now - last < REPOST_EVERY) return;
-      const fresh = new Map(onRelays.map((x) => [x.key, x.lastPosted ?? 0]));
-      const heldTerms = new Set((Array.isArray(proven) ? proven : proven?.locks ?? []).map((l) => `${l.owner_pubkey}|${l.cosigner_pubkey}|${l.locktime}`));
-      const worth = (r) => r.type !== "lock" || !!r.owner_signature || heldTerms.has(`${r.owner_pubkey}|${r.cosigner_pubkey}|${r.locktime}`);
-      const mine2 = recordsFromRegister(register).filter(({ record: record2 }) => worth(record2)).filter(({ record: record2 }) => (fresh.get(JSON.stringify(record2)) ?? 0) < now - REPOST_AFTER);
-      if (mine2.length) await signedFiles.repost(fp, relays, mine2.slice(0, MOST_REPOSTS));
-      await signedFiles.setLastRepost(fp, now);
-    } catch {
-    }
-  })();
+  if (signedFiles.repost && signedFiles.lastRepost) {
+    const heldTerms = new Set((Array.isArray(proven) ? proven : proven?.locks ?? []).map((l) => `${l.owner_pubkey}|${l.cosigner_pubkey}|${l.locktime}`));
+    const worth = (r) => r.type !== "lock" || !!r.owner_signature || heldTerms.has(`${r.owner_pubkey}|${r.cosigner_pubkey}|${r.locktime}`);
+    const mine2 = recordsFromRegister(register).filter(({ record: record2 }) => worth(record2)).map((x) => ({ ...x, key: JSON.stringify(x.record), r: Math.random() })).sort((a, b) => a.r - b.r);
+    keepAlive(fp, relays, onRelays.byRelay, mine2, (jobs, done) => signedFiles.repost(fp, jobs, done));
+  }
   return { registrations: register, destinations };
 }
 function emptyDestinations(c) {
@@ -56658,15 +56673,19 @@ async function fetchCommitments(crowdlock, proposal) {
 }
 var SIGNED_FILE_WAIT = 4e3;
 async function fetchSignedFiles(fingerprint, relays, ms = SIGNED_FILE_WAIT) {
-  const seen = /* @__PURE__ */ new Map();
-  await Promise.all(plus(relays).map(async (u) => {
-    let relay;
+  const seen = /* @__PURE__ */ new Map(), MOST = 50;
+  const byRelay = await Promise.all(plus(relays).map(async (u) => {
+    const held = { url: u, complete: false, posted: /* @__PURE__ */ new Map() };
+    let relay, events = 0;
+    const started = Date.now();
     try {
       relay = await withTimeout2(Relay.connect(u), ms);
       await withTimeout2(new Promise((resolve) => {
-        const sub = relay.subscribe([{ kinds: [FILE_KIND], "#x": [fingerprint], limit: 50 }], {
+        const sub = relay.subscribe([{ kinds: [FILE_KIND], "#x": [fingerprint], limit: MOST }], {
           onevent(e) {
-            keepBundle(seen, e, fingerprint);
+            events++;
+            const b = keepBundle(seen, e, fingerprint);
+            if (b) notePosted(held.posted, JSON.stringify(b), e.created_at);
           },
           oneose() {
             sub.close();
@@ -56674,6 +56693,7 @@ async function fetchSignedFiles(fingerprint, relays, ms = SIGNED_FILE_WAIT) {
           }
         });
       }), ms);
+      held.complete = events < MOST && Date.now() - started < SAID_NOTHING;
     } catch {
     } finally {
       try {
@@ -56681,18 +56701,24 @@ async function fetchSignedFiles(fingerprint, relays, ms = SIGNED_FILE_WAIT) {
       } catch {
       }
     }
+    return held;
   }));
-  return [...seen.values()];
+  return Object.assign([...seen.values()], { byRelay });
+}
+var SAID_NOTHING = 4e3;
+function notePosted(posted, key2, at) {
+  if (at > Date.now() / 1e3 + 86400) return;
+  if (!(posted.get(key2) >= at)) posted.set(key2, at);
 }
 function keepBundle(seen, e, fingerprint) {
   const b = seen.get(e.content) ?? bundleFromEvent(e, fingerprint);
-  if (!b) return;
-  if (!(b.postedAt >= e.created_at)) Object.defineProperty(b, "postedAt", { value: e.created_at, enumerable: false, configurable: true });
-  seen.set(e.content, b);
+  if (b) seen.set(e.content, b);
+  return b;
 }
-async function postSignedFile(bundle, relays) {
+async function postSignedFile(bundle, relays, { only = false } = {}) {
+  const asked = only ? relays : plus(relays);
   const event = finalizeEvent2(fileEventTemplate(bundle, Math.floor(Date.now() / 1e3)), generateSecretKey2());
-  const results = await Promise.all(plus(relays).map(async (url) => {
+  const results = await Promise.all(asked.map(async (url) => {
     let relay;
     try {
       relay = await withTimeout2(Relay.connect(url), TIMEOUT);
@@ -56707,8 +56733,8 @@ async function postSignedFile(bundle, relays) {
       }
     }
   }));
-  const accepted = results.filter(Boolean).length;
-  return { ok: accepted > 0, accepted, total: results.length };
+  const took = asked.filter((_, i3) => results[i3]);
+  return { ok: took.length > 0, accepted: took.length, total: asked.length, took };
 }
 var RECORD_WINDOW = 90 * 86400;
 var sinceSeconds = (d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? Date.parse(`${d}T00:00:00Z`) / 1e3 : null;
@@ -56716,23 +56742,26 @@ async function fetchRecords(fingerprint, relays, ms = 8e3) {
   const found = /* @__PURE__ */ new Map(), asked = plus(relays);
   let answered = 0;
   const since = Math.floor(Date.now() / 1e3) - RECORD_WINDOW;
-  await Promise.all(asked.map(async (u) => {
-    let relay;
+  const byRelay = await Promise.all(asked.map(async (u) => {
+    const held = { url: u, complete: false, posted: /* @__PURE__ */ new Map() };
+    let relay, cut = false;
     try {
       relay = await withTimeout2(Relay.connect(u), ms);
       const ask2 = (filter) => withTimeout2(new Promise((resolve) => {
-        const events = [];
+        const events = [], started = Date.now();
         const sub = relay.subscribe([{ kinds: [RECORD_KIND2], "#x": [fingerprint], ...filter }], {
           onevent(e) {
             events.push(e);
           },
           oneose() {
+            if (Date.now() - started >= SAID_NOTHING) cut = true;
             sub.close();
             resolve(events);
           }
         });
       }), ms);
-      for (const e of (await readBack(ask2, since, { budget: ms })).events) {
+      const read2 = await readBack(ask2, since, { budget: ms });
+      for (const e of read2.events) {
         const record2 = recordFromEvent(e, fingerprint);
         if (!record2) continue;
         let said = null;
@@ -56743,9 +56772,10 @@ async function fetchRecords(fingerprint, relays, ms = 8e3) {
         const at = Math.min(e.created_at, said ?? Infinity);
         const key2 = JSON.stringify(record2);
         const before = found.get(key2);
-        if (!before || at < before.at) found.set(key2, { record: record2, at, key: key2, lastPosted: Math.max(before?.lastPosted ?? 0, e.created_at) });
-        else before.lastPosted = Math.max(before.lastPosted, e.created_at);
+        if (!before || at < before.at) found.set(key2, { record: record2, at, key: key2 });
+        notePosted(held.posted, key2, e.created_at);
       }
+      held.complete = read2.complete && !cut;
       answered++;
     } catch {
     } finally {
@@ -56754,23 +56784,34 @@ async function fetchRecords(fingerprint, relays, ms = 8e3) {
       } catch {
       }
     }
+    return held;
   }));
-  return Object.assign([...found.values()], { answered, asked: asked.length });
+  return Object.assign([...found.values()], { answered, asked: asked.length, byRelay });
 }
-async function repostRecords(fingerprint, relays, items) {
+var BETWEEN_POSTS = 1e3;
+var wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function repostRecords(fingerprint, jobs, onRelay = async (_url, _took) => {
+}, between = BETWEEN_POSTS) {
   const day3 = (at) => Number.isFinite(at) && at > 0 ? new Date(at * 1e3).toISOString().slice(0, 10) : void 0;
   const now = Math.floor(Date.now() / 1e3);
-  const events = items.map(({ record: record2, at }) => finalizeEvent2(recordEventTemplate({ ...record2, since: day3(at) }, fingerprint, now), generateSecretKey2()));
-  const took = /* @__PURE__ */ new Set();
-  await Promise.all(plus(relays).map(async (url) => {
-    let relay;
+  const events = /* @__PURE__ */ new Map();
+  const eventFor = ({ record: record2, at }) => {
+    const key2 = JSON.stringify(record2);
+    if (!events.has(key2)) events.set(key2, finalizeEvent2(recordEventTemplate({ ...record2, since: day3(at) }, fingerprint, now), generateSecretKey2()));
+    return events.get(key2);
+  };
+  return Promise.all(jobs.map(async ({ url, items }) => {
+    let relay, took = 0, refused = 0;
     try {
       relay = await withTimeout2(Relay.connect(url), TIMEOUT);
-      for (let i3 = 0; i3 < events.length; i3++) {
+      for (let i3 = 0; i3 < items.length; i3++) {
+        if (i3) await wait(between);
         try {
-          await withTimeout2(relay.publish(events[i3]), TIMEOUT);
-          took.add(i3);
-        } catch {
+          await withTimeout2(relay.publish(eventFor(items[i3])), TIMEOUT);
+          took++;
+          refused = 0;
+        } catch (e) {
+          if (!relay.connected || ++refused === 3 || /rate|slow down|too (many|fast|much)/i.test(String(e?.message ?? e))) break;
         }
       }
     } catch {
@@ -56780,8 +56821,9 @@ async function repostRecords(fingerprint, relays, items) {
       } catch {
       }
     }
+    await onRelay(url, took);
+    return { url, took };
   }));
-  return took.size;
 }
 
 // method/js/pile.mjs
@@ -57470,7 +57512,7 @@ async function destination(t, link, _more, options) {
   t.say("\nNow it is stamped on the chain, so its date can't be faked: a small payment from a wallet back to itself. It costs only the network fee.");
   const account = accountFromWords(await t.wordsFor(null, "The backup words of a wallet with a little bitcoin in it, to pay the fee"), network);
   const stamp = await buildStamp({ account, chain, script: stampScript(approved), feeRate: await chain.feeRate() });
-  const wait = f2.destination_wait_days;
+  const wait2 = f2.destination_wait_days;
   await t.signInto(
     c,
     (prev) => rulesWithDestination(prev, { ...approved, stamp: stamp.txid }),
@@ -57479,7 +57521,7 @@ async function destination(t, link, _more, options) {
 Adding ${text}
        ${entry.address}
 The stamp's network fee: ${t.btc(stamp.fee)}
-A proposal can pay it ${wait ? `${wait} days after` : "once"} the stamp is in a block.`
+A proposal can pay it ${wait2 ? `${wait2} days after` : "once"} the stamp is in a block.`
     ),
     { words, before: async () => {
       await chain.broadcast(stamp.hex);

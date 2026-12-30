@@ -166,6 +166,12 @@ reset();
   mem.set("crowdlock.sentsignatures.v1", { v: "not json" });
   ok("…a damaged entry counts as nothing sent", !(await S.sentLately(v2, at)));
 }
+// Relays finish being posted to at any moment, while the register is saved.
+{
+  await Promise.all([S.saveRegisterCopy("fp", { a: 1 }), S.setLastRepostOf("fp", 5), S.setLastRepostOf("fp|wss://one.example", 6), S.setLastRepostOf("fp|wss://two.example", 7)]);
+  ok("Notes of what was posted again, made at the same moment, are all kept", (await S.loadSavedRegister("fp"))?.a === 1 && (await S.lastRepostOf("fp")) === 5
+    && (await S.lastRepostOf("fp|wss://one.example")) === 6 && (await S.lastRepostOf("fp|wss://two.example")) === 7);
+}
 // The page notes a signature only when a relay took it.
 {
   const steps = readFileSync(join(here, "../src/screens/steps.tsx"), "utf8");

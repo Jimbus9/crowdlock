@@ -449,20 +449,30 @@ export async function loadSavedRegister(fingerprint: string): Promise<any | null
   return (await readRegisters())[fingerprint]?.register ?? null;
 }
 
+// One change at a time: two at once would each write back what they read, and
+// the later would undo the earlier. Relays finish being posted to at any moment.
+let lastChange: Promise<unknown> = Promise.resolve();
+function changeRegisters(key: string, change: Record<string, any>): Promise<void> {
+  const next = lastChange.then(async () => {
+    const all = await readRegisters();
+    all[key] = { ...(all[key] ?? {}), ...change };
+    await SecureStore.setItemAsync(REGISTERS, JSON.stringify(all));
+  });
+  lastChange = next.catch(() => {});
+  return next;
+}
+
 export async function saveRegisterCopy(fingerprint: string, register: any): Promise<void> {
-  const all = await readRegisters();
-  all[fingerprint] = { ...(all[fingerprint] ?? {}), register };
-  await SecureStore.setItemAsync(REGISTERS, JSON.stringify(all));
+  await changeRegisters(fingerprint, { register });
 }
 
-export async function lastRepostOf(fingerprint: string): Promise<number | null> {
-  return (await readRegisters())[fingerprint]?.reposted ?? null;
+/** When this was last posted again: a Crowdlock's records, its rules, or either on one relay (keepAlive in crowdlocks.mjs). */
+export async function lastRepostOf(what: string): Promise<number | null> {
+  return (await readRegisters())[what]?.reposted ?? null;
 }
 
-export async function setLastRepostOf(fingerprint: string, when: number): Promise<void> {
-  const all = await readRegisters();
-  all[fingerprint] = { ...(all[fingerprint] ?? {}), reposted: when };
-  await SecureStore.setItemAsync(REGISTERS, JSON.stringify(all));
+export async function setLastRepostOf(what: string, when: number): Promise<void> {
+  await changeRegisters(what, { reposted: when });
 }
 
 // More → About this app → Advanced: your own block explorer and relays (src/advanced.mjs).

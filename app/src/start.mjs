@@ -86,7 +86,7 @@ export function buildCrowdlock({ name, about, title, declarationText, network, m
   const file = {
     format: 1,
     name: real ? name : `${name} — TEST`,
-    about: real ? about : `${about} On Bitcoin's test network, for practising with test money.`,
+    about: real ? about : `${/[.!?…。！？][)\]"'”’»]*$/.test(about) ? about : `${about}.`} On Bitcoin's test network, for practising with test money.`,
     disclaimer: real ? "Nobody receives anything financial in return, ever. This is not an investment." : "TEST ONLY. Test bitcoin has no value.",
     declaration: { title: real ? title : `${title} — test`, version: 1, file: "declaration.txt", sha256: declarationHash(text) },
     network,
