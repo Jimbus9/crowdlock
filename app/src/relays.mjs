@@ -10,6 +10,7 @@ import { recordEventTemplate, recordFromEvent, RECORD_KIND } from "../../method/
 import { FILE_KIND, fileEventTemplate, bundleFromEvent } from "../../method/js/rulebook.mjs";
 import { commitmentEventTemplate, commitmentFromEvent, oncePerRecord, PROPOSAL_TAG } from "../../method/js/proposals.mjs";
 
+import { hrpFor } from "../../method/js/lockrecord.mjs";
 import { readBack } from "../../method/js/readback.mjs";
 
 const TIMEOUT = 12000;
@@ -117,7 +118,7 @@ export async function fetchCommitments(crowdlock, proposal, { deep = false } = {
   const fingerprint = crowdlock.declaration.sha256;
   const opens = Date.parse(proposal.opens) / 1000;
   const found = [];
-  const keep = (e) => { const item = commitmentFromEvent(e, fingerprint, proposal.hash); if (item) found.push({ ...item, event: bare(e) }); };
+  const keep = (e) => { const item = commitmentFromEvent(e, fingerprint, proposal.hash, hrpFor(crowdlock.network)); if (item) found.push({ ...item, event: bare(e) }); };
   const byRelay = await Promise.all(plus([...(crowdlock.relays ?? []), ...(crowdlock.spare_relays ?? [])]).map(async (u) => {
     const held = { url: u, complete: false, posted: new Map() };
     let relay, cut = false;

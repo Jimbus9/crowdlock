@@ -2192,7 +2192,7 @@ var require_compile = __commonJS({
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.compileNode = void 0;
-    var toHex7 = (bytes2) => bytes2.map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    var toHex8 = (bytes2) => bytes2.map((byte) => byte.toString(16).padStart(2, "0")).join("");
     var encodeScriptNum = (value2) => {
       let num3 = Number(value2);
       if (!Number.isInteger(num3)) {
@@ -2225,7 +2225,7 @@ var require_compile = __commonJS({
       if (num3 >= 0 && num3 <= 16)
         return String(num3);
       const bytes2 = encodeScriptNum(num3);
-      return `<${toHex7(bytes2)}>`;
+      return `<${toHex8(bytes2)}>`;
     };
     var verifyOpcodes = /* @__PURE__ */ new Map([
       ["OP_CHECKSIG", "OP_CHECKSIGVERIFY"],
@@ -53836,6 +53836,73 @@ function nextDestination(file, { address, text, now = /* @__PURE__ */ new Date()
 }
 var PROPOSAL_TAG = "y";
 var RECORD_KIND = 3713;
+var TX64 = /^[A-Za-z0-9+/]+={0,2}$/;
+var toHex6 = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+function scriptSpent(b) {
+  let i3 = 0;
+  const count = () => {
+    const n2 = b[i3++];
+    if (n2 < 253) return n2;
+    if (n2 !== 253) throw new Error("too long");
+    i3 += 2;
+    return b[i3 - 2] | b[i3 - 1] << 8;
+  };
+  const skip = (n2) => {
+    i3 += n2;
+    if (i3 > b.length) throw new Error("cut short");
+  };
+  try {
+    skip(4);
+    if (b[i3++] !== 0 || b[i3++] !== 1 || count() !== 1) return null;
+    skip(36);
+    skip(count());
+    skip(4);
+    for (let n2 = count(); n2 > 0; n2--) {
+      skip(8);
+      skip(count());
+    }
+    let script = null;
+    for (let n2 = count(); n2 > 0; n2--) {
+      const size = count();
+      script = b.slice(i3, i3 + size);
+      skip(size);
+    }
+    return script && i3 + 4 === b.length ? script : null;
+  } catch {
+    return null;
+  }
+}
+function lockSpent(bytes2, hrp) {
+  const s = scriptSpent(bytes2);
+  if (!s || s.length < 75) return null;
+  const n2 = s[36], date2 = n2 > 80 && n2 <= 96 ? [n2 - 80] : n2 >= 1 && n2 <= 5 ? [...s.slice(37, 37 + n2)] : null;
+  if (!date2) return null;
+  const locktime = date2.reduce((sum, x, k) => sum + x * 256 ** k, 0), at = s.length - 35;
+  const terms = { ownerPubkey: toHex6(s.slice(1, 34)), cosignerPubkey: toHex6(s.slice(at, at + 33)), locktime };
+  try {
+    return { address: lockAddress(terms, hrp), owner_pubkey: terms.ownerPubkey, cosigner_pubkey: terms.cosignerPubkey, locktime };
+  } catch {
+    return null;
+  }
+}
+function fromSmall(c, proposal, hrp) {
+  if (typeof c.tx64 !== "string" || !TX64.test(c.tx64)) return null;
+  let bytes2;
+  try {
+    bytes2 = Uint8Array.from(atob(c.tx64), (x) => x.charCodeAt(0));
+  } catch {
+    return null;
+  }
+  const lock2 = lockSpent(bytes2, hrp);
+  return lock2 && cleanRecord({ proposal, lock: lock2, tx: toHex6(bytes2), ...c.remainder ? { remainder: c.remainder } : {} });
+}
+function toSmall(record2) {
+  const clean6 = cleanRecord(record2);
+  if (!clean6 || !/^([0-9a-f]{2})+$/.test(clean6.tx)) return null;
+  const small = { type: "commitment", tx64: btoa(clean6.tx.match(/../g).map((x) => String.fromCharCode(parseInt(x, 16))).join("")), ...clean6.remainder ? { remainder: clean6.remainder } : {} };
+  const back = fromSmall(small, clean6.proposal, clean6.lock.address.slice(0, clean6.lock.address.lastIndexOf("1")));
+  return JSON.stringify(back) === JSON.stringify(clean6) ? small : null;
+}
 function commitmentEventTemplate({ type, proposal, record: record2, tx, notice }, fingerprint, createdAt) {
   if (type !== "commitment" && type !== "completed" && type !== "notice") throw new Error("type must be commitment, completed or notice");
   if (!HEX64.test(proposal)) throw new Error("not a proposal's hash");
@@ -53843,10 +53910,10 @@ function commitmentEventTemplate({ type, proposal, record: record2, tx, notice }
     kind: RECORD_KIND,
     created_at: createdAt,
     tags: [["x", fingerprint], [PROPOSAL_TAG, proposal], ["t", "crowdlock"]],
-    content: JSON.stringify(type === "commitment" ? { crowdlock: fingerprint, type, proposal, record: record2 } : type === "completed" ? { crowdlock: fingerprint, type, proposal, tx } : { crowdlock: fingerprint, type, proposal, notice })
+    content: JSON.stringify(type === "commitment" ? (record2?.proposal === proposal ? toSmall(record2) : null) ?? { crowdlock: fingerprint, type, proposal, record: record2 } : type === "completed" ? { crowdlock: fingerprint, type, proposal, tx } : { crowdlock: fingerprint, type, proposal, notice })
   };
 }
-function commitmentFromEvent(event, fingerprint, proposal) {
+function commitmentFromEvent(event, fingerprint, proposal, hrp = "bc") {
   if (!event || event.kind !== RECORD_KIND || typeof event.content !== "string" || event.content.length > 8e3) return null;
   const tags = Array.isArray(event.tags) ? event.tags : [];
   if (!tags.some((t) => t[0] === "x" && t[1] === fingerprint) || !tags.some((t) => t[0] === PROPOSAL_TAG && t[1] === proposal)) return null;
@@ -53855,6 +53922,10 @@ function commitmentFromEvent(event, fingerprint, proposal) {
     c = JSON.parse(event.content);
   } catch {
     return null;
+  }
+  if (c?.type === "commitment" && c.tx64 !== void 0) {
+    const record2 = fromSmall(c, proposal, hrp);
+    return record2 && { type: "commitment", record: record2, at: event.created_at };
   }
   if (!c || c.crowdlock !== fingerprint || c.proposal !== proposal) return null;
   if (c.type === "commitment" && c.record?.proposal === proposal && typeof c.record?.tx === "string") return { type: "commitment", record: c.record, at: event.created_at };
@@ -53959,7 +54030,7 @@ function toBase646(bytes2) {
 function fromHex6(hex4) {
   return Uint8Array.from(hex4.match(/../g).map((x) => parseInt(x, 16)));
 }
-function toHex6(bytes2) {
+function toHex7(bytes2) {
   let s = "";
   for (const b of bytes2) s += b.toString(16).padStart(2, "0");
   return s;
@@ -53992,7 +54063,7 @@ function accountFromWords(text, network = "mainnet") {
   return {
     network: net,
     path: `m${originPath}${keyPath}`,
-    publicKey: toHex6(root.derivePath(`m${originPath}${keyPath}`).publicKey),
+    publicKey: toHex7(root.derivePath(`m${originPath}${keyPath}`).publicKey),
     address: output2.getAddress(),
     keyExpression: keyExpression2,
     /** For signing. The library finds the right key from the path above. */
@@ -54010,7 +54081,7 @@ function cosignerKeyFromWords(text) {
   const root = import_descriptors2.BIP32.fromSeed(mnemonicToSeedSync(words), import_descriptors2.networks.bitcoin);
   return {
     path: COSIGNER_PATH,
-    publicKey: toHex6(root.derivePath(COSIGNER_PATH).publicKey),
+    publicKey: toHex7(root.derivePath(COSIGNER_PATH).publicKey),
     xpub: root.derivePath(COSIGNER_ACCOUNT_PATH).neutered().toBase58()
   };
 }
@@ -54028,7 +54099,7 @@ function readXpub(text) {
 function keyFromXpub(text) {
   const x = readXpub(text);
   if (!x || x.node.isPrivate?.() || x.node.privateKey) return null;
-  return toHex6(x.node.derive(0).derive(0).publicKey);
+  return toHex7(x.node.derive(0).derive(0).publicKey);
 }
 function xpubForNetwork(text, network) {
   const x = readXpub(text);
@@ -54730,7 +54801,7 @@ async function buildCommitment({ account, chain, lock: lock2, coin, proposalHash
   if ((psbt.txInputs[0].sequence & 2147483648) === 0) throw new Error("a commitment's input must set no waiting period \u2014 refusing");
   await signWith(account, psbt, [{ descriptor, name: lockPolicyName(lock2.locktime) }]);
   const sigs = psbt.data.inputs[0].partialSig ?? [];
-  const mine2 = sigs.find((p) => toHex6(p.pubkey) === account.publicKey);
+  const mine2 = sigs.find((p) => toHex7(p.pubkey) === account.publicKey);
   if (!mine2 || sigs.length !== 1) throw new Error("the wallet did not sign this commitment as expected \u2014 refusing");
   const witnessScript = out.getWitnessScript();
   if (!witnessScript) throw new Error("the lock's script is missing \u2014 refusing");
@@ -54780,14 +54851,14 @@ async function checkCommitment({ record: record2, crowdlock, proposal, destinati
   if (w.length !== 4) return fail(`witness has ${w.length} items, the purchase branch has 4`);
   if (w[0].length !== 0) return fail("the co-signer's slot is not empty \u2014 this is a completed spend, not a commitment");
   if (w[1].length !== 0) return fail("branch selector is not empty, so this takes the going-home branch");
-  if (toHex6(w[3]) !== toHex6(script)) return fail("witness script is not the lock's script");
-  const txid = toHex6(Uint8Array.from(tx.ins[0].hash).reverse());
+  if (toHex7(w[3]) !== toHex7(script)) return fail("witness script is not the lock's script");
+  const txid = toHex7(Uint8Array.from(tx.ins[0].hash).reverse());
   const coin = (await chain.utxos(L.address)).find((u) => u.txid === txid && u.vout === tx.ins[0].index);
   let value2 = coin ? BigInt(coin.value) : null;
   if (value2 === null) {
     try {
       const spent = await coinOnce(chain, txid, tx.ins[0].index);
-      if (spent && toHex6(spent.script) !== toHex6(lockOutputScript(script))) return fail("the coin it spends was never a coin of the lock it names, so this is not a spend of that lock");
+      if (spent && toHex7(spent.script) !== toHex7(lockOutputScript(script))) return fail("the coin it spends was never a coin of the lock it names, so this is not a spend of that lock");
       if (spent) value2 = BigInt(spent.value);
     } catch {
     }
@@ -54809,7 +54880,7 @@ async function checkCommitment({ record: record2, crowdlock, proposal, destinati
   if ((tx.ins[0].sequence & 2147483648) === 0) return fail("its sequence number sets a waiting period before it could be mined \u2014 it must set none");
   if (tx.outs.length < 2 || tx.outs.length > 3) return fail(`${tx.outs.length} outputs, must be 2 or 3`);
   const marker = tx.outs[tx.outs.length - 1];
-  if (toHex6(marker.script) !== toHex6(proposalMarker(proposal.hash)) || BigInt(marker.value) !== 0n) {
+  if (toHex7(marker.script) !== toHex7(proposalMarker(proposal.hash)) || BigInt(marker.value) !== 0n) {
     return fail("the payment does not name this proposal inside it \u2014 it could have been signed for another");
   }
   let out0;
@@ -54906,12 +54977,12 @@ async function signedByOwners({ records, chain, network, time = SIGNATURE_TIME, 
         return;
       }
       const w = tx.ins[0].witness;
-      if (w.length !== 4 || w[0].length !== 0 || w[1].length !== 0 || toHex6(w[3]) !== toHex6(script)) {
+      if (w.length !== 4 || w[0].length !== 0 || w[1].length !== 0 || toHex7(w[3]) !== toHex7(script)) {
         answers[i3] = no("it is not a commitment from the lock it names");
         return;
       }
       const last = tx.outs[tx.outs.length - 1];
-      if (tx.outs.length < 2 || tx.outs.length > 3 || toHex6(last.script) !== toHex6(proposalMarker(r.proposal)) || BigInt(last.value) !== 0n) {
+      if (tx.outs.length < 2 || tx.outs.length > 3 || toHex7(last.script) !== toHex7(proposalMarker(r.proposal)) || BigInt(last.value) !== 0n) {
         answers[i3] = no("its payment does not name this proposal inside it");
         return;
       }
@@ -54923,13 +54994,13 @@ async function signedByOwners({ records, chain, network, time = SIGNATURE_TIME, 
           back = address_exports.toOutputScript(lockAddress({ ownerPubkey: R.owner_pubkey, cosignerPubkey: R.cosigner_pubkey, locktime: R.locktime }, net.bech32), net);
         } catch {
         }
-        if (!back || toHex6(back) !== toHex6(tx.outs[1].script)) {
+        if (!back || toHex7(back) !== toHex7(tx.outs[1].script)) {
           answers[i3] = no("its payment does not return the remainder to the lock the record names");
           return;
         }
         record2.remainder = R;
       }
-      const coin = `${toHex6(Uint8Array.from(tx.ins[0].hash).reverse())}:${tx.ins[0].index}`;
+      const coin = `${toHex7(Uint8Array.from(tx.ins[0].hash).reverse())}:${tx.ins[0].index}`;
       if (!byLock.has(L.address)) byLock.set(L.address, []);
       byLock.get(L.address).push({ i: i3, tx, script, coin, record: record2, sig: w[2] });
     } catch {
@@ -54984,7 +55055,7 @@ function signNoticeWith({ words, crowdlock, statement, network }) {
   const tidy = tidyWords(words);
   if (!wordsAreValid(tidy)) throw new Error("those are not valid backup words \u2014 check the spelling and the order");
   const node = import_descriptors5.BIP32.fromSeed(mnemonicToSeedSync(tidy), import_descriptors5.networks.bitcoin).derivePath(COSIGNER_PATH);
-  const pub = toHex6(node.publicKey);
+  const pub = toHex7(node.publicKey);
   const keys = crowdlock.cosigner_keys ?? [];
   if (!keys.includes(pub)) throw new Error("these words don't make this Crowdlock's co-signer key");
   if (pub !== keys[keys.length - 1]) throw new Error("these words make an older co-signer key; a notice must be signed with the newest one");
@@ -55006,7 +55077,7 @@ function cosignerSigns(words, line) {
   const out = new Uint8Array(65);
   out[0] = 39 + recoveryId;
   out.set(signature2, 1);
-  return { key: toHex6(node.publicKey), signature: toBase646(out) };
+  return { key: toHex7(node.publicKey), signature: toBase646(out) };
 }
 function approveDestination({ words, crowdlock, entry, network = crowdlock.network }) {
   const { key: key2, signature: signature2 } = cosignerSigns(words, attestationStatement(entry));
@@ -55037,7 +55108,7 @@ function signFileWith({ file, previous, anchor, declarations, words, oldWords = 
 function commitmentCoin(record2) {
   try {
     const tx = Transaction.fromHex(record2.tx);
-    return tx.ins.length === 1 ? `${toHex6(Uint8Array.from(tx.ins[0].hash).reverse())}:${tx.ins[0].index}` : null;
+    return tx.ins.length === 1 ? `${toHex7(Uint8Array.from(tx.ins[0].hash).reverse())}:${tx.ins[0].index}` : null;
   } catch {
     return null;
   }
@@ -55102,11 +55173,11 @@ async function commitmentPayment({ record: record2, chain, crowdlock = null, pro
   if (tx.ins.length !== 1) return null;
   if (proposal) {
     const marker = tx.outs[tx.outs.length - 1];
-    if (tx.outs.length < 2 || toHex6(marker.script) !== toHex6(proposalMarker(proposal.hash)) || BigInt(marker.value) !== 0n) return null;
+    if (tx.outs.length < 2 || toHex7(marker.script) !== toHex7(proposalMarker(proposal.hash)) || BigInt(marker.value) !== 0n) return null;
     const nets = network ? [typeof network === "string" ? NETWORKS2[network].network : network.network ?? network] : Object.values(NETWORKS2).map((n2) => n2.network);
     const pays = nets.some((n2) => {
       try {
-        return toHex6(address_exports.toOutputScript(canonicalAddress(proposal.destination), n2)) === toHex6(tx.outs[0].script);
+        return toHex7(address_exports.toOutputScript(canonicalAddress(proposal.destination), n2)) === toHex7(tx.outs[0].script);
       } catch {
         return false;
       }
@@ -55119,13 +55190,13 @@ async function commitmentPayment({ record: record2, chain, crowdlock = null, pro
   try {
     const L = record2.lock ?? {};
     const script = lockScript({ ownerPubkey: L.owner_pubkey, cosignerPubkey: L.cosigner_pubkey, locktime: L.locktime });
-    const from = toHex6(Uint8Array.from(tx.ins[0].hash).reverse());
+    const from = toHex7(Uint8Array.from(tx.ins[0].hash).reverse());
     try {
       spent = await coinOnce(chain, from, tx.ins[0].index);
     } catch (e) {
       return unknown(e);
     }
-    if (!spent || toHex6(spent.script) !== toHex6(lockOutputScript(script))) return null;
+    if (!spent || toHex7(spent.script) !== toHex7(lockOutputScript(script))) return null;
   } catch {
     return null;
   }
@@ -55163,7 +55234,7 @@ async function completerFor(words) {
   return ({ record: record2, chain }) => completeWith(nodes, record2, chain);
 }
 async function completeWith(nodes, record2, chain) {
-  const node = nodes.find((n2) => toHex6(n2.publicKey) === String(record2.lock.cosigner_pubkey).toLowerCase());
+  const node = nodes.find((n2) => toHex7(n2.publicKey) === String(record2.lock.cosigner_pubkey).toLowerCase());
   if (!node) {
     throw new Error("these words don't make this lock's co-signer key");
   }
@@ -55171,7 +55242,7 @@ async function completeWith(nodes, record2, chain) {
   const script = lockScript({ ownerPubkey: L.owner_pubkey, cosignerPubkey: L.cosigner_pubkey, locktime: L.locktime });
   const tx = Transaction.fromHex(record2.tx);
   if (tx.ins.length !== 1 || tx.ins[0].script.length !== 0) throw new Error("its input carries a script, which a spend of a lock never does \u2014 the network would not take it");
-  const txid = toHex6(Uint8Array.from(tx.ins[0].hash).reverse());
+  const txid = toHex7(Uint8Array.from(tx.ins[0].hash).reverse());
   const coin = (await chain.utxos(L.address)).find((u) => u.txid === txid && u.vout === tx.ins[0].index);
   if (!coin) throw new Error("the coin has already been spent, so this commitment is void");
   if (!coin.confirmed) throw new Error("the coin this commitment spends hasn't confirmed yet \u2014 refusing");
@@ -56733,7 +56804,7 @@ async function fetchCommitments(crowdlock, proposal, { deep = false } = {}) {
   const opens = Date.parse(proposal.opens) / 1e3;
   const found = [];
   const keep2 = (e) => {
-    const item = commitmentFromEvent(e, fingerprint, proposal.hash);
+    const item = commitmentFromEvent(e, fingerprint, proposal.hash, hrpFor(crowdlock.network));
     if (item) found.push({ ...item, event: bare(e) });
   };
   const byRelay = await Promise.all(plus([...crowdlock.relays ?? [], ...crowdlock.spare_relays ?? []]).map(async (u) => {
@@ -57222,6 +57293,7 @@ async function coinsToCommit({ loaded, proposal: p, account, chain, network }) {
   return { coins, already };
 }
 var btc = (sats2) => `${(Number(sats2) / 1e8).toFixed(8)} BTC`;
+var MOST_THIS_WAY = 500;
 async function settleProposal({ load, proposal: p, take, keys = (
   /** @type {any} */
   null
@@ -57230,6 +57302,7 @@ async function settleProposal({ load, proposal: p, take, keys = (
   void 0
 ), options = {} }) {
   const stop = (text) => ({ ok: false, sent: 0, words: null, text });
+  if (take.length > MOST_THIS_WAY) return stop(`Nothing was completed. This purchase needs ${take.length.toLocaleString("en-GB")} commitments completed, and more than ${MOST_THIS_WAY} can't be relied on to finish this way. Do it from a computer with Bitcoin Core: get the tool at crowdlock.org/get, and run its "complete" command with --node.`);
   let fresh, fp, pile;
   try {
     fresh = await load();
@@ -58149,7 +58222,7 @@ function bigRecords(t, cores2, file) {
     saveRegister: async (fp, r) => writeWhole(at(fp), [JSON.stringify(r)]),
     records: async (fp, relays) => {
       const got = await fetchRecords(fp, relays, 12e3, { deep: true });
-      if (got.length > 1e3) t.say(`Read ${n(got.length)} members' records. Checking their signatures\u2026`);
+      if (got.length > 1e3) t.say(`Read ${n(got.length)} records of members and locks. Checking their signatures\u2026`);
       const c = file(fp);
       if (!c) return got;
       const hrp = hrpFor(c.network), joins = got.filter((x) => x.record.type === "join").map(({ record: r }) => ({ address: lower2(r.address), signature: r.signature.trim(), hrp }));

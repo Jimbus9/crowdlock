@@ -184,6 +184,9 @@ export async function coinsToCommit({ loaded, proposal: p, account, chain, netwo
 
 const btc = (sats) => `${(Number(sats) / 1e8).toFixed(8)} BTC`;
 
+/** The most payments sent through a website's block explorer: past this it takes hours, and one refused question stops it part way. */
+export const MOST_THIS_WAY = 500;
+
 /**
  * Complete a funded proposal and send every payment, once somebody has seen the
  * plan and said yes.
@@ -204,6 +207,7 @@ const btc = (sats) => `${(Number(sats) / 1e8).toFixed(8)} BTC`;
  */
 export async function settleProposal({ load, proposal: p, take, keys = /** @type {any} */ (null), words: askWords, chain, network, fetch = fetchCommitments, post = postCommitment, onProgress = /** @type {any} */ (undefined), options = {} }) {
   const stop = (text) => ({ ok: false, sent: 0, words: null, text });
+  if (take.length > MOST_THIS_WAY) return stop(`Nothing was completed. This purchase needs ${take.length.toLocaleString("en-GB")} commitments completed, and more than ${MOST_THIS_WAY} can't be relied on to finish this way. Do it from a computer with Bitcoin Core: get the tool at crowdlock.org/get, and run its "complete" command with --node.`);
   let fresh, fp, pile;
   try {
     fresh = await load();
