@@ -69,6 +69,36 @@ export async function postCommitment(crowdlock, item) {
   return { ok: accepted > 0, accepted, total: results.length, event: bare(event) };
 }
 
+// Reading a very large Crowdlock on a computer: up to two million posts from one
+// relay, for up to an hour.
+const DEEP = { maxPages: 4000, budget: 3600000 };
+const DEEP_WAIT = 30000, DEEP_TRIES = 3;
+
+/**
+ * Ask a relay for a page and take no answer but a finished one: a page cut short
+ * is asked for again, and after three tries the reading stops and says it is
+ * incomplete. The Nostr signature on each post isn't checked: it is transport
+ * only, made with a throwaway key, and what is inside carries its own.
+ */
+function askDeep(relay, wanted) {
+  relay.verifyEvent = () => true;
+  const once = (filter) => new Promise((resolve, reject) => {
+    const events = [], started = Date.now();
+    const sub = relay.subscribe([{ ...wanted, ...filter }], {
+      onevent(e) { events.push(e); },
+      oneose() { sub.close(); if (Date.now() - started >= DEEP_WAIT - 100) reject(new Error("no answer")); else resolve(events); },
+      onclose() { reject(new Error("the relay stopped")); },
+      eoseTimeout: DEEP_WAIT,
+    });
+  });
+  return async (filter) => {
+    for (let n = 1; ; n++) {
+      try { return await once(filter); }
+      catch (e) { if (n === DEEP_TRIES || !relay.connected) throw e; await new Promise((r) => setTimeout(r, 2000 * n)); }
+    }
+  };
+}
+
 // This phone's own commitments, as posted: read beside what the relays hold, in
 // case they have all dropped them. Set once by the app at start.
 let ownPosts = async (_proposal) => [];
@@ -80,8 +110,9 @@ export function connectOwnPosts(load) { ownPosts = load; }
  * about whether any is valid: readPile (method/js/pile.mjs) checks each.
  * `complete` is false when no relay could be read to the end. Each item carries
  * its `event`, and `byRelay` says which posts each relay has (as fetchRecords).
+ * `deep`: read every relay to its end, however long it takes (askDeep).
  */
-export async function fetchCommitments(crowdlock, proposal) {
+export async function fetchCommitments(crowdlock, proposal, { deep = false } = {}) {
   const fingerprint = crowdlock.declaration.sha256;
   const opens = Date.parse(proposal.opens) / 1000;
   const found = [];
@@ -91,14 +122,15 @@ export async function fetchCommitments(crowdlock, proposal) {
     let relay, cut = false;
     try {
       relay = await withTimeout(Relay.connect(u), TIMEOUT);
-      const ask = (filter) => withTimeout(new Promise((resolve) => {
+      const wanted = { kinds: [RECORD_KIND], [`#${PROPOSAL_TAG}`]: [proposal.hash] };
+      const ask = deep ? askDeep(relay, wanted) : (filter) => withTimeout(new Promise((resolve) => {
         const events = [], started = Date.now();
-        const sub = relay.subscribe([{ kinds: [RECORD_KIND], [`#${PROPOSAL_TAG}`]: [proposal.hash], ...filter }], {
+        const sub = relay.subscribe([{ ...wanted, ...filter }], {
           onevent(e) { events.push(e); },
           oneose() { if (Date.now() - started >= SAID_NOTHING) cut = true; sub.close(); resolve(events); },
         });
       }), TIMEOUT);
-      const r = await readBack(ask, opens);
+      const r = await readBack(ask, opens, deep ? DEEP : {});
       // Held is held, however old: the same post can't be made any newer.
       for (const e of r.events) { keep(e); held.posted.set(e.id, Date.now() / 1000); }
       held.read = r.complete;
@@ -226,7 +258,7 @@ const sinceSeconds = (d) => (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test
  * key to when its newest copy there was posted, and `complete` is false when
  * a record not in it may be there all the same.
  */
-export async function fetchRecords(fingerprint, relays, ms = 8000) {
+export async function fetchRecords(fingerprint, relays, ms = 8000, { deep = false } = {}) {
   const found = new Map(), asked = plus(relays);
   let answered = 0;
   const since = Math.floor(Date.now() / 1000) - RECORD_WINDOW;
@@ -235,16 +267,17 @@ export async function fetchRecords(fingerprint, relays, ms = 8000) {
     let relay, cut = false;
     try {
       relay = await withTimeout(Relay.connect(u), ms);
-      const ask = (filter) => withTimeout(new Promise((resolve) => {
+      const wanted = { kinds: [RECORD_KIND], "#x": [fingerprint] };
+      const ask = deep ? askDeep(relay, wanted) : (filter) => withTimeout(new Promise((resolve) => {
         const events = [], started = Date.now();
-        const sub = relay.subscribe([{ kinds: [RECORD_KIND], "#x": [fingerprint], ...filter }], {
+        const sub = relay.subscribe([{ ...wanted, ...filter }], {
           onevent(e) { events.push(e); },
           oneose() { if (Date.now() - started >= SAID_NOTHING) cut = true; sub.close(); resolve(events); },
         });
       }), ms);
       // Back to the start of the window, not only the newest posts, for as
       // long as a page can reasonably wait.
-      const read = await readBack(ask, since, { budget: ms });
+      const read = await readBack(ask, since, deep ? DEEP : { budget: ms });
       for (const e of read.events) {
         const record = recordFromEvent(e, fingerprint);
         if (!record) continue;

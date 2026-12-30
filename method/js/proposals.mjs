@@ -12,7 +12,7 @@
 import { sha256 } from "./vendor/noble-hashes/sha256.js";
 import { verifyMembership, memberAddressForOwnerKey, canonicalAddress } from "./verify.mjs";
 import { versionOf } from "./crowdlock.mjs";
-import { lockIsGenuine, hrpFor, hasSignedVerified } from "./lockrecord.mjs";
+import { lockIsGenuine, hrpFor, hasSignedVerified, listedAt } from "./lockrecord.mjs";
 
 export const PROPOSALS_FORMAT = "crowdlock-proposals/1";
 
@@ -473,7 +473,7 @@ export function commitmentEligible(record, { crowdlock, register, proposal, hrp 
   const no = (reason) => ({ ok: false, reason });
   const L = record?.lock;
   if (!L || typeof L.address !== "string") return no("it names no lock");
-  const on = (register?.locks ?? []).find((l) => String(l.address).toLowerCase() === L.address.toLowerCase());
+  const on = listedAt(register?.locks, L.address);
   if (!on) return no("its lock is not on this Crowdlock's register");
   if (on.owner_pubkey !== L.owner_pubkey || on.cosigner_pubkey !== L.cosigner_pubkey || on.locktime !== L.locktime) return no("its lock's terms are not the register's");
   const g = lockIsGenuine(on, { crowdlock, register, hrp });
