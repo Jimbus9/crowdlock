@@ -56701,10 +56701,11 @@ function askDeep(relay, wanted) {
       onevent(e) {
         events.push(e);
       },
+      // Answered first, then closed: closing calls onclose.
       oneose() {
-        sub.close();
         if (Date.now() - started >= DEEP_WAIT - 100) reject(new Error("no answer"));
         else resolve(events);
+        sub.close();
       },
       onclose() {
         reject(new Error("the relay stopped"));
@@ -57996,7 +57997,7 @@ var addressOf = (script, network) => {
 var TOO_LOW = /min(imum)? (relay )?fee not met|mempool min fee|insufficient fee|mempool full/i;
 var THERE = /already in (the )?(block ?chain|mempool|utxo set)|txn-already-(known|in-mempool)|outputs already in utxo set/i;
 async function sendAll(node, hexes3) {
-  return (await node.many("sendrawtransaction", hexes3.map((h) => [h]), 100)).map(({ error }) => {
+  return (await node.many("sendrawtransaction", hexes3.map((h) => [h, 0]), 100)).map(({ error }) => {
     if (!error || THERE.test(error.message)) return "sent";
     return TOO_LOW.test(error.message) ? "low" : { refused: String(error.message).slice(0, 160) };
   });
@@ -58287,12 +58288,13 @@ Sending ${n(left.length)} payment${left.length === 1 ? "" : "s"}, about ${n(batc
       } catch (e) {
         if (!e.lost) throw e;
         tell("Bitcoin Core isn't answering. Trying again every minute.");
-        await wait2(MINUTE * (options.speed ?? 1));
+        await wait2(MINUTE);
         continue;
       }
       const refused = answers.findIndex((a) => a.refused);
       const again = now.filter((_, i3) => answers[i3] !== "sent");
-      queue.splice(0, now.length, ...again);
+      queue.splice(0, now.length);
+      queue.push(...again);
       if (refused >= 0) {
         renameSync(paths(p).payments, `${paths(p).payments}.stopped-${Date.now()}`);
         throw new t.Stop(`Stopped: the network refused a payment (${answers[refused].refused}). ${n(all.length - queue.length)} of ${n(all.length)} have been sent. Run this again: it checks everything afresh and uses the reserve in place of any that can't be paid.`);
@@ -58305,7 +58307,7 @@ Sending ${n(left.length)} payment${left.length === 1 ? "" : "s"}, about ${n(batc
           t.say(`  Sent ${n(all.length - queue.length)} of ${n(all.length)}`);
         }
       }
-      if (queue.length) await wait2(MINUTE * (options.speed ?? 1));
+      if (queue.length) await wait2(MINUTE);
     }
     t.say(`
 All ${n(all.length)} payments have been sent. Keep Bitcoin Core running until they are in blocks. Run this again to see how many are.`);
@@ -58329,7 +58331,7 @@ All ${n(all.length)} payments have been sent. Keep Bitcoin Core running until th
       payments.push({ id: commitmentTxid(record2), txid: coins[i3].txid, vout: coins[i3].vout, hex: await complete2({ record: record2, chain }) });
       if (records.length > 2e3 && (i3 + 1) % 2e4 === 0) t.say(`  Signed ${n(i3 + 1)} of ${n(records.length)}`);
     }
-    const tried = await node.many("testmempoolaccept", payments.map((x) => [[x.hex]]), 50);
+    const tried = await node.many("testmempoolaccept", payments.map((x) => [[x.hex], 0]), 50);
     const bad = tried.filter((x) => x.error || !x.result?.[0]?.allowed);
     if (bad.length) throw new t.Stop(`Nothing was sent: the network would refuse ${n(bad.length)} of these payments today (${String(bad[0].error?.message ?? bad[0].result?.[0]?.["reject-reason"])}).`);
     writeWhole(paths(p).payments, lines2(payments));

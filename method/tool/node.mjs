@@ -279,9 +279,9 @@ const addressOf = (script, network) => { try { return baddress.fromOutputScript(
 
 const TOO_LOW = /min(imum)? (relay )?fee not met|mempool min fee|insufficient fee|mempool full/i;
 const THERE = /already in (the )?(block ?chain|mempool|utxo set)|txn-already-(known|in-mempool)|outputs already in utxo set/i;
-/** Hand payments to the node. For each: "sent", "low" (fees have risen: try later), or { refused: why }. */
+/** Hand payments to the node (0: how large a fee may be is the Crowdlock's rules' business, already checked). For each: "sent", "low" (fees have risen: try later), or { refused: why }. */
 export async function sendAll(node, hexes) {
-  return (await node.many("sendrawtransaction", hexes.map((h) => [h]), 100)).map(({ error }) => {
+  return (await node.many("sendrawtransaction", hexes.map((h) => [h, 0]), 100)).map(({ error }) => {
     if (!error || THERE.test(error.message)) return "sent";
     return TOO_LOW.test(error.message) ? "low" : { refused: String(error.message).slice(0, 160) };
   });

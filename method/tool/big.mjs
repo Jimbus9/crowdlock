@@ -53,7 +53,7 @@ export function bigRecords(t, cores, file) {
     saveRegister: async (fp, r) => writeWhole(at(fp), [JSON.stringify(r)]),
     records: async (fp, relays) => {
       const got = await fetchRecords(fp, relays, 12000, { deep: true });
-      if (got.length > 1000) t.say(`Read ${n(got.length)} members' records. Checking their signatures…`);
+      if (got.length > 1000) t.say(`Read ${n(got.length)} records of members and locks. Checking their signatures…`);
       const c = file(fp);
       if (!c) return got;
       // The very questions the register will ask (rebuild.mjs), asked first on every core.
@@ -162,19 +162,20 @@ export async function bigPurchases(t, { crowdlock, options, cores, explorerChain
       catch (e) {
         if (!e.lost) throw e;
         tell("Bitcoin Core isn't answering. Trying again every minute.");
-        await wait(MINUTE * (options.speed ?? 1)); continue;
+        await wait(MINUTE); continue;
       }
-      // All of a batch was offered. Those taken are done; the rest keep their order.
+      // All of these were offered. Those taken are done. Those paying too little for
+      // now go to the back, so that they don't hold up others that pay enough.
       const refused = answers.findIndex((a) => a.refused);
       const again = now.filter((_, i) => answers[i] !== "sent");
-      queue.splice(0, now.length, ...again);
+      queue.splice(0, now.length); queue.push(...again);
       if (refused >= 0) {
         renameSync(paths(p).payments, `${paths(p).payments}.stopped-${Date.now()}`);
         throw new t.Stop(`Stopped: the network refused a payment (${answers[refused].refused}). ${n(all.length - queue.length)} of ${n(all.length)} have been sent. Run this again: it checks everything afresh and uses the reserve in place of any that can't be paid.`);
       }
       if (again.length) tell("Network fees have risen above what some of these pay. Waiting for them to fall, and trying again every minute. Nothing is lost by waiting.");
       else { complained = null; if (!queue.length || Date.now() - told > 10 * MINUTE) { told = Date.now(); t.say(`  Sent ${n(all.length - queue.length)} of ${n(all.length)}`); } }
-      if (queue.length) await wait(MINUTE * (options.speed ?? 1));
+      if (queue.length) await wait(MINUTE);
     }
     t.say(`\nAll ${n(all.length)} payments have been sent. Keep Bitcoin Core running until they are in blocks. Run this again to see how many are.`);
   };
@@ -197,7 +198,7 @@ export async function bigPurchases(t, { crowdlock, options, cores, explorerChain
       if (records.length > 2000 && (i + 1) % 20000 === 0) t.say(`  Signed ${n(i + 1)} of ${n(records.length)}`);
     }
     // Would the network take each one? Asked of all of them before any is sent.
-    const tried = await node.many("testmempoolaccept", payments.map((x) => [[x.hex]]), 50);
+    const tried = await node.many("testmempoolaccept", payments.map((x) => [[x.hex], 0]), 50);
     const bad = tried.filter((x) => x.error || !x.result?.[0]?.allowed);
     if (bad.length) throw new t.Stop(`Nothing was sent: the network would refuse ${n(bad.length)} of these payments today (${String(bad[0].error?.message ?? bad[0].result?.[0]?.["reject-reason"])}).`);
     writeWhole(paths(p).payments, lines(payments));

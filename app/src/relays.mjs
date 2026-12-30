@@ -86,7 +86,8 @@ function askDeep(relay, wanted) {
     const events = [], started = Date.now();
     const sub = relay.subscribe([{ ...wanted, ...filter }], {
       onevent(e) { events.push(e); },
-      oneose() { sub.close(); if (Date.now() - started >= DEEP_WAIT - 100) reject(new Error("no answer")); else resolve(events); },
+      // Answered first, then closed: closing calls onclose.
+      oneose() { if (Date.now() - started >= DEEP_WAIT - 100) reject(new Error("no answer")); else resolve(events); sub.close(); },
       onclose() { reject(new Error("the relay stopped")); },
       eoseTimeout: DEEP_WAIT,
     });
