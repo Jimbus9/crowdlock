@@ -4,7 +4,7 @@
 // Keys are only ever touched by the wallet module, which this calls.
 
 import {
-  checkCommitment, commitmentPayment, signedByOwners, commitmentsToComplete, completeAndSend, commitmentCoin, xpubForKey,
+  checkCommitment, commitmentPayment, signedByOwners, commitmentsToComplete, completeAndSend, commitmentCoin, commitmentTxid, completedIsSigned, xpubForKey,
 } from "./wallet/core.mjs";
 import { readPile, planFor } from "../../method/js/pile.mjs";
 import { readHistory } from "../../method/js/release.mjs";
@@ -82,9 +82,10 @@ export function draftProposal(crowdlock, { title, text, destination, price, curr
 /** What is committed to a proposal and what has been paid, read from the relays and the chain. */
 export async function pileOf({ loaded, proposal, chain, network, ownerPubkey = /** @type {any} */ (null), fetch = fetchCommitments }) {
   const { crowdlock, register, destinations } = loaded;
+  let found = /** @type {any} */ (null);
   const pile = await readPile({
     crowdlock, register, proposal,
-    relayItems: () => fetch(crowdlock, proposal),
+    relayItems: async () => (found = await fetch(crowdlock, proposal)),
     screen: (records) => signedByOwners({ records, chain, network }),
     check: (record) => checkCommitment({ record, crowdlock, proposal, destinations, chain, network }),
     payment: (record) => commitmentPayment({ record, chain, crowdlock, proposal, network }),
@@ -93,7 +94,35 @@ export async function pileOf({ loaded, proposal, chain, network, ownerPubkey = /
   });
   // What the network takes today matters only once there is enough to send.
   const met = pile.sats + pile.paid + pile.sent >= proposal.target.sats;
-  return { ...pile, floor: met ? await chain.feeFloor().catch(() => null) : null };
+  return { ...pile, found, floor: met ? await chain.feeFloor().catch(() => null) : null };
+}
+
+/**
+ * The relay posts a purchase stands on, to be given back to any relay that has
+ * dropped them: [{ key, event, mine }], this member's own first. Only what
+ * passed every check: each commitment that counts or was paid, a payment
+ * carrying both its signatures, and the co-signer's notice. Nothing once
+ * settling has ended. The posts are the originals, so each keeps its date, and
+ * with it its place in the order; a new post would lose both.
+ */
+export async function postsToKeep({ pile, proposal, chain, ownerPubkey = /** @type {any} */ (null), now = Date.now() }) {
+  if (now < Date.parse(proposal.opens) || now >= Date.parse(proposal.settles_by)) return [];
+  const mine = [], rest = [];
+  for (const k of pile.keep ?? []) if (k.event) (ownerPubkey && k.record.lock.owner_pubkey === ownerPubkey ? mine : rest).push(k.event);
+  if (pile.notice && pile.noticeEvent) rest.push(pile.noticeEvent);
+  const paid = new Map((pile.keep ?? []).filter((k) => k.paid).map((k) => [k.id, k.record])), tries = new Map();
+  for (const x of pile.found?.items ?? []) {
+    if (x.type !== "completed" || !x.event) continue;
+    let id = null;
+    try { id = commitmentTxid({ tx: x.tx }); } catch { continue; }
+    // A few tries for one payment: junk can copy its id.
+    if (!paid.has(id) || (tries.get(id) ?? 0) >= 5) continue;
+    tries.set(id, (tries.get(id) ?? 0) + 1);
+    if (await completedIsSigned({ hex: x.tx, record: paid.get(id), chain })) { rest.push(x.event); paid.delete(id); }
+  }
+  // The rest in no fixed order, so phones at it together share the work.
+  const mixed = rest.map((event) => ({ event, r: Math.random() })).sort((a, b) => a.r - b.r).map((x) => x.event);
+  return [...mine.map((event) => ({ key: event.id, event, mine: true })), ...mixed.map((event) => ({ key: event.id, event, mine: false }))];
 }
 
 /**

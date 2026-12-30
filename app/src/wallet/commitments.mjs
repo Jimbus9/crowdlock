@@ -707,6 +707,29 @@ export async function completeCommitmentWith({ words, record, chain }) {
   return tx.toHex();
 }
 
+/**
+ * Is this completed payment really this commitment, completed: both signatures
+ * on it, the owner's and the co-signer's? A payment's id doesn't cover its
+ * signatures, so a copy with false ones has the same id. Uses no key.
+ */
+export async function completedIsSigned({ hex, record, chain }) {
+  try {
+    const tx = Transaction.fromHex(hex), L = record.lock;
+    if (tx.getId() !== commitmentTxid(record) || tx.ins.length !== 1 || tx.ins[0].script.length !== 0) return false;
+    const script = lockScriptOf({ ownerPubkey: L.owner_pubkey, cosignerPubkey: L.cosigner_pubkey, locktime: L.locktime });
+    const w = tx.ins[0].witness;
+    if (w.length !== 4 || w[1].length !== 0 || toHex(w[3]) !== toHex(script)) return false;
+    const from = toHex(Uint8Array.from(tx.ins[0].hash).reverse());
+    const src = Transaction.fromHex(String(await chain.txHex(from)).trim());
+    if (src.getId() !== from) return false;
+    const sighash = tx.hashForWitnessV0(0, script, BigInt(src.outs[tx.ins[0].index].value), Transaction.SIGHASH_ALL);
+    return [[w[0], L.cosigner_pubkey], [w[2], L.owner_pubkey]].every(([sig, key]) => {
+      const d = bscript.signature.decode(sig);
+      return d.hashType === Transaction.SIGHASH_ALL && ecc.verify(sighash, fromHex(key), d.signature, true);
+    });
+  } catch { return false; }
+}
+
 // A large purchase is sent a batch at a time, with a short wait between, so
 // it neither floods the block explorer nor fills the network's waiting list at
 // once. When the explorer is busy, or doesn't answer, it is given a minute.

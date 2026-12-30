@@ -55943,8 +55943,8 @@ async function keepAlive(what, urls, byRelay, items, post) {
     const last = await signedFiles.lastRepost(what);
     if (last && now - last < CHECK_EVERY) return;
     if (!(byRelay ?? []).some((r) => r.complete || r.posted.size)) return;
-    const jobs = [];
-    for (const job of repostPlan(urls, byRelay, items, now)) {
+    const jobs = [], list = typeof items === "function" ? await items() : items;
+    for (const job of repostPlan(urls, byRelay, list, now)) {
       const before = await signedFiles.lastRepost(`${what}|${job.url}`);
       if (!before || now - before >= SAME_RELAY_AGAIN) jobs.push(job);
     }
@@ -56632,23 +56632,30 @@ async function postCommitment(crowdlock, item) {
     }
   }));
   const accepted = results.filter(Boolean).length;
-  return { ok: accepted > 0, accepted, total: results.length };
+  return { ok: accepted > 0, accepted, total: results.length, event: bare(event) };
 }
+var ownPosts = async (_proposal) => [];
 async function fetchCommitments(crowdlock, proposal) {
   const fingerprint = crowdlock.declaration.sha256;
   const opens = Date.parse(proposal.opens) / 1e3;
   const found = [];
-  const read2 = await Promise.all(plus([...crowdlock.relays ?? [], ...crowdlock.spare_relays ?? []]).map(async (u) => {
-    let relay;
+  const keep2 = (e) => {
+    const item = commitmentFromEvent(e, fingerprint, proposal.hash);
+    if (item) found.push({ ...item, event: bare(e) });
+  };
+  const byRelay = await Promise.all(plus([...crowdlock.relays ?? [], ...crowdlock.spare_relays ?? []]).map(async (u) => {
+    const held = { url: u, complete: false, posted: /* @__PURE__ */ new Map() };
+    let relay, cut = false;
     try {
       relay = await withTimeout2(Relay.connect(u), TIMEOUT);
       const ask2 = (filter) => withTimeout2(new Promise((resolve) => {
-        const events = [];
+        const events = [], started = Date.now();
         const sub = relay.subscribe([{ kinds: [RECORD_KIND2], [`#${PROPOSAL_TAG}`]: [proposal.hash], ...filter }], {
           onevent(e) {
             events.push(e);
           },
           oneose() {
+            if (Date.now() - started >= SAID_NOTHING) cut = true;
             sub.close();
             resolve(events);
           }
@@ -56656,20 +56663,25 @@ async function fetchCommitments(crowdlock, proposal) {
       }), TIMEOUT);
       const r = await readBack(ask2, opens);
       for (const e of r.events) {
-        const item = commitmentFromEvent(e, fingerprint, proposal.hash);
-        if (item) found.push(item);
+        keep2(e);
+        held.posted.set(e.id, Date.now() / 1e3);
       }
-      return r.complete;
+      held.read = r.complete;
+      held.complete = r.complete && !cut;
     } catch {
-      return false;
     } finally {
       try {
         relay?.close();
       } catch {
       }
     }
+    return held;
   }));
-  return { items: oncePerRecord(found, proposal), complete: read2.some(Boolean) };
+  try {
+    for (const e of await ownPosts(proposal)) keep2(e);
+  } catch {
+  }
+  return { items: oncePerRecord(found, proposal), complete: byRelay.some((r) => r.read), byRelay };
 }
 var SIGNED_FILE_WAIT = 4e3;
 async function fetchSignedFiles(fingerprint, relays, ms = SIGNED_FILE_WAIT) {
@@ -56790,28 +56802,38 @@ async function fetchRecords(fingerprint, relays, ms = 8e3) {
 }
 var BETWEEN_POSTS = 1e3;
 var wait = (ms) => new Promise((r) => setTimeout(r, ms));
-async function repostRecords(fingerprint, jobs, onRelay = async (_url, _took) => {
-}, between = BETWEEN_POSTS) {
-  const day3 = (at) => Number.isFinite(at) && at > 0 ? new Date(at * 1e3).toISOString().slice(0, 10) : void 0;
-  const now = Math.floor(Date.now() / 1e3);
-  const events = /* @__PURE__ */ new Map();
-  const eventFor = ({ record: record2, at }) => {
-    const key2 = JSON.stringify(record2);
-    if (!events.has(key2)) events.set(key2, finalizeEvent2(recordEventTemplate({ ...record2, since: day3(at) }, fingerprint, now), generateSecretKey2()));
-    return events.get(key2);
-  };
+var CHUNK = 20;
+var askRelay = (relay, filter) => withTimeout2(new Promise((resolve) => {
+  const events = [];
+  const sub = relay.subscribe([filter], { onevent(e) {
+    events.push(e);
+  }, oneose() {
+    sub.close();
+    resolve(events);
+  } });
+}), 5e3).catch(() => []);
+function sendSlowly(jobs, eventFor, lacking, onRelay, between, until = Infinity) {
   return Promise.all(jobs.map(async ({ url, items }) => {
-    let relay, took = 0, refused = 0;
+    let relay, took = 0, refused = 0, tried = 0, tooOld = 0;
     try {
       relay = await withTimeout2(Relay.connect(url), TIMEOUT);
-      for (let i3 = 0; i3 < items.length; i3++) {
-        if (i3) await wait(between);
-        try {
-          await withTimeout2(relay.publish(eventFor(items[i3])), TIMEOUT);
-          took++;
-          refused = 0;
-        } catch (e) {
-          if (!relay.connected || ++refused === 3 || /rate|slow down|too (many|fast|much)/i.test(String(e?.message ?? e))) break;
+      sending: for (let from = 0; from < items.length; from += CHUNK) {
+        for (const item of await lacking(relay, items.slice(from, from + CHUNK))) {
+          const event = eventFor(item);
+          if (event.created_at <= tooOld) continue;
+          if (tried++) await wait(between);
+          if (Date.now() >= until) break sending;
+          try {
+            await withTimeout2(relay.publish(event), TIMEOUT);
+            took++;
+            refused = 0;
+          } catch (e) {
+            if (relay.connected && /too (early|old)/i.test(String(e?.message ?? e))) {
+              tooOld = Math.max(tooOld, event.created_at);
+              continue;
+            }
+            if (!relay.connected || ++refused === 3 || /rate|slow down|too (many|fast|much)/i.test(String(e?.message ?? e))) break sending;
+          }
         }
       }
     } catch {
@@ -56824,6 +56846,25 @@ async function repostRecords(fingerprint, jobs, onRelay = async (_url, _took) =>
     await onRelay(url, took);
     return { url, took };
   }));
+}
+async function repostRecords(fingerprint, jobs, onRelay = async (_url, _took) => {
+}, between = BETWEEN_POSTS) {
+  const day3 = (at) => Number.isFinite(at) && at > 0 ? new Date(at * 1e3).toISOString().slice(0, 10) : void 0;
+  const now = Math.floor(Date.now() / 1e3);
+  const events = /* @__PURE__ */ new Map();
+  const eventFor = ({ record: record2, at }) => {
+    const key2 = JSON.stringify(record2);
+    if (!events.has(key2)) events.set(key2, finalizeEvent2(recordEventTemplate({ ...record2, since: day3(at) }, fingerprint, now), generateSecretKey2()));
+    return events.get(key2);
+  };
+  const lacking = async (relay, items) => {
+    const lately = new Set((await askRelay(relay, { kinds: [RECORD_KIND2], "#x": [fingerprint], since: now - 3600, limit: 500 })).map((e) => JSON.stringify(recordFromEvent(e, fingerprint))));
+    return items.filter((x) => !lately.has(JSON.stringify(x.record)));
+  };
+  return sendSlowly(jobs, eventFor, lacking, onRelay, between);
+}
+function bare({ id, pubkey, created_at, kind, tags, content, sig }) {
+  return { id, pubkey, created_at, kind, tags, content, sig };
 }
 
 // method/js/pile.mjs
@@ -56855,11 +56896,14 @@ async function readPile({ crowdlock, register, proposal: p, relayItems, screen, 
     paidCount: 0,
     notice: null,
     uncertain: 0,
+    keep: [],
+    noticeEvent: null,
     unreadable: complete2 ? null : "more has been posted for this proposal than could be read just now"
   };
   const notices = found.filter((x) => x.type === "notice");
   if (notices.length > MOST_NOTICES) notices.sort(() => Math.random() - 0.5);
   const notice = notices.slice(0, MOST_NOTICES).find((x) => genuine(x.notice));
+  if (notice) pile.noticeEvent = notice.event ?? null;
   if (notice) pile.notice = { ...notice.notice, published: new Date(notice.at * 1e3).toISOString() };
   pile.completed = found.filter((x) => x.type === "completed").length;
   const plausible = plausibleCommitments(found, { crowdlock, register, proposal: p, hrp });
@@ -56873,7 +56917,7 @@ async function readPile({ crowdlock, register, proposal: p, relayItems, screen, 
     }
     if (!a?.ok) return;
     const had = byId.get(a.id);
-    if (!had || had.at > it.at) byId.set(a.id, { id: a.id, at: it.at, record: a.record });
+    if (!had || had.at > it.at) byId.set(a.id, { id: a.id, at: it.at, record: a.record, event: it.event });
   });
   for (const address of unasked) {
     pile.uncertain++;
@@ -56906,6 +56950,7 @@ async function readPile({ crowdlock, register, proposal: p, relayItems, screen, 
         continue;
       }
       if (pay && pay.sats > 0) {
+        pile.keep.push({ id: it.id, record: it.record, event: it.event, paid: true });
         if (pay.confirmed) {
           pile.paid += pay.sats;
           pile.paidCount++;
@@ -56926,6 +56971,7 @@ async function readPile({ crowdlock, register, proposal: p, relayItems, screen, 
     if (v.coin) counted.add(v.coin);
     pile.count++;
     pile.sats += v.committedSats;
+    pile.keep.push({ id: it.id, record: it.record, event: it.event, paid: false });
     pile.good.push({ record: it.record, at: it.at, sats: v.committedSats, rate: v.rate });
     if (ownerPubkey && v.ownerPubkey === ownerPubkey) pile.mine.push({ sats: v.committedSats, record: it.record });
   }
@@ -57015,11 +57061,15 @@ async function pileOf({ loaded, proposal, chain, network, ownerPubkey = (
   null
 ), fetch = fetchCommitments }) {
   const { crowdlock, register, destinations } = loaded;
+  let found = (
+    /** @type {any} */
+    null
+  );
   const pile = await readPile({
     crowdlock,
     register,
     proposal,
-    relayItems: () => fetch(crowdlock, proposal),
+    relayItems: async () => found = await fetch(crowdlock, proposal),
     screen: (records) => signedByOwners({ records, chain, network }),
     check: (record2) => checkCommitment({ record: record2, crowdlock, proposal, destinations, chain, network }),
     payment: (record2) => commitmentPayment({ record: record2, chain, crowdlock, proposal, network }),
@@ -57027,7 +57077,7 @@ async function pileOf({ loaded, proposal, chain, network, ownerPubkey = (
     ownerPubkey
   });
   const met = pile.sats + pile.paid + pile.sent >= proposal.target.sats;
-  return { ...pile, floor: met ? await chain.feeFloor().catch(() => null) : null };
+  return { ...pile, found, floor: met ? await chain.feeFloor().catch(() => null) : null };
 }
 function rulesWithDestination(previousFile, entry) {
   const hrp = hrpFor(previousFile.network), rules2 = approversOf(previousFile, hrp), list = destinationsOf(previousFile);

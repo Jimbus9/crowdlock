@@ -9,6 +9,8 @@ import { Transaction, address as baddress } from "bitcoinjs-lib";
 import { newWords, accountFromWords, approveDestination, newCosignerWords, cosignerKeyFromWords, signStatement, lockFor, buildCommitment, commitmentCost, checkCommitment, commitmentPayment, commitmentTxid,
   commitmentsToComplete, signedByOwners, completeAndSend, NETWORKS } from "../src/wallet/core.mjs";
 import { readPile, planFor } from "../../method/js/pile.mjs";
+import { pileOf, postsToKeep } from "../src/cosigning.mjs";
+import { connectSignedFiles, keepPileAlive } from "../src/crowdlocks.mjs";
 import { membershipStatement } from "../../method/js/crowdlock.mjs";
 import { nextDestination, stampScript } from "../../method/js/proposals.mjs";
 import { readBack } from "../../method/js/readback.mjs";
@@ -118,6 +120,41 @@ check("…and they cost the explorer one question about the lock's coins, not 40
   check("The co-signer completes one and sends it", r.sent === 1 && r.stopped === null, r.stopped ?? "");
   p = await read([...junk, post(real, T0)]);
   check("A payment sent is still seen among the junk, once the coin has left the lock", p.sentCount === 1 && p.count === 0 && p.sent > 59000 && p.uncertain === 0, JSON.stringify([p.sentCount, p.count, p.uncertain]));
+}
+
+// What is given back to relays that drop it (30 December 2026): the posts the
+// purchase stands on, once each has passed every check, and nothing else.
+{
+  const l = lockOf(900); register.locks.push(regLock(l));
+  const waiting = await commit(l, fund(l.address, 50000)), loaded = { crowdlock, register, destinations };
+  const ev = (id) => ({ id, created_at: T0 });
+  const hexPaid = txs.get(commitmentTxid(real)).tx.toHex();
+  const bad = (() => { const t = Transaction.fromHex(hexPaid), w = t.ins[0].witness.map((x) => Buffer.from(x)); w[0][12] ^= 1; t.setWitness(0, w); return t.toHex(); })();
+  const items = [
+    { ...post(forge(waiting, 3), T0 - 5), event: ev("forged") }, { ...post(waiting, T0), event: ev("waiting") }, { ...post(waiting, T0 + 50), event: ev("later copy") },
+    { ...post(real, T0), event: ev("paid") },
+    { type: "completed", tx: bad, at: T0, event: ev("false payment") }, { type: "completed", tx: hexPaid, at: T0, event: ev("payment") },
+    { type: "notice", notice: { address: owner.address, signature: "junk" }, at: T0, event: ev("false notice") },
+  ];
+  const byRelay = [{ url: "wss://one.example", complete: true, posted: new Map([["paid", now]]) }];
+  const pile = await pileOf({ loaded, proposal, chain: { ...chain, feeFloor: async () => 1 }, network: NET, ownerPubkey: owner.publicKey, fetch: async () => ({ items, complete: true, byRelay }) });
+  const ids = (list) => list.map((x) => x.key).sort().join();
+  const keep = await postsToKeep({ pile, proposal, chain, ownerPubkey: owner.publicKey });
+  check("Kept on the relays: what counts, what was paid, and its payment; never junk or later copies", ids(keep) === "paid,payment,waiting", ids(keep));
+  check("…a member's own first, marked as theirs", keep.slice(0, 2).every((x) => x.mine) && !keep[2].mine);
+  check("…a stranger's phone keeps the same ones", ids(await postsToKeep({ pile, proposal, chain, ownerPubkey: stranger.publicKey })) === ids(keep));
+  check("Nothing is kept once settling has ended, or before it opens", (await postsToKeep({ pile, proposal, chain, now: Date.parse(proposal.settles_by) })).length === 0 && (await postsToKeep({ pile, proposal, chain, now: Date.parse(proposal.opens) - 1 })).length === 0);
+  const sent = [], own = [], noted = {};
+  connectSignedFiles({ lastRepost: async (k) => noted[k] ?? null, setLastRepost: async (k, t) => { noted[k] = t; }, keepOwnPost: async (_p, e) => { own.push(e.id); },
+    sendAgain: async (jobs, done, o) => { sent.push({ jobs, o }); for (const j of jobs) await done(j.url, j.items.length); } });
+  const c2 = { ...crowdlock, relays: ["wss://one.example"], spare_relays: ["wss://two.example"] }, go = () => keepPileAlive(c2, proposal, pile.found, () => postsToKeep({ pile, proposal, chain, ownerPubkey: owner.publicKey }));
+  await go();
+  const to = Object.fromEntries(sent[0].jobs.map((j) => [j.url, ids(j.items)]));
+  check("A relay is sent only what it lacks", to["wss://one.example"] === "payment,waiting" && !("paid" in to), JSON.stringify(to));
+  check("…with settling's end as the latest moment, and the member's own kept on the phone", sent[0].o.until === Date.parse(proposal.settles_by) && own.sort().join() === "paid,waiting");
+  await go();
+  check("…and not again the same day", sent.length === 1);
+  connectSignedFiles(null);
 }
 
 // A purchase backed by locks under two co-signer keys, because the key was

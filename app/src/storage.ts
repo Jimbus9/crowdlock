@@ -365,6 +365,39 @@ export async function forgetSentSignatures(): Promise<void> {
   await SecureStore.deleteItemAsync(SENT_SIGNATURES);
 }
 
+// This phone's own commitments, exactly as posted, by proposal, until its
+// settling ends: relays can drop them first, and then only this copy is left to
+// give back (keepPileAlive in crowdlocks.mjs). Public, like any commitment.
+const OWN_POSTS = "crowdlock.ownposts.v1";
+
+async function readOwnPosts(now: number): Promise<Record<string, { until: number; events: any[] }>> {
+  try {
+    const all: Record<string, any> = JSON.parse((await SecureStore.getItemAsync(OWN_POSTS)) ?? "{}") ?? {};
+    return Object.fromEntries(Object.entries(all).filter(([, x]) => Array.isArray(x?.events) && x.until > now));
+  } catch { return {}; }
+}
+
+export async function loadOwnPosts(proposal: { hash: string }, now = Date.now()): Promise<any[]> {
+  return (await readOwnPosts(now))[proposal.hash]?.events ?? [];
+}
+
+let lastOwnPost: Promise<unknown> = Promise.resolve(); // one change at a time, as above
+export function keepOwnPost(proposal: { hash: string; settles_by: string }, event: any, now = Date.now()): Promise<void> {
+  const next = lastOwnPost.then(async () => {
+    const all = await readOwnPosts(now), until = Date.parse(proposal.settles_by);
+    const events = all[proposal.hash]?.events ?? [];
+    if (!(until > now) || events.some((e) => e.id === event.id)) return;
+    all[proposal.hash] = { until, events: [...events, event] };
+    await SecureStore.setItemAsync(OWN_POSTS, JSON.stringify(all));
+  });
+  lastOwnPost = next.catch(() => {});
+  return next;
+}
+
+export async function forgetOwnPosts(): Promise<void> {
+  await SecureStore.deleteItemAsync(OWN_POSTS);
+}
+
 // When a Crowdlock's address has changed, refile everything above that is
 // kept under its old address (see ./moves.mjs). Run at every start, before
 // anything reads these records; running it again changes nothing. A failure

@@ -55,7 +55,7 @@ export async function postToRelays(crowdlock, record) {
 
 /**
  * Post a commitment, or a completed transaction, to the Crowdlock's relays.
- * Returns { ok, accepted, total }.
+ * Returns { ok, accepted, total, event }, `event` the post itself.
  */
 export async function postCommitment(crowdlock, item) {
   const event = finalizeEvent(commitmentEventTemplate(item, crowdlock.declaration.sha256, Math.floor(Date.now() / 1000)), generateSecretKey());
@@ -66,37 +66,49 @@ export async function postCommitment(crowdlock, item) {
     finally { try { relay?.close(); } catch {} }
   }));
   const accepted = results.filter(Boolean).length;
-  return { ok: accepted > 0, accepted, total: results.length };
+  return { ok: accepted > 0, accepted, total: results.length, event: bare(event) };
 }
+
+// This phone's own commitments, as posted: read beside what the relays hold, in
+// case they have all dropped them. Set once by the app at start.
+let ownPosts = async (_proposal) => [];
+export function connectOwnPosts(load) { ownPosts = load; }
 
 /**
  * Every commitment, completed payment and notice posted for this proposal,
  * from every relay, each once, oldest first: { items, complete }. Says nothing
  * about whether any is valid: readPile (method/js/pile.mjs) checks each.
- * `complete` is false when no relay could be read to the end.
+ * `complete` is false when no relay could be read to the end. Each item carries
+ * its `event`, and `byRelay` says which posts each relay has (as fetchRecords).
  */
 export async function fetchCommitments(crowdlock, proposal) {
   const fingerprint = crowdlock.declaration.sha256;
   const opens = Date.parse(proposal.opens) / 1000;
   const found = [];
-  const read = await Promise.all(plus([...(crowdlock.relays ?? []), ...(crowdlock.spare_relays ?? [])]).map(async (u) => {
-    let relay;
+  const keep = (e) => { const item = commitmentFromEvent(e, fingerprint, proposal.hash); if (item) found.push({ ...item, event: bare(e) }); };
+  const byRelay = await Promise.all(plus([...(crowdlock.relays ?? []), ...(crowdlock.spare_relays ?? [])]).map(async (u) => {
+    const held = { url: u, complete: false, posted: new Map() };
+    let relay, cut = false;
     try {
       relay = await withTimeout(Relay.connect(u), TIMEOUT);
       const ask = (filter) => withTimeout(new Promise((resolve) => {
-        const events = [];
+        const events = [], started = Date.now();
         const sub = relay.subscribe([{ kinds: [RECORD_KIND], [`#${PROPOSAL_TAG}`]: [proposal.hash], ...filter }], {
           onevent(e) { events.push(e); },
-          oneose() { sub.close(); resolve(events); },
+          oneose() { if (Date.now() - started >= SAID_NOTHING) cut = true; sub.close(); resolve(events); },
         });
       }), TIMEOUT);
       const r = await readBack(ask, opens);
-      for (const e of r.events) { const item = commitmentFromEvent(e, fingerprint, proposal.hash); if (item) found.push(item); }
-      return r.complete;
-    } catch { return false; }
+      // Held is held, however old: the same post can't be made any newer.
+      for (const e of r.events) { keep(e); held.posted.set(e.id, Date.now() / 1000); }
+      held.read = r.complete;
+      held.complete = r.complete && !cut;
+    } catch {}
     finally { try { relay?.close(); } catch {} }
+    return held;
   }));
-  return { items: oncePerRecord(found, proposal), complete: read.some(Boolean) };
+  try { for (const e of await ownPosts(proposal)) keep(e); } catch {}
+  return { items: oncePerRecord(found, proposal), complete: byRelay.some((r) => r.read), byRelay };
 }
 
 // How long a page waits on any one relay for signed files: every Crowdlock
@@ -259,12 +271,52 @@ export async function fetchRecords(fingerprint, relays, ms = 8000) {
 const BETWEEN_POSTS = 1000;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const CHUNK = 20; // how many to look for on the relay at a time, just before posting them
+
+/** The posts a relay has that fit this filter, or none if it doesn't say. */
+const askRelay = (relay, filter) => withTimeout(new Promise((resolve) => {
+  const events = [];
+  const sub = relay.subscribe([filter], { onevent(e) { events.push(e); }, oneose() { sub.close(); resolve(events); } });
+}), 5000).catch(() => []);
+
+/**
+ * Send each relay what it lacks: `jobs` is [{ url, items }]. One connection a
+ * relay, one post at a time. `lacking(relay, items)` looks again just before
+ * each few are sent, since another phone may have sent them meanwhile. A relay
+ * that says to slow down, hangs up or refuses three running is left alone. One
+ * that refuses a post for its age (nostr.mom, at about 40 days) isn't offered
+ * anything older, and still gets the newer ones.
+ * Returns [{ url, took }], how many each relay took, and tells `onRelay` the
+ * same as each one finishes.
+ */
+function sendSlowly(jobs, eventFor, lacking, onRelay, between, until = Infinity) {
+  return Promise.all(jobs.map(async ({ url, items }) => {
+    let relay, took = 0, refused = 0, tried = 0, tooOld = 0;
+    try {
+      relay = await withTimeout(Relay.connect(url), TIMEOUT);
+      sending: for (let from = 0; from < items.length; from += CHUNK) {
+        for (const item of await lacking(relay, items.slice(from, from + CHUNK))) {
+          const event = eventFor(item);
+          if (event.created_at <= tooOld) continue;
+          if (tried++) await wait(between);
+          if (Date.now() >= until) break sending;
+          try { await withTimeout(relay.publish(event), TIMEOUT); took++; refused = 0; }
+          catch (e) {
+            if (relay.connected && /too (early|old)/i.test(String(e?.message ?? e))) { tooOld = Math.max(tooOld, event.created_at); continue; }
+            if (!relay.connected || ++refused === 3 || /rate|slow down|too (many|fast|much)/i.test(String(e?.message ?? e))) break sending;
+          }
+        }
+      }
+    } catch {}
+    finally { try { relay?.close(); } catch {} }
+    await onRelay(url, took);
+    return { url, took };
+  }));
+}
+
 /**
  * Post records again, each with the date it was first seen: `jobs` is
- * [{ url, items: [{ record, at }] }], what each relay lacks. One connection a
- * relay, one record at a time. A relay that says to slow down, hangs up or
- * refuses three running is left alone. Returns [{ url, took }], how many each
- * relay took, and tells `onRelay` the same as each one finishes.
+ * [{ url, items: [{ record, at }] }], what each relay lacks (sendSlowly).
  */
 export async function repostRecords(fingerprint, jobs, onRelay = async (_url, _took) => {}, between = BETWEEN_POSTS) {
   const day = (at) => (Number.isFinite(at) && at > 0 ? new Date(at * 1000).toISOString().slice(0, 10) : undefined);
@@ -276,18 +328,27 @@ export async function repostRecords(fingerprint, jobs, onRelay = async (_url, _t
     if (!events.has(key)) events.set(key, finalizeEvent(recordEventTemplate({ ...record, since: day(at) }, fingerprint, now), generateSecretKey()));
     return events.get(key);
   };
-  return Promise.all(jobs.map(async ({ url, items }) => {
-    let relay, took = 0, refused = 0;
-    try {
-      relay = await withTimeout(Relay.connect(url), TIMEOUT);
-      for (let i = 0; i < items.length; i++) {
-        if (i) await wait(between);
-        try { await withTimeout(relay.publish(eventFor(items[i])), TIMEOUT); took++; refused = 0; }
-        catch (e) { if (!relay.connected || ++refused === 3 || /rate|slow down|too (many|fast|much)/i.test(String(e?.message ?? e))) break; }
-      }
-    } catch {}
-    finally { try { relay?.close(); } catch {} }
-    await onRelay(url, took);
-    return { url, took };
-  }));
+  // Posted here in the last hour, by any phone.
+  const lacking = async (relay, items) => {
+    const lately = new Set((await askRelay(relay, { kinds: [RECORD_KIND], "#x": [fingerprint], since: now - 3600, limit: 500 }))
+      .map((e) => JSON.stringify(recordFromEvent(e, fingerprint))));
+    return items.filter((x) => !lately.has(JSON.stringify(x.record)));
+  };
+  return sendSlowly(jobs, eventFor, lacking, onRelay, between);
 }
+
+/**
+ * Give relays back posts they lack, exactly as first posted: `jobs` is
+ * [{ url, items: [{ event }] }]. A relay that has one already keeps one copy.
+ * Nothing is sent after `until` (milliseconds).
+ */
+export async function sendAgain(jobs, onRelay = async (_url, _took) => {}, { between = BETWEEN_POSTS, until = Infinity } = {}) {
+  const lacking = async (relay, items) => {
+    const has = new Set((await askRelay(relay, { ids: items.map((x) => x.event.id), limit: items.length })).map((e) => e.id));
+    return items.filter((x) => !has.has(x.event.id));
+  };
+  return sendSlowly(jobs, (x) => bare(x.event), lacking, onRelay, between, until);
+}
+
+/** A post as Nostr defines it, and nothing a relay or this app added. */
+function bare({ id, pubkey, created_at, kind, tags, content, sig }) { return { id, pubkey, created_at, kind, tags, content, sig }; }

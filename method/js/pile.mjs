@@ -40,12 +40,17 @@ const MOST_NOTICES = 200;
  *   payment      async (record) => what it became, if it was paid
  *   history      async (address) => { txs, complete }: asked only for a lock
  *                naming a retired co-signer key (counted.mjs)
+ *
+ * An item may carry `event`, the relay post it came in. The pile's `keep` then
+ * lists the post each commitment that counts, or was paid, stands on (and
+ * `noticeEvent` the notice's), for a reader that gives relays back what they
+ * have dropped.
  */
 export async function readPile({ crowdlock, register, proposal: p, relayItems, screen, check, payment, history, ownerPubkey = /** @type {any} */ (null), now = Date.now() }) {
   const hrp = hrpFor(crowdlock?.network);
   const genuine = (n) => { try { return noticeIsGenuine(n, { crowdlock, hash: p.hash, hrp, addressOf: memberAddressForOwnerKey }).ok === true; } catch { return false; } };
   const { items: found, complete } = await relayItems();
-  const pile = { sent: 0, sentCount: 0, count: 0, sats: 0, mine: [], good: [], completed: 0, refused: [], paid: 0, paidCount: 0, notice: null, uncertain: 0,
+  const pile = { sent: 0, sentCount: 0, count: 0, sats: 0, mine: [], good: [], completed: 0, refused: [], paid: 0, paidCount: 0, notice: null, uncertain: 0, keep: [], noticeEvent: null,
     unreadable: complete ? null : "more has been posted for this proposal than could be read just now" };
 
   const notices = found.filter((x) => x.type === "notice");
@@ -53,6 +58,7 @@ export async function readPile({ crowdlock, register, proposal: p, relayItems, s
   // dated early can't always be looked at first.
   if (notices.length > MOST_NOTICES) notices.sort(() => Math.random() - 0.5);
   const notice = notices.slice(0, MOST_NOTICES).find((x) => genuine(x.notice));
+  if (notice) pile.noticeEvent = notice.event ?? null;
   if (notice) pile.notice = { ...notice.notice, published: new Date(notice.at * 1000).toISOString() };
   pile.completed = found.filter((x) => x.type === "completed").length;
 
@@ -65,7 +71,7 @@ export async function readPile({ crowdlock, register, proposal: p, relayItems, s
     if (a?.unknown) { unasked.add(it.record.lock.address); return; }
     if (!a?.ok) return;
     const had = byId.get(a.id);
-    if (!had || had.at > it.at) byId.set(a.id, { id: a.id, at: it.at, record: a.record });
+    if (!had || had.at > it.at) byId.set(a.id, { id: a.id, at: it.at, record: a.record, event: it.event });
   });
   // One that couldn't be asked about may be a payment already on its way, so
   // nothing is completed while that isn't known.
@@ -102,6 +108,7 @@ export async function readPile({ crowdlock, register, proposal: p, relayItems, s
       // A lookup that failed is not "unpaid": it stops the co-signer.
       if (pay?.unknown) { pile.uncertain++; pile.refused.push(`whether a commitment was paid couldn't be checked just now (${pay.reason})`); continue; }
       if (pay && pay.sats > 0) {
+        pile.keep.push({ id: it.id, record: it.record, event: it.event, paid: true });
         if (pay.confirmed) { pile.paid += pay.sats; pile.paidCount++; } else { pile.sent += pay.sats; pile.sentCount++; }
         if (ownerPubkey && it.record.lock?.owner_pubkey === ownerPubkey) pile.mine.push({ sats: pay.sats, record: it.record, paid: pay.confirmed, sent: !pay.confirmed });
         continue;
@@ -111,6 +118,7 @@ export async function readPile({ crowdlock, register, proposal: p, relayItems, s
     if (v.coin && counted.has(v.coin)) { pile.refused.push("an earlier commitment already spends the same coin, and only one can be paid"); continue; }
     if (v.coin) counted.add(v.coin);
     pile.count++; pile.sats += v.committedSats;
+    pile.keep.push({ id: it.id, record: it.record, event: it.event, paid: false });
     pile.good.push({ record: it.record, at: it.at, sats: v.committedSats, rate: v.rate });
     if (ownerPubkey && v.ownerPubkey === ownerPubkey) pile.mine.push({ sats: v.committedSats, record: it.record });
   }

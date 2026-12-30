@@ -109,6 +109,7 @@ let signedFiles = null;
  * Set once by the app at start: where signed files are kept and how relays
  * are read. { load(fp), save(fp, url, bundle), fingerprintFor(url), fetch(fp, relays),
  * records(fp, relays), repost(fp, jobs, onRelay), postFile(bundle, relays, options),
+ * sendAgain(jobs, onRelay, options), keepOwnPost(proposal, event),
  * loadRegister(fp), saveRegister(fp, r), lastRepost(what), setLastRepost(what, t), seenLocks(url): what locksSeen returned }.
  */
 export function connectSignedFiles(impl) { signedFiles = impl; }
@@ -175,7 +176,7 @@ export function repostPlan(urls, byRelay, items, now) {
 
 const keeping = new Set(); // what is being posted now: a page opened again meanwhile mustn't start a second round
 
-/** Once a day, post again what the relays lack. `post(jobs, done)` posts, and calls done(url, took) for each relay. */
+/** Once a day, post again what the relays lack. `items` a list, or a function that makes it once it is needed. `post(jobs, done)` posts, and calls done(url, took) for each relay. */
 async function keepAlive(what, urls, byRelay, items, post) {
   if (keeping.has(what)) return;
   keeping.add(what);
@@ -185,8 +186,8 @@ async function keepAlive(what, urls, byRelay, items, post) {
     if (last && now - last < CHECK_EVERY) return;
     // No relay answered: no connection, most likely. Look again next time.
     if (!(byRelay ?? []).some((r) => r.complete || r.posted.size)) return;
-    const jobs = [];
-    for (const job of repostPlan(urls, byRelay, items, now)) {
+    const jobs = [], list = typeof items === "function" ? await items() : items;
+    for (const job of repostPlan(urls, byRelay, list, now)) {
       const before = await signedFiles.lastRepost(`${what}|${job.url}`);
       if (!before || now - before >= SAME_RELAY_AGAIN) jobs.push(job);
     }
@@ -194,6 +195,22 @@ async function keepAlive(what, urls, byRelay, items, post) {
     await signedFiles.setLastRepost(what, now);
   } catch {}
   finally { keeping.delete(what); }
+}
+
+/**
+ * Give a purchase's posts back to the relays that lack them (postsToKeep in
+ * cosigning.mjs), once a day while it runs. `found` is what fetchCommitments
+ * read, `items` makes the posts to keep. The member's own are also kept on
+ * this phone, in case every relay drops them.
+ */
+export function keepPileAlive(crowdlock, proposal, found, items) {
+  if (!signedFiles?.sendAgain || !found?.byRelay || !(Date.now() < Date.parse(proposal.settles_by))) return Promise.resolve();
+  const relays = [...new Set([...(crowdlock.relays ?? []), ...(crowdlock.spare_relays ?? [])])];
+  return keepAlive(`${crowdlock.declaration.sha256}|pile|${proposal.hash}`, relays, found.byRelay, async () => {
+    const list = await items();
+    for (const x of list) if (x.mine) { try { await signedFiles.keepOwnPost?.(proposal, x.event); } catch {} }
+    return list;
+  }, (jobs, done) => signedFiles.sendAgain(jobs, done, { until: Date.parse(proposal.settles_by) }));
 }
 
 function keepRulesAlive(crowdlock, signed) {

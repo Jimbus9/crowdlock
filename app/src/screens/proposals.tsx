@@ -12,13 +12,13 @@ import { phaseOf, noticeStatement, proposalVersion } from "../../../method/js/pr
 import { planFor } from "../../../method/js/pile.mjs";
 // @ts-ignore — plain module shared with the chain tests
 import {
-  loadCrowdlock, membershipOf, shortBtc, mayCommitTo, rulesOf, rulesChanges,
+  keepPileAlive, loadCrowdlock, membershipOf, shortBtc, mayCommitTo, rulesOf, rulesChanges,
 } from "../crowdlocks.mjs";
-import { loadSeenRules, saveSeenRules } from "../storage";
+import { keepOwnPost, loadSeenRules, saveSeenRules } from "../storage";
 // @ts-ignore — plain module
 import { postCommitment } from "../relays.mjs";
 // @ts-ignore — plain module shared with the command-line tool
-import { pileOf, settleProposal, coinsToCommit } from "../cosigning.mjs";
+import { pileOf, postsToKeep, settleProposal, coinsToCommit } from "../cosigning.mjs";
 import { NETWORK, chain } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
 import { Btn, CardLink, NavRow, Warning } from "../ui/parts";
@@ -56,8 +56,12 @@ type Pile = { sent: number; sentCount: number; count: number; sats: number; mine
   uncertain: number; unreadable: string | null };
 
 /** A proposal's pile, added up the same way everywhere (src/cosigning.mjs, method/js/pile.mjs). */
-function readPile(c: Extract<Loaded, { ok: true }>, p: any, account: any): Promise<Pile> {
-  return pileOf({ loaded: c, proposal: p, chain, network: NETWORK, ownerPubkey: account?.publicKey ?? null }) as Promise<Pile>;
+async function readPile(c: Extract<Loaded, { ok: true }>, p: any, account: any): Promise<Pile> {
+  const ownerPubkey = account?.publicKey ?? null;
+  const pile: any = await pileOf({ loaded: c, proposal: p, chain, network: NETWORK, ownerPubkey });
+  // Not waited for: what relays have dropped is given back while the page is read.
+  keepPileAlive(c.crowdlock, p, pile.found, () => postsToKeep({ pile, proposal: p, chain, ownerPubkey })).catch(() => {});
+  return pile;
 }
 
 /** Has this wallet already committed to this proposal? */
@@ -362,6 +366,8 @@ export function CommitFlow({ words, url, hash, go }: { words: string; url: strin
         if (!v.valid) throw new Error(`the commitment didn't pass its own check: ${v.reason}`);
         const posted = await postCommitment(c.crowdlock, { type: "commitment", proposal: p.hash, record: r.record });
         if (!posted.ok) throw new Error("Signed, but it couldn't be sent just now. Check your connection or VPN and try again.");
+        // Sent, so a copy that can't be kept is no reason to say otherwise.
+        await keepOwnPost(p, posted.event).catch(() => {});
         committed += r.committed; fee += r.fee; remainder += r.remainder; made++;
       }
       whileOpen.overview = null;

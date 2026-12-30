@@ -172,6 +172,17 @@ reset();
   ok("Notes of what was posted again, made at the same moment, are all kept", (await S.loadSavedRegister("fp"))?.a === 1 && (await S.lastRepostOf("fp")) === 5
     && (await S.lastRepostOf("fp|wss://one.example")) === 6 && (await S.lastRepostOf("fp|wss://two.example")) === 7);
 }
+// A member's own commitments, as posted.
+{
+  const now = Date.now(), p = { hash: "h1", settles_by: new Date(now + 1000).toISOString() }, q = { hash: "h2", settles_by: new Date(now + 9000).toISOString() };
+  await Promise.all([S.keepOwnPost(p, { id: "a" }, now), S.keepOwnPost(p, { id: "b" }, now), S.keepOwnPost(p, { id: "a" }, now), S.keepOwnPost(q, { id: "c" }, now)]);
+  ok("A member's own commitments are kept as posted, each once", (await S.loadOwnPosts(p, now)).map((e) => e.id).join() === "a,b" && (await S.loadOwnPosts(q, now)).length === 1);
+  ok("…until settling ends", (await S.loadOwnPosts(p, now + 2000)).length === 0 && (await S.loadOwnPosts(q, now + 2000)).length === 1);
+  await S.keepOwnPost(q, { id: "d" }, now + 2000);
+  ok("…when they are cleared away", !mem.get("crowdlock.ownposts.v1").v.includes("h1"));
+  await S.forgetOwnPosts();
+  ok("…and removing the wallet forgets them", (await S.loadOwnPosts(q, now)).length === 0);
+}
 // The page notes a signature only when a relay took it.
 {
   const steps = readFileSync(join(here, "../src/screens/steps.tsx"), "utf8");

@@ -31,15 +31,15 @@ class FakeSocket {
       tell(["OK", m[1].id, !no, no ?? ""]);
     }
     if (m[0] === "REQ") {
-      const f = m[2], x = f["#x"];
-      for (const e of r.events.filter((e) => f.kinds.includes(e.kind) && e.tags.some((t) => t[0] === "x" && x.includes(t[1])) && e.created_at >= (f.since ?? 0) && e.created_at <= (f.until ?? Infinity))
+      const f = m[2], x = f["#x"]; (r.asked ??= []).push(f);
+      for (const e of r.events.filter((e) => (!f.ids || f.ids.includes(e.id)) && (!f.kinds || f.kinds.includes(e.kind)) && (!x || e.tags.some((t) => t[0] === "x" && x.includes(t[1]))) && e.created_at >= (f.since ?? 0) && e.created_at <= (f.until ?? Infinity))
         .sort((a, b) => b.created_at - a.created_at).slice(0, f.limit)) tell(["EVENT", m[1], e]);
       if (!r.silent) tell(["EOSE", m[1]]);
     }
   }
 }
 useWebSocketImplementation(FakeSocket);
-const { fetchRecords, repostRecords, fetchSignedFiles, postSignedFile, setMyRelays } = await import("../src/relays.mjs");
+const { fetchRecords, repostRecords, sendAgain, fetchCommitments, postCommitment, connectOwnPosts, fetchSignedFiles, postSignedFile, setMyRelays } = await import("../src/relays.mjs");
 const { recordEventTemplate } = await import("../../method/js/records.mjs");
 
 const fp = "ab".repeat(32), now = Math.floor(Date.now() / 1000), DAY = 86400;
@@ -85,6 +85,45 @@ check("Each relay's count is told as it finishes", JSON.stringify([...done].sort
 relays = { [A]: relay({ hangsUpAfter: 1 }), [B]: relay() };
 const cut = await repostRecords(fp, [{ url: A, items }, { url: B, items }, { url: C, items }], undefined, 1);
 check("One relay hanging up or being down doesn't stop the others", cut[0].took === 1 && tried(A) === 2 && cut[1].took === 5 && cut[2].took === 0);
+
+// Another phone got there first: nothing is sent twice.
+relays = { [A]: relay({ events: [post(join(1), now - 60, "2026-11-05"), post(join(2), now - 40 * DAY)] }) };
+await repostRecords(fp, [{ url: A, items: items.slice(0, 3) }], undefined, 1);
+check("A record another phone posted meanwhile isn't sent again; one only there in an old copy is", tried(A) === 2 && relays[A].tried.every((t) => JSON.parse(t.event.content).address !== "tb1q1"), String(tried(A)));
+
+// --- A purchase's posts, given back as they were ---------------------------------
+{
+  const hash = "cd".repeat(32), iso = (t) => new Date(t * 1000).toISOString();
+  const proposal = { hash, opens: iso(now - 40 * DAY), closes: iso(now - 12 * DAY), settles_by: iso(now + 2 * DAY) };
+  const lockOf = (n) => ({ address: `tb1qlock${n}`, owner_pubkey: "02" + "11".repeat(32), cosigner_pubkey: "03" + "22".repeat(32), locktime: 1900000000 });
+  const { commitmentEventTemplate } = await import("../../method/js/proposals.mjs");
+  const made = (n, at) => finalizeEvent(commitmentEventTemplate({ type: "commitment", proposal: hash, record: { proposal: hash, lock: lockOf(n), tx: `0${n}` } }, fp, at), generateSecretKey());
+  const [one, two, own] = [made(1, now - 35 * DAY), made(2, now - 30 * DAY), made(3, now - 20 * DAY)];
+  const crowdlock = { declaration: { sha256: fp }, relays: [A, B], spare_relays: [C] };
+  relays = { [A]: relay({ events: [one, two] }), [B]: relay({ events: [two] }), [C]: relay({ down: true }) };
+  connectOwnPosts(async (p) => (p.hash === hash ? [own] : []));
+  const got = await fetchCommitments(crowdlock, proposal), by = Object.fromEntries(got.byRelay.map((r) => [r.url, r]));
+  check("Reading a purchase says which posts each relay has", got.complete && by[A].posted.size === 2 && by[B].posted.size === 1 && by[B].complete && !by[C].complete);
+  check("…each with the post it came in, and this phone's own beside them", got.items.length === 3 && got.items.map((x) => x.event.id).join() === [one, two, own].map((e) => e.id).join());
+  const items = [one, two, own].map((event) => ({ event }));
+  relays[B].events.push(one); // another phone, since it was read
+  const back = await sendAgain([{ url: A, items: [items[2]] }, { url: B, items: [items[0], items[2]] }], undefined, { between: 1 });
+  check("A relay is given the very same post: same id, date and signature", relays[A].events.length === 3 && ["id", "pubkey", "created_at", "kind", "content", "sig"].every((k) => relays[A].events[2][k] === own[k]) && Object.keys(relays[A].events[2]).length === 7);
+  check("…and not one another phone gave it meanwhile", relays[B].tried.length === 1 && relays[B].tried[0].event.id === own.id && back[1].took === 1);
+  const again = await fetchCommitments(crowdlock, proposal);
+  check("Read again, every date is what it was, so the order is too", JSON.stringify(again.items.map((x) => x.at)) === JSON.stringify([one, two, own].map((e) => e.created_at)));
+  const older = [1, 2, 3, 4].map((n) => ({ event: made(n, now - (35 + n) * DAY) }));
+  relays = { [A]: relay({ says: (e) => (e.created_at < now - 32 * DAY ? "invalid: created_at too early" : null) }) };
+  await sendAgain([{ url: A, items: [{ event: one }, ...older, { event: own }] }], undefined, { between: 1 });
+  check("A relay that refuses old posts isn't offered older ones, and still gets the newer", relays[A].tried.length === 2 && relays[A].events.length === 1 && relays[A].events[0].id === own.id, `${relays[A].tried.length} tried`);
+  relays = { [A]: relay() };
+  await sendAgain([{ url: A, items }], undefined, { between: 1, until: Date.now() - 1 });
+  check("Nothing is sent once settling has ended", relays[A].events.length === 0);
+  relays = { [A]: relay({ events: [one] }), [B]: relay(), [C]: relay() };
+  const p = await postCommitment(crowdlock, { type: "commitment", proposal: hash, record: { proposal: hash, lock: lockOf(4), tx: "04" } });
+  check("Posting a commitment hands back the post itself, to be kept", p.ok && p.event.id === relays[A].events[1].id && !!p.event.sig);
+  connectOwnPosts(async () => []);
+}
 
 // --- Signed rules -------------------------------------------------------------
 const bundle = { file: { declaration: { sha256: fp }, revision: 4 }, signature: "s", handovers: [] };
