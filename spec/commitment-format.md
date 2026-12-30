@@ -21,6 +21,8 @@ No real commitment had been made under version 1. A version-1 commitment does no
 
 **21 December 2026.** "Submission" and "Counting the pile" rewritten: commitments live on the Crowdlock's relays, and **who signed one is checked before anything limits how many are looked at**. The format is unchanged.
 
+**30 December 2026.** "Submission" gives a smaller way to post a record. The record, and what passes and fails, are unchanged.
+
 **23 December 2026.** Two descriptions brought up to date. Step 9 now gives the week's margin every checker has asked for since November, and the lowest fee is described as this format's own rule: Bitcoin Core's default has been lower since version 29.1. What passes and what fails is unchanged.
 
 A commitment is how a supporter backs one specific purchase with their own
@@ -247,6 +249,15 @@ committed = Σ (output 0 value of every commitment that passes verification
 Post the record to the Crowdlock's relays, tagged with the proposal
 (`method/js/proposals.mjs`, `commitmentEventTemplate`). No account and nobody's
 permission is needed.
+
+Since 30 December 2026 the post is the **small form**: `type` (`commitment`), `tx64`
+(the payment in base64) and `remainder` if the record has one. The rest of the record
+is worked out: the proposal from the post's label, and the lock's keys, date and
+address from the script the payment is spent by, which is the last item of its
+witness. It says the same thing in under half the space. A reader takes both this
+and the long form, which has the whole record, and judges the two alike. A record whose
+`lock` differs from its payment's own script can only be said in the long form, and
+fails the checks.
 
 Or hand the record to anybody who will post it for you. As with a registration,
 a signature cannot be forged, so no operator of anything can keep a supporter

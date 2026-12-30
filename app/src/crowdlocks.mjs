@@ -108,7 +108,7 @@ let signedFiles = null;
 /**
  * Set once by the app at start: where signed files are kept and how relays
  * are read. { load(fp), save(fp, url, bundle), fingerprintFor(url), fetch(fp, relays),
- * records(fp, relays), repost(fp, jobs, onRelay), postFile(bundle, relays, options),
+ * records(fp, relays), mostRecords (how many of them to judge), repost(fp, jobs, onRelay), postFile(bundle, relays, options),
  * sendAgain(jobs, onRelay, options), keepOwnPost(proposal, event),
  * loadRegister(fp), saveRegister(fp, r), lastRepost(what), setLastRepost(what, t), seenLocks(url): what locksSeen returned }.
  */
@@ -142,6 +142,12 @@ async function newestSignedFile(fingerprint, relays, { anchor: forced = null, bu
   if (!pick.ok) return pick.conflict ? { conflict: pick.problems[0] } : null;
   // byRelay: what each relay holds, to keep these rules there.
   return { ...pick.chosen, newer: pick.newer, byRelay: found.byRelay ?? [] };
+}
+
+/** The number of a Crowdlock's newest signed rules, from its relays and this phone, or null if they can't be read. */
+export async function newestRevision(fingerprint) {
+  const s = await newestSignedFile(fingerprint, null);
+  return s && !s.conflict ? s.revision : null;
 }
 
 // Keeping a Crowdlock on its relays. Relays drop posts, the soonest of ours
@@ -309,8 +315,19 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
     if (!asked || answered * 2 < asked) return null;
     return { registrations: rebuildRegister([], crowdlock).register, destinations };
   }
-  const { register } = rebuildRegister(items, crowdlock, { proven });
-  if (peek || !signedFiles?.saveRegister) return { registrations: register, destinations };
+  // The same record from two places is one record: counted twice, it would use
+  // up another's place.
+  const once = new Map();
+  for (const it of items) {
+    const key = JSON.stringify(it.record), had = once.get(key);
+    if (!had) once.set(key, it);
+    else if (Number.isFinite(it.at) && !(had.at <= it.at)) once.set(key, { ...had, at: it.at });
+  }
+  const { register, left } = rebuildRegister([...once.values()], crowdlock, { proven, most: signedFiles?.mostRecords });
+  // Nobody is dropped without a word: every total and every purchase says so,
+  // and nothing is completed from a register that isn't whole.
+  const incomplete = left > 0 ? "it has more members than can be read here, so some are missing" : null;
+  if (peek || !signedFiles?.saveRegister) return { registrations: register, destinations, incomplete };
   try { await signedFiles.saveRegister(fp, { registrations: register, destinations }); } catch {}
 
   // Keep them alive. A lock nobody signed and never seen holding bitcoin may be
@@ -323,7 +340,7 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
       .map((x) => ({ ...x, key: JSON.stringify(x.record), r: Math.random() })).sort((a, b) => a.r - b.r);
     keepAlive(fp, relays, onRelays.byRelay, mine, (jobs, done) => signedFiles.repost(fp, jobs, done));
   }
-  return { registrations: register, destinations };
+  return { registrations: register, destinations, incomplete };
 }
 
 /** An empty destinations list for a Crowdlock, as its file describes it. */
@@ -536,7 +553,7 @@ function sameLink(a, b) {
  * (`anchor`, `bundles`, `peek`: Find looking at one candidate, with the key and
  * copies it found. Nothing on this phone is used or changed.)
  *
- * @returns {Promise<{ ok: true, url: string, crowdlock: any, declarationText: string, versions: any[], statement: string, register: any, destinations: any, proposals: any[], proposalProblems: string[], signed: { revision: number, signer: string } }
+ * @returns {Promise<{ ok: true, url: string, crowdlock: any, declarationText: string, versions: any[], statement: string, register: any, incomplete: string | null, destinations: any, proposals: any[], proposalProblems: string[], signed: { revision: number, signer: string } }
  *                 | { ok: false, url: string, problems: string[] }>}
  */
 export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { anchor = null, bundles = null, peek = false, spareWaitMs = SPARE_WAIT_MS } = {}) {
@@ -574,7 +591,7 @@ export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { anchor 
   // them agree and none depends on any one place.
   const rebuilt = await rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek, spareWaitMs });
   if (!rebuilt) return fail(`Its rules are confirmed (signed by its co-signer, revision ${signed.revision}), but no copy of its register could be found, on its relays or on this phone. Check your connection and try again.`);
-  const { registrations, destinations } = rebuilt;
+  const { registrations, destinations, incomplete = null } = rebuilt;
   const agree = checkRegisterFiles(crowdlock, { registrations, destinations });
   if (!agree.ok) return fail(...agree.problems);
 
@@ -599,6 +616,8 @@ export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { anchor 
     versions,
     statement: membershipStatement(crowdlock),
     register: registrations,
+    // Why the register isn't whole, or null.
+    incomplete,
     destinations,
     proposals,
     proposalProblems,

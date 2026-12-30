@@ -308,14 +308,24 @@ How the reference implementation paces: the co-signer's phone completes and
 sends them one after another, 25 at a time with a short wait between
 (`completeAndSend` in `app/src/wallet/commitments.mjs`). It stops at the first
 that cannot be sent, or when the settling time ends. What has been sent is on
-the chain, so starting again goes on from there and never sends one twice. For
-a hundred thousand payments that wait is far too short, and one phone is the
-wrong tool: a settlement that size needs its pacing worked out first.
+the chain, so starting again goes on from there and never sends one twice.
+
+A purchase of more than 500 payments is completed from a computer instead, with
+the command-line tool and the co-signer's own Bitcoin node
+(`complete --node`, `method/tool/big.mjs`; what it needs is in
+`running-your-own.md`, "A large purchase"). It applies the same checks to every
+commitment. It signs them all, keeps the signed payments on that computer, and
+hands them to the node a minute's worth at a time, spread over half the settling
+time left unless told otherwise. If network fees rise above what some pay, it
+waits for them to fall. If it stops, it carries on from the payments it kept,
+without the co-signer's words. A signed payment can only pay the seller, so a
+copy of that file is no danger to anybody. It doesn't post each completed payment
+to the relays: step 3 is for small purchases, and here the chain is the record.
 
 ### Pacing is not optional
 
 One transaction per supporter means a hundred thousand supporters is a hundred
-thousand transactions — roughly thirteen blocks' worth of the entire Bitcoin
+thousand transactions — roughly nineteen blocks' worth of the entire Bitcoin
 network's capacity. Dumped at once, that is a large fraction of global blockspace
 bidding against itself and pushing the fee rate up for everybody, including us.
 

@@ -79,19 +79,25 @@ export function draftProposal(crowdlock, { title, text, destination, price, curr
   return { p };
 }
 
-/** What is committed to a proposal and what has been paid, read from the relays and the chain. */
-export async function pileOf({ loaded, proposal, chain, network, ownerPubkey = /** @type {any} */ (null), fetch = fetchCommitments }) {
+/**
+ * What is committed to a proposal and what has been paid, read from the relays
+ * and the chain. `screen`, `check` and `history` are readPile's: a computer hands in
+ * its own, which ask the same functions on several cores (method/tool/big.mjs).
+ */
+export async function pileOf({ loaded, proposal, chain, network, ownerPubkey = /** @type {any} */ (null), fetch = fetchCommitments, screen = /** @type {any} */ (null), check = /** @type {any} */ (null), history = /** @type {any} */ (null) }) {
   const { crowdlock, register, destinations } = loaded;
   let found = /** @type {any} */ (null);
   const pile = await readPile({
     crowdlock, register, proposal,
     relayItems: async () => (found = await fetch(crowdlock, proposal)),
-    screen: (records) => signedByOwners({ records, chain, network }),
-    check: (record) => checkCommitment({ record, crowdlock, proposal, destinations, chain, network }),
+    screen: screen ?? ((records) => signedByOwners({ records, chain, network })),
+    check: check ?? ((record) => checkCommitment({ record, crowdlock, proposal, destinations, chain, network })),
     payment: (record) => commitmentPayment({ record, chain, crowdlock, proposal, network }),
-    history: (a) => readHistory(() => chain.txs(a), (last) => chain.txsAfter(a, last)),
+    history: history ?? ((a) => readHistory(() => chain.txs(a), (last) => chain.txsAfter(a, last))),
     ownerPubkey,
   });
+  // A commitment from a member who is missing would be left out.
+  if (loaded.incomplete) pile.unreadable ??= `the register can't be read whole: ${loaded.incomplete}`;
   // What the network takes today matters only once there is enough to send.
   const met = pile.sats + pile.paid + pile.sent >= proposal.target.sats;
   return { ...pile, found, floor: met ? await chain.feeFloor().catch(() => null) : null };
@@ -178,6 +184,9 @@ export async function coinsToCommit({ loaded, proposal: p, account, chain, netwo
 
 const btc = (sats) => `${(Number(sats) / 1e8).toFixed(8)} BTC`;
 
+/** The most payments sent through a website's block explorer: past this it takes hours, and one refused question stops it part way. */
+export const MOST_THIS_WAY = 500;
+
 /**
  * Complete a funded proposal and send every payment, once somebody has seen the
  * plan and said yes.
@@ -198,6 +207,7 @@ const btc = (sats) => `${(Number(sats) / 1e8).toFixed(8)} BTC`;
  */
 export async function settleProposal({ load, proposal: p, take, keys = /** @type {any} */ (null), words: askWords, chain, network, fetch = fetchCommitments, post = postCommitment, onProgress = /** @type {any} */ (undefined), options = {} }) {
   const stop = (text) => ({ ok: false, sent: 0, words: null, text });
+  if (take.length > MOST_THIS_WAY) return stop(`Nothing was completed. This purchase needs ${take.length.toLocaleString("en-GB")} commitments completed, and more than ${MOST_THIS_WAY} can't be relied on to finish this way. Do it from a computer with Bitcoin Core: get the tool at crowdlock.org/get, and run its "complete" command with --node.`);
   let fresh, fp, pile;
   try {
     fresh = await load();

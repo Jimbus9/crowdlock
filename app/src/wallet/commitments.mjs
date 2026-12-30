@@ -263,8 +263,7 @@ export async function checkCommitment({ record, crowdlock, proposal, destination
   let value = coin ? BigInt(coin.value) : null;
   if (value === null) {
     try {
-      const src = Transaction.fromHex(String(await chain.txHex(txid)).trim());
-      const spent = src.getId() === txid ? src.outs[tx.ins[0].index] : null;
+      const spent = await coinOnce(chain, txid, tx.ins[0].index);
       // The coin must have been a coin OF THIS LOCK. Otherwise a payment from
       // an ordinary wallet, dressed as a spend of a lock, would pass as a
       // commitment whose coin "has already been spent", and count as paid.
@@ -574,6 +573,18 @@ export async function commitmentsToComplete({ words, records, crowdlock, registe
   return { ok: total >= proposal.target.sats, still, total, problems };
 }
 
+/**
+ * A coin that may have been spent: { value, script }, or null if there was never
+ * one there. Read from the payment that made it, whose id proves what it says.
+ * Our own Bitcoin node says it outright (`coinHeld`): it checked the block the
+ * coin was spent in, and may no longer hold the payment that made it.
+ */
+async function coinOnce(chain, txid, vout) {
+  if (typeof chain.coinHeld === "function") return chain.coinHeld(txid, vout);
+  const src = Transaction.fromHex(String(await chain.txHex(txid)).trim());
+  return src.getId() === txid ? src.outs[vout] ?? null : null;
+}
+
 /** The output script of a lock: segwit v0, the SHA-256 of its witness script. */
 function lockOutputScript(witnessScript) {
   return Uint8Array.from([0x00, 0x20, ...bcrypto.sha256(Uint8Array.from(witnessScript))]);
@@ -642,9 +653,7 @@ export async function commitmentPayment({ record, chain, crowdlock = null, propo
     const L = record.lock ?? {};
     const script = lockScriptOf({ ownerPubkey: L.owner_pubkey, cosignerPubkey: L.cosigner_pubkey, locktime: L.locktime });
     const from = toHex(Uint8Array.from(tx.ins[0].hash).reverse());
-    let src;
-    try { src = Transaction.fromHex(String(await chain.txHex(from)).trim()); } catch (e) { return unknown(e); }
-    spent = src.getId() === from ? src.outs[tx.ins[0].index] : null;
+    try { spent = await coinOnce(chain, from, tx.ins[0].index); } catch (e) { return unknown(e); }
     if (!spent || toHex(spent.script) !== toHex(lockOutputScript(script))) return null;
   } catch { return null; }
   // A payment counts only if it kept to the fee limit its commitment had to
@@ -682,13 +691,21 @@ export async function commitmentPayment({ record, chain, crowdlock = null, propo
  * transaction's hex, ready to broadcast. The words are not kept.
  */
 export async function completeCommitmentWith({ words, record, chain }) {
-  let node = null;
-  for (const w of [words].flat()) {
+  return (await completerFor(words))({ record, chain });
+}
+
+/** The same for many commitments: the keys are made from the words once. */
+export async function completerFor(words) {
+  const nodes = [words].flat().map((w) => {
     const tidy = tidyWords(w);
     if (!wordsAreValid(tidy)) throw new Error("those are not valid backup words — check the spelling and the order");
-    const n = BIP32.fromSeed(mnemonicToSeedSync(tidy), networks.bitcoin).derivePath(COSIGNER_PATH);
-    if (toHex(n.publicKey) === String(record.lock.cosigner_pubkey).toLowerCase()) { node = n; break; }
-  }
+    return BIP32.fromSeed(mnemonicToSeedSync(tidy), networks.bitcoin).derivePath(COSIGNER_PATH);
+  });
+  return ({ record, chain }) => completeWith(nodes, record, chain);
+}
+
+async function completeWith(nodes, record, chain) {
+  const node = nodes.find((n) => toHex(n.publicKey) === String(record.lock.cosigner_pubkey).toLowerCase());
   if (!node) {
     throw new Error("these words don't make this lock's co-signer key");
   }

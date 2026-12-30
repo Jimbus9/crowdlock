@@ -48,6 +48,7 @@
 <p><strong>17 November 2026, security loop.</strong> Three things. <strong>A lock dated by block height is refused</strong> on every network but a private test chain: it used to be left uncompared with the settling date, so a lock dated by a height already passed, which its owner can take home alone, counted as committed money and could be completed. <strong>The record&#39;s <code>remainder</code> is written down here</strong>; the code always had it. And <strong>only the parts of a record listed here are judged or kept</strong>: anything else a poster adds is dropped.</p>
 <p><strong>17 November 2026, security loop, round 2.</strong> Two more. <strong>The input&#39;s own script must be empty</strong> (step 2): the owner&#39;s signature does not cover it, so anybody could add one to a member&#39;s commitment, and the copy counted and could never be paid. And <strong>a commitment counts as paid only if the coin it spent was the lock&#39;s</strong> (&quot;Counting the pile&quot;): a payment&#39;s id says nothing about who signed, so an ordinary payment to the seller could be dressed as a paid commitment.</p>
 <p><strong>21 December 2026.</strong> &quot;Submission&quot; and &quot;Counting the pile&quot; rewritten: commitments live on the Crowdlock&#39;s relays, and <strong>who signed one is checked before anything limits how many are looked at</strong>. The format is unchanged.</p>
+<p><strong>30 December 2026.</strong> &quot;Submission&quot; gives a smaller way to post a record. The record, and what passes and fails, are unchanged.</p>
 <p><strong>23 December 2026.</strong> Two descriptions brought up to date. Step 9 now gives the week&#39;s margin every checker has asked for since November, and the lowest fee is described as this format&#39;s own rule: Bitcoin Core&#39;s default has been lower since version 29.1. What passes and what fails is unchanged.</p>
 <p>A commitment is how a supporter backs one specific purchase with their own
 locked money. What a proposal is and how it settles is in the <strong>proposal and
@@ -241,6 +242,14 @@ A value read from any other coin proves nothing about the lock.</li>
 <p>Post the record to the Crowdlock&#39;s relays, tagged with the proposal
 (<code>method/js/proposals.mjs</code>, <code>commitmentEventTemplate</code>). No account and nobody&#39;s
 permission is needed.</p>
+<p>Since 30 December 2026 the post is the <strong>small form</strong>: <code>type</code> (<code>commitment</code>), <code>tx64</code>
+(the payment in base64) and <code>remainder</code> if the record has one. The rest of the record
+is worked out: the proposal from the post&#39;s label, and the lock&#39;s keys, date and
+address from the script the payment is spent by, which is the last item of its
+witness. It says the same thing in under half the space. A reader takes both this
+and the long form, which has the whole record, and judges the two alike. A record whose
+<code>lock</code> differs from its payment&#39;s own script can only be said in the long form, and
+fails the checks.</p>
 <p>Or hand the record to anybody who will post it for you. As with a registration,
 a signature cannot be forged, so no operator of anything can keep a supporter
 out of a proposal they want to back.</p>

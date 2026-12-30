@@ -90,14 +90,19 @@ export function recordsFromRegister(register) {
  *   proven  the terms of locks this reader has seen holding bitcoin
  *           (locksSeen in release.mjs), a list or { locks }
  *
- * Returns { register, refused: [{ record, reason }] }.
+ *   most    how many records to judge, when a computer can do more than a phone
+ *
+ * Returns { register, refused: [{ record, reason }], left }: `left` is how many
+ * records past `most` were not looked at. A caller must say so: some may be
+ * real members.
  */
-export function rebuildRegister(items, crowdlock, { proven = /** @type {any} */ (null), random = Math.random } = {}) {
+export function rebuildRegister(items, crowdlock, { proven = /** @type {any} */ (null), random = Math.random, most = MOST_RECORDS } = {}) {
   const hrp = hrpFor(crowdlock?.network);
   const refused = [];
   const versions = versionsOf(crowdlock);
   const statements = versions.map((v) => ({ version: v.version, text: membershipStatement(crowdlock, v.version) }));
-  const list = (Array.isArray(items) ? items : []).slice(0, MOST_RECORDS);
+  const list = (Array.isArray(items) ? items : []).slice(0, most);
+  const left = (Array.isArray(items) ? items.length : 0) - list.length;
 
   // Signatures: each checked once, against each version until one fits.
   const byAddress = new Map();   // address -> Map(version -> { signature, at })
@@ -200,5 +205,5 @@ export function rebuildRegister(items, crowdlock, { proven = /** @type {any} */ 
     if (n > MOST_LOCKS_PER_MEMBER) { refused.push({ record: l, reason: `its owner already has ${MOST_LOCKS_PER_MEMBER} locks on the register` }); continue; }
     register.locks.push(l);
   }
-  return { register, refused };
+  return { register, refused, left };
 }

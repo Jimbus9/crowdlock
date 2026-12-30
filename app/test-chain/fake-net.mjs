@@ -26,7 +26,7 @@ globalThis.WebSocket = class {
 };
 
 const addressOf = (script) => { try { return baddress.fromOutputScript(script, networks.testnet); } catch { return null; } };
-const shape = ({ hex, confirmed }) => { const tx = Transaction.fromHex(hex); return { txid: tx.getId(), status: { confirmed, block_time: 1700000000, block_height: 100 },
+const shape = ({ hex, confirmed, time = 1700000000 }) => { const tx = Transaction.fromHex(hex); return { txid: tx.getId(), status: { confirmed, block_time: time, block_height: 100 },
   vin: tx.ins.map((i) => ({ txid: Buffer.from(i.hash).reverse().toString("hex"), vout: i.index })), vout: tx.outs.map((o) => ({ value: Number(o.value), scriptpubkey: Buffer.from(o.script).toString("hex"), scriptpubkey_address: addressOf(o.script) })) }; };
 globalThis.fetch = async (url, init = {}) => {
   // Set, only this explorer answers: what --explorer is for.
@@ -35,6 +35,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (init.method === "POST") return new Response(change((s) => { const id = Transaction.fromHex(init.body).getId(); if (!s.txs.some((t) => shape(t).txid === id)) s.txs.push({ hex: init.body, confirmed: false }); return id; }));
   const all = read().txs.map((t) => ({ ...shape(t), hex: t.hex }));
   let m;
+  if ((m = /^\/tx\/([0-9a-f]+)\/merkleblock-proof$/.exec(path))) return new Response("00".repeat(80) + m[1]);
   if ((m = /^\/tx\/([0-9a-f]+)(\/hex)?$/.exec(path))) { const t = all.find((x) => x.txid === m[1]); return !t ? new Response("Transaction not found", { status: 404 }) : m[2] ? new Response(t.hex) : json(t); }
   if ((m = /^\/address\/(\w+)\/(utxo|txs)$/.exec(path))) {
     const spent = new Set(all.flatMap((t) => t.vin.map((v) => `${v.txid}:${v.vout}`)));
@@ -51,3 +52,6 @@ globalThis.fetch = async (url, init = {}) => {
   if (path === "/blocks/tip/height") return new Response("200");
   return new Response("no", { status: 404 });
 };
+
+// A minute's wait takes this long instead.
+if (process.env.FAKE_MINUTE) { const real = globalThis.setTimeout; globalThis.setTimeout = (f, ms, ...a) => real(f, ms === 60000 ? Number(process.env.FAKE_MINUTE) : ms, ...a); }

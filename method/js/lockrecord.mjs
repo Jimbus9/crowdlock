@@ -93,6 +93,25 @@ export function lockAddress(terms, hrp = "bc") {
 
 const KEY = /^0[23][0-9a-f]{64}$/;
 
+// Finding one address in a list by walking it takes the square of the time as a
+// Crowdlock grows, so a long list is walked once and its places remembered.
+const places = new WeakMap(); // the list -> { n: how long it was, at: address -> entry }
+const SHORT = 500;
+const spelt = (x) => String(x?.address ?? "").toLowerCase();
+/** The first entry of this list (a register's members or locks) at this address, or undefined. */
+export function listedAt(list, address) {
+  const a = String(address ?? "").toLowerCase();
+  if (!Array.isArray(list)) return undefined;
+  if (list.length < SHORT) return list.find((x) => spelt(x) === a);
+  let p = places.get(list);
+  if (!p || p.n !== list.length) {
+    p = { n: list.length, at: new Map() };
+    for (const x of list) if (!p.at.has(spelt(x))) p.at.set(spelt(x), x);
+    places.set(list, p);
+  }
+  return p.at.get(a);
+}
+
 // Signatures already checked, so a register with many locks per member checks each once.
 const checkedSignatures = new Map();
 
@@ -104,7 +123,7 @@ const checkedSignatures = new Map();
  */
 export function hasSignedVerified(address, version, { crowdlock, register, hrp }) {
   const a = String(address ?? "").toLowerCase();
-  const m = (register?.members ?? []).find((x) => String(x?.address ?? "").toLowerCase() === a);
+  const m = listedAt(register?.members, a);
   if (!m || !crowdlock?.declaration || !Number.isInteger(version)) return false;
   const joined = joinedVersion(crowdlock, m);
   const sig = version === joined ? m.signature : (Array.isArray(m.also_signed) ? m.also_signed.find((x) => x?.version === version)?.signature : null);
@@ -127,7 +146,7 @@ export function hasSignedVerified(address, version, { crowdlock, register, hrp }
  */
 export function isSignedMember(address, { crowdlock, register, hrp }) {
   const a = String(address ?? "").toLowerCase();
-  const m = (register?.members ?? []).find((x) => String(x?.address ?? "").toLowerCase() === a);
+  const m = listedAt(register?.members, a);
   if (!m || !crowdlock?.declaration) return false;
   let statement;
   try { statement = membershipStatement(crowdlock, joinedVersion(crowdlock, m)); } catch { return false; }

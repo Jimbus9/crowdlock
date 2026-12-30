@@ -157,6 +157,24 @@ const rec = { proposal: hash, lock: { address: "x" }, tx: "00ff" };
 const ev = { ...commitmentEventTemplate({ type: "commitment", proposal: hash, record: rec }, instance, 1800000000) };
 check("A commitment event reads back as the same record", commitmentFromEvent(ev, instance, hash)?.record?.tx === "00ff");
 check("…and not for another proposal or Crowdlock", commitmentFromEvent(ev, instance, "1".repeat(64)) === null && commitmentFromEvent(ev, "2".repeat(64), hash) === null);
+{
+  // A small post: the payment alone, everything else worked out from it.
+  const { lockScript, lockAddress } = await import("./lockrecord.mjs");
+  const h = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join(""), terms = { ownerPubkey: "02" + "a1".repeat(32), cosignerPubkey: "03" + "b2".repeat(32), locktime: 1900000000 };
+  const payment = (script, sig = "30" + "11".repeat(70)) => "02000000" + "0001" + "01" + "cc".repeat(32) + "01000000" + "00" + "fdffffff" + "02" + "1027000000000000" + "160014" + "dd".repeat(20) + "0000000000000000" + "226a20" + hash + "04" + "00" + "00" + (sig.length / 2).toString(16) + sig + (script.length / 2).toString(16).padStart(2, "0") + script + "00000000";
+  const lock = (t, hrp = "tb") => ({ address: lockAddress(t, hrp), owner_pubkey: t.ownerPubkey, cosigner_pubkey: t.cosignerPubkey, locktime: t.locktime });
+  const whole = { proposal: hash, lock: lock(terms), tx: payment(h(lockScript(terms))) }, post = (record) => commitmentEventTemplate({ type: "commitment", proposal: hash, record }, instance, 1800000000);
+  const same = (record, hrp = "tb") => JSON.stringify(commitmentFromEvent(post(record), instance, hash, hrp)?.record) === JSON.stringify(record);
+  check("A real commitment is posted small: its payment, and nothing that can be worked out from it", !/crowdlock|owner_pubkey/.test(post(whole).content) && post(whole).content.length < JSON.stringify(whole).length / 2, post(whole).content);
+  check("…and reads back as exactly the same record", same(whole));
+  check("…with a remainder", same({ ...whole, remainder: { owner_pubkey: terms.ownerPubkey, cosigner_pubkey: terms.cosignerPubkey, locktime: 1900000001 } }));
+  for (const locktime of [1, 16, 17, 127, 128, 255, 256, 65535, 2147483647, 2147483648, 4294967295]) { const t = { ...terms, locktime }; const r = { ...whole, lock: lock(t), tx: payment(h(lockScript(t))) }; if (!same(r) || post(r).content.includes("owner_pubkey")) check(`…with a date of ${locktime}`, false); }
+  check("One written the long way, as before 30 December 2026, still reads the same", JSON.stringify(commitmentFromEvent({ ...post(whole), content: JSON.stringify({ crowdlock: instance, type: "commitment", proposal: hash, record: whole }) }, instance, hash, "tb")?.record) === JSON.stringify(whole));
+  const wrong = { ...whole, lock: { ...whole.lock, locktime: 1900000001 } };
+  check("A record that says something else beside its payment is posted the long way, as it is", same(wrong) && post(wrong).content.includes("owner_pubkey"));
+  const small = JSON.parse(post(whole).content).tx64, read = (tx64) => commitmentFromEvent({ ...post(whole), content: JSON.stringify({ type: "commitment", tx64 }) }, instance, hash, "tb");
+  check("Junk in a small post reads as nothing, and never throws", [null, 5, "", "!!", "AAAA", small.slice(0, 40), small + "AAAA", btoa("\x00".repeat(300)), btoa("\xff".repeat(300))].every((x) => read(x) === null) && Array.from({ length: 300 }, (_, i) => { const b = Uint8Array.from(atob(small), (x) => x.charCodeAt(0)); b[i % b.length] ^= 1 + (i % 255); return btoa(String.fromCharCode(...b)); }).every((x) => { const r = read(x); return r === null || r.record.tx !== whole.tx; }));
+}
 const done = commitmentEventTemplate({ type: "completed", proposal: hash, tx: "abcd" }, instance, 1800000000);
 check("A completed transaction event reads back", commitmentFromEvent(done, instance, hash)?.tx === "abcd");
 

@@ -282,12 +282,21 @@ periods.</li>
 sends them one after another, 25 at a time with a short wait between
 (<code>completeAndSend</code> in <code>app/src/wallet/commitments.mjs</code>). It stops at the first
 that cannot be sent, or when the settling time ends. What has been sent is on
-the chain, so starting again goes on from there and never sends one twice. For
-a hundred thousand payments that wait is far too short, and one phone is the
-wrong tool: a settlement that size needs its pacing worked out first.</p>
+the chain, so starting again goes on from there and never sends one twice.</p>
+<p>A purchase of more than 500 payments is completed from a computer instead, with
+the command-line tool and the co-signer&#39;s own Bitcoin node
+(<code>complete --node</code>, <code>method/tool/big.mjs</code>; what it needs is in
+<code>running-your-own.md</code>, &quot;A large purchase&quot;). It applies the same checks to every
+commitment. It signs them all, keeps the signed payments on that computer, and
+hands them to the node a minute&#39;s worth at a time, spread over half the settling
+time left unless told otherwise. If network fees rise above what some pay, it
+waits for them to fall. If it stops, it carries on from the payments it kept,
+without the co-signer&#39;s words. A signed payment can only pay the seller, so a
+copy of that file is no danger to anybody. It doesn&#39;t post each completed payment
+to the relays: step 3 is for small purchases, and here the chain is the record.</p>
 <h3 id="pacing-is-not-optional">Pacing is not optional</h3>
 <p>One transaction per supporter means a hundred thousand supporters is a hundred
-thousand transactions — roughly thirteen blocks&#39; worth of the entire Bitcoin
+thousand transactions — roughly nineteen blocks&#39; worth of the entire Bitcoin
 network&#39;s capacity. Dumped at once, that is a large fraction of global blockspace
 bidding against itself and pushing the fee rate up for everybody, including us.</p>
 <p>Paced across days and into quiet hours, it is unremarkable. The spec therefore

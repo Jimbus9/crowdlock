@@ -146,7 +146,28 @@ export function canonicalAddress(address) {
   return a;
 }
 
-export function verifyMembership({ address, signature, message, hrp = "bc" }) {
+// Answers already worked out. Each takes a phone a few hundredths of a second,
+// and a register asks about the same signatures again every time it is read.
+// The answer depends on these four things and nothing else.
+let mostKept = 20000;
+const worked = new Map();
+const question = ({ address, signature, message, hrp = "bc" }) => JSON.stringify([hrp, String(address), String(signature), String(message)]);
+function keepAnswer(key, answer) { if (worked.size >= mostKept) worked.clear(); worked.set(key, answer); }
+/** Keep this many answers (a computer reading a very large register keeps more). */
+export function keepVerified(most) { mostKept = most; }
+/** Is the answer to this one already known? */
+export const isVerified = (q) => worked.has(question(q));
+/** Answers worked out elsewhere by this same function: [{ q: { address, signature, message, hrp }, answer }]. */
+export function rememberVerified(list) { for (const { q, answer } of list) keepAnswer(question(q), answer); }
+
+export function verifyMembership(q) {
+  const key = question(q);
+  let answer = worked.get(key);
+  if (!answer) { answer = workOut(q); keepAnswer(key, answer); }
+  return { ...answer };
+}
+
+function workOut({ address, signature, message, hrp = "bc" }) {
   let sig;
   try {
     sig = b64ToBytes(String(signature).trim());

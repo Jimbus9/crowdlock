@@ -20,7 +20,7 @@
 
 import { noticeIsGenuine, plausibleCommitments, phaseOf } from "./proposals.mjs";
 import { memberAddressForOwnerKey } from "./verify.mjs";
-import { hrpFor } from "./lockrecord.mjs";
+import { hrpFor, listedAt } from "./lockrecord.mjs";
 import { keyWasInUse } from "./counted.mjs";
 
 /** How many commitments signed by its owner are looked at for one lock. */
@@ -93,7 +93,7 @@ export async function readPile({ crowdlock, register, proposal: p, relayItems, s
     try {
       v = await check(it.record);
       if (v.valid) {
-        const on = (register?.locks ?? []).find((l) => l.address.toLowerCase() === it.record.lock.address.toLowerCase());
+        const on = listedAt(register?.locks, it.record.lock.address);
         if (!(await keyWasInUse(on, { crowdlock, register, hrp, now: Math.floor(now / 1000), history }))) v = { valid: false, reason: "its lock was made with a co-signer key that had already been retired" };
       }
     }

@@ -626,43 +626,43 @@ var require_cjs = __commonJS({
     exports.decode = decode19;
     exports.encodingLength = encodingLength3;
     var tools = __importStar((init_mjs(), __toCommonJS(mjs_exports)));
-    var checkUInt642 = (n) => {
-      if (n < 0 || n > 0xffffffffffffffffn) {
+    var checkUInt642 = (n2) => {
+      if (n2 < 0 || n2 > 0xffffffffffffffffn) {
         throw new RangeError("value out of range");
       }
     };
-    function checkUInt532(n) {
-      if (n < 0 || n > Number.MAX_SAFE_INTEGER || n % 1 !== 0)
+    function checkUInt532(n2) {
+      if (n2 < 0 || n2 > Number.MAX_SAFE_INTEGER || n2 % 1 !== 0)
         throw new RangeError("value out of range");
     }
-    function checkUint53OrUint642(n) {
-      if (typeof n === "number")
-        checkUInt532(n);
+    function checkUint53OrUint642(n2) {
+      if (typeof n2 === "number")
+        checkUInt532(n2);
       else
-        checkUInt642(n);
+        checkUInt642(n2);
     }
-    function encode20(n, buffer, offset) {
-      checkUint53OrUint642(n);
+    function encode20(n2, buffer, offset) {
+      checkUint53OrUint642(n2);
       if (offset === void 0)
         offset = 0;
       if (buffer === void 0) {
-        buffer = new Uint8Array(encodingLength3(n));
+        buffer = new Uint8Array(encodingLength3(n2));
       }
       let bytes2 = 0;
-      if (n < 253) {
-        buffer.set([Number(n)], offset);
+      if (n2 < 253) {
+        buffer.set([Number(n2)], offset);
         bytes2 = 1;
-      } else if (n <= 65535) {
+      } else if (n2 <= 65535) {
         buffer.set([253], offset);
-        tools.writeUInt16(buffer, offset + 1, Number(n), "LE");
+        tools.writeUInt16(buffer, offset + 1, Number(n2), "LE");
         bytes2 = 3;
-      } else if (n <= 4294967295) {
+      } else if (n2 <= 4294967295) {
         buffer.set([254], offset);
-        tools.writeUInt32(buffer, offset + 1, Number(n), "LE");
+        tools.writeUInt32(buffer, offset + 1, Number(n2), "LE");
         bytes2 = 5;
       } else {
         buffer.set([255], offset);
-        tools.writeUInt64(buffer, offset + 1, BigInt(n), "LE");
+        tools.writeUInt64(buffer, offset + 1, BigInt(n2), "LE");
         bytes2 = 9;
       }
       return { buffer, bytes: bytes2 };
@@ -694,9 +694,9 @@ var require_cjs = __commonJS({
         return { numberValue: number4 <= Number.MAX_SAFE_INTEGER ? Number(number4) : null, bigintValue: number4, bytes: 9 };
       }
     }
-    function encodingLength3(n) {
-      checkUint53OrUint642(n);
-      return n < 253 ? 1 : n <= 65535 ? 3 : n <= 4294967295 ? 5 : 9;
+    function encodingLength3(n2) {
+      checkUint53OrUint642(n2);
+      return n2 < 253 ? 1 : n2 <= 65535 ? 3 : n2 <= 4294967295 ? 5 : 9;
     }
   }
 });
@@ -1746,11 +1746,11 @@ var require_satisfactions = __commonJS({
           dsats: filterSolutions([{ asm: `0 <${key2}>` }]),
           sats: filterSolutions([{ asm: `<sig(${key2})> <${key2}>` }])
         }),
-        older: (n) => ({
-          sats: filterSolutions([{ asm: ``, nSequence: Number(n) }])
+        older: (n2) => ({
+          sats: filterSolutions([{ asm: ``, nSequence: Number(n2) }])
         }),
-        after: (n) => ({
-          sats: filterSolutions([{ asm: ``, nLockTime: Number(n) }])
+        after: (n2) => ({
+          sats: filterSolutions([{ asm: ``, nLockTime: Number(n2) }])
         }),
         sha256: (h) => ({
           sats: filterSolutions([{ asm: `<sha256_preimage(${h})>` }]),
@@ -1842,7 +1842,7 @@ var require_satisfactions = __commonJS({
             satisfactionsMap[String(index)] = satisfactions;
           });
           const dsats = [];
-          const sats = [];
+          const sats2 = [];
           dsats.push(...combineFilteredSolutions(Object.keys(satisfactionsMap).map((mapKeyName) => `dsat(${mapKeyName})`).reverse().join(" "), satisfactionsMap));
           const dsatsNonCanSolutionTemplates = [];
           const satsSolutionTemplates = [];
@@ -1863,9 +1863,9 @@ var require_satisfactions = __commonJS({
             dsats.push(...combineFilteredSolutions(solutionTemplate, satisfactionsMap));
           }
           for (const solutionTemplate of satsSolutionTemplates) {
-            sats.push(...combineFilteredSolutions(solutionTemplate, satisfactionsMap));
+            sats2.push(...combineFilteredSolutions(solutionTemplate, satisfactionsMap));
           }
-          return { dsats, sats };
+          return { dsats, sats: sats2 };
         },
         multi: (k, ...keys) => {
           if (Number.isInteger(Number(k)) && Number(k) > 0)
@@ -1878,15 +1878,15 @@ var require_satisfactions = __commonJS({
             throw new Error("k cannot be 0");
           const dsats = filterSolutions([{ asm: "0 ".repeat(k + 1).trim() }]);
           const candidateKeys = keys.filter(isSignatureKnown || (() => true));
-          const sats = [];
+          const sats2 = [];
           forEachKeyCombination(candidateKeys, k, 0, [], (keyCombination) => {
             let asm = "0";
             keyCombination.forEach((key2) => {
               asm += ` <sig(${key2})>`;
             });
-            pushAllowedSolution(sats, { asm }, isSolutionAllowed, solutionCounter);
+            pushAllowedSolution(sats2, { asm }, isSolutionAllowed, solutionCounter);
           });
-          return { sats, dsats };
+          return { sats: sats2, dsats };
         },
         multi_a: (k, ...keys) => {
           if (Number.isInteger(Number(k)) && Number(k) > 0)
@@ -1899,13 +1899,13 @@ var require_satisfactions = __commonJS({
             throw new Error("k cannot be 0");
           const dsats = filterSolutions([{ asm: "0 ".repeat(keys.length).trim() }]);
           const candidateKeys = keys.filter(isSignatureKnown || (() => true));
-          const sats = [];
+          const sats2 = [];
           forEachKeyCombination(candidateKeys, k, 0, [], (keyCombination) => {
             const selectedKeys = new Set(keyCombination);
             const parts = keys.map((key2) => selectedKeys.has(key2) ? `<sig(${key2})>` : "0");
-            pushAllowedSolution(sats, { asm: parts.reverse().join(" ") }, isSolutionAllowed, solutionCounter);
+            pushAllowedSolution(sats2, { asm: parts.reverse().join(" ") }, isSolutionAllowed, solutionCounter);
           });
-          return { sats, dsats };
+          return { sats: sats2, dsats };
         },
         a: (X) => ({
           dsats: [...combineFilteredSolutions(`dsat(X)`, { X })],
@@ -2192,7 +2192,7 @@ var require_compile = __commonJS({
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.compileNode = void 0;
-    var toHex7 = (bytes2) => bytes2.map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    var toHex8 = (bytes2) => bytes2.map((byte) => byte.toString(16).padStart(2, "0")).join("");
     var encodeScriptNum = (value2) => {
       let num3 = Number(value2);
       if (!Number.isInteger(num3)) {
@@ -2225,7 +2225,7 @@ var require_compile = __commonJS({
       if (num3 >= 0 && num3 <= 16)
         return String(num3);
       const bytes2 = encodeScriptNum(num3);
-      return `<${toHex7(bytes2)}>`;
+      return `<${toHex8(bytes2)}>`;
     };
     var verifyOpcodes = /* @__PURE__ */ new Map([
       ["OP_CHECKSIG", "OP_CHECKSIGVERIFY"],
@@ -3658,8 +3658,8 @@ var require_satisfier = __commonJS({
       }
       return wu;
     }
-    function malleabilityAnalysis(sats, tapscript = false) {
-      const internalSats = sats.map((sat) => {
+    function malleabilityAnalysis(sats2, tapscript = false) {
+      const internalSats = sats2.map((sat) => {
         const internalSat = { ...sat };
         internalSat.signatures = internalSat.asm.split(" ").filter((op) => {
           return op.startsWith("<sig");
@@ -3685,8 +3685,8 @@ var require_satisfier = __commonJS({
       }
       const nonMalleableSats = internalSats.filter((sat) => !sat.dontuse);
       const malleableSats = internalSats.filter((sat) => sat.dontuse);
-      for (const sats2 of [nonMalleableSats, malleableSats]) {
-        sats2.forEach((sat) => {
+      for (const sats3 of [nonMalleableSats, malleableSats]) {
+        sats3.forEach((sat) => {
           delete sat.signatures;
           delete sat.dontuse;
         });
@@ -3831,8 +3831,8 @@ var require_satisfier = __commonJS({
       });
       const knownSats = [];
       const unknownSats = [];
-      const sats = evaluate(miniscript, satisfactionsMaker).sats || [];
-      sats.forEach((sat) => {
+      const sats2 = evaluate(miniscript, satisfactionsMaker).sats || [];
+      sats2.forEach((sat) => {
         if (typeof sat.nSequence === "undefined")
           delete sat.nSequence;
         if (typeof sat.nLockTime === "undefined")
@@ -6328,8 +6328,8 @@ var require_bitcoinjsHdPatch = __commonJS({
     var bitcoinLib_1 = require_bitcoinLib();
     var uint8array_tools_1 = (init_mjs2(), __toCommonJS(mjs_exports2));
     var toXOnly2 = (pubKey) => pubKey.length === 32 ? pubKey : pubKey.slice(1, 33);
-    function range4(n) {
-      return [...Array(n).keys()];
+    function range4(n2) {
+      return [...Array(n2).keys()];
     }
     function tapBranchHash2(a, b) {
       return (0, bitcoinLib_1.getBitcoinLibOrThrow)().crypto.taggedHash("TapBranch", (0, uint8array_tools_1.concat)([a, b]));
@@ -14063,8 +14063,8 @@ var require_p2ms = __commonJS({
     var v = __importStar(require_dist3());
     var OPS9 = bscript.OPS;
     var OP_INT_BASE3 = OPS9.OP_RESERVED;
-    function encodeSmallOrScriptNum2(n) {
-      return n <= 16 ? OP_INT_BASE3 + n : scriptNumber2.encode(n);
+    function encodeSmallOrScriptNum2(n2) {
+      return n2 <= 16 ? OP_INT_BASE3 + n2 : scriptNumber2.encode(n2);
     }
     function decodeSmallOrScriptNum2(chunk) {
       if (typeof chunk === "number") {
@@ -14369,9 +14369,9 @@ var require_utils = __commonJS({
     function isBytes8(a) {
       return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array";
     }
-    function anumber5(n) {
-      if (!Number.isSafeInteger(n) || n < 0)
-        throw new Error("positive integer expected, got " + n);
+    function anumber5(n2) {
+      if (!Number.isSafeInteger(n2) || n2 < 0)
+        throw new Error("positive integer expected, got " + n2);
     }
     function abytes7(b, ...lengths) {
       if (!isBytes8(b))
@@ -14422,7 +14422,7 @@ var require_utils = __commonJS({
     function byteSwap(word) {
       return word << 24 & 4278190080 | word << 8 & 16711680 | word >>> 8 & 65280 | word >>> 24 & 255;
     }
-    exports.swap8IfBE = exports.isLE ? (n) => n : (n) => byteSwap(n);
+    exports.swap8IfBE = exports.isLE ? (n2) => n2 : (n2) => byteSwap(n2);
     exports.byteSwapIfBE = exports.swap8IfBE;
     function byteSwap32(arr) {
       for (let i3 = 0; i3 < arr.length; i3++) {
@@ -15043,10 +15043,10 @@ var require_u64 = __commonJS({
     exports.split = split2;
     var U32_MASK642 = /* @__PURE__ */ BigInt(2 ** 32 - 1);
     var _32n2 = /* @__PURE__ */ BigInt(32);
-    function fromBig2(n, le = false) {
+    function fromBig2(n2, le = false) {
       if (le)
-        return { h: Number(n & U32_MASK642), l: Number(n >> _32n2 & U32_MASK642) };
-      return { h: Number(n >> _32n2 & U32_MASK642) | 0, l: Number(n & U32_MASK642) | 0 };
+        return { h: Number(n2 & U32_MASK642), l: Number(n2 >> _32n2 & U32_MASK642) };
+      return { h: Number(n2 >> _32n2 & U32_MASK642) | 0, l: Number(n2 & U32_MASK642) | 0 };
     }
     function split2(lst, le = false) {
       const len = lst.length;
@@ -15370,7 +15370,7 @@ var require_sha2 = __commonJS({
       "0x597f299cfc657e2a",
       "0x5fcb6fab3ad6faec",
       "0x6c44198c4a475817"
-    ].map((n) => BigInt(n))))();
+    ].map((n2) => BigInt(n2))))();
     var SHA512_Kh2 = /* @__PURE__ */ (() => K5122[0])();
     var SHA512_Kl2 = /* @__PURE__ */ (() => K5122[1])();
     var SHA512_W_H2 = /* @__PURE__ */ new Uint32Array(80);
@@ -16357,9 +16357,9 @@ var require_utils2 = __commonJS({
     function isBytes8(a) {
       return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array";
     }
-    function anumber5(n) {
-      if (!Number.isSafeInteger(n) || n < 0)
-        throw new Error("positive integer expected, got " + n);
+    function anumber5(n2) {
+      if (!Number.isSafeInteger(n2) || n2 < 0)
+        throw new Error("positive integer expected, got " + n2);
     }
     function abytes7(b, ...lengths) {
       if (!isBytes8(b))
@@ -16410,7 +16410,7 @@ var require_utils2 = __commonJS({
     function byteSwap(word) {
       return word << 24 & 4278190080 | word << 8 & 16711680 | word >>> 8 & 65280 | word >>> 24 & 255;
     }
-    exports.swap8IfBE = exports.isLE ? (n) => n : (n) => byteSwap(n);
+    exports.swap8IfBE = exports.isLE ? (n2) => n2 : (n2) => byteSwap(n2);
     exports.byteSwapIfBE = exports.swap8IfBE;
     function byteSwap32(arr) {
       for (let i3 = 0; i3 < arr.length; i3++) {
@@ -16751,10 +16751,10 @@ var require_u642 = __commonJS({
     exports.split = split2;
     var U32_MASK642 = /* @__PURE__ */ BigInt(2 ** 32 - 1);
     var _32n2 = /* @__PURE__ */ BigInt(32);
-    function fromBig2(n, le = false) {
+    function fromBig2(n2, le = false) {
       if (le)
-        return { h: Number(n & U32_MASK642), l: Number(n >> _32n2 & U32_MASK642) };
-      return { h: Number(n >> _32n2 & U32_MASK642) | 0, l: Number(n & U32_MASK642) | 0 };
+        return { h: Number(n2 & U32_MASK642), l: Number(n2 >> _32n2 & U32_MASK642) };
+      return { h: Number(n2 >> _32n2 & U32_MASK642) | 0, l: Number(n2 & U32_MASK642) | 0 };
     }
     function split2(lst, le = false) {
       const len = lst.length;
@@ -17078,7 +17078,7 @@ var require_sha22 = __commonJS({
       "0x597f299cfc657e2a",
       "0x5fcb6fab3ad6faec",
       "0x6c44198c4a475817"
-    ].map((n) => BigInt(n))))();
+    ].map((n2) => BigInt(n2))))();
     var SHA512_Kh2 = /* @__PURE__ */ (() => K5122[0])();
     var SHA512_Kl2 = /* @__PURE__ */ (() => K5122[1])();
     var SHA512_W_H2 = /* @__PURE__ */ new Uint32Array(80);
@@ -18753,9 +18753,9 @@ var require_bufferutils = __commonJS({
         this.offset += bytes2;
         return bigintValue;
       }
-      readSlice(n) {
-        verifuint2(n, MAX_JS_NUMBER2);
-        const num3 = Number(n);
+      readSlice(n2) {
+        verifuint2(n2, MAX_JS_NUMBER2);
+        const num3 = Number(n2);
         if (this.buffer.length < this.offset + num3) {
           throw new Error("Cannot read slice out of bounds");
         }
@@ -20611,7 +20611,7 @@ var require_globalXpub = __commonJS({
     Object.defineProperty(exports, "__esModule", { value: true });
     var typeFields_js_1 = require_typeFields();
     var tools = __importStar((init_mjs4(), __toCommonJS(mjs_exports4)));
-    var range4 = (n) => [...Array(n).keys()];
+    var range4 = (n2) => [...Array(n2).keys()];
     function decode19(keyVal) {
       if (keyVal.key[0] !== typeFields_js_1.GlobalTypes.GLOBAL_XPUB) {
         throw new Error(
@@ -21378,7 +21378,7 @@ var require_bip32Derivation = __commonJS({
     };
     Object.defineProperty(exports, "__esModule", { value: true });
     var tools = __importStar((init_mjs4(), __toCommonJS(mjs_exports4)));
-    var range4 = (n) => [...Array(n).keys()];
+    var range4 = (n2) => [...Array(n2).keys()];
     var isValidDERKey2 = (pubkey) => pubkey.length === 33 && [2, 3].includes(pubkey[0]) || pubkey.length === 65 && 4 === pubkey[0];
     function makeConverter6(TYPE_BYTE, isValidPubkey = isValidDERKey2) {
       function decode19(keyVal) {
@@ -21825,7 +21825,7 @@ var require_tools = __commonJS({
     Object.defineProperty(exports, "__esModule", { value: true });
     var varuint = __importStar(require_cjs());
     var tools = __importStar((init_mjs4(), __toCommonJS(mjs_exports4)));
-    exports.range = (n) => [...Array(n).keys()];
+    exports.range = (n2) => [...Array(n2).keys()];
     function reverseBuffer2(buffer) {
       if (buffer.length < 1) return buffer;
       let j = buffer.length - 1;
@@ -24533,9 +24533,9 @@ var require_psbt3 = __commonJS({
     }
     function scriptWitnessToWitnessStack(buffer) {
       let offset = 0;
-      function readSlice(n) {
-        offset += n;
-        return buffer.slice(offset - n, offset);
+      function readSlice(n2) {
+        offset += n2;
+        return buffer.slice(offset - n2, offset);
       }
       function readVarInt() {
         const vi = varuint.decode(buffer, offset);
@@ -24762,8 +24762,8 @@ var require_psbt3 = __commonJS({
       if ((0, psbtutils_js_1.isP2PK)(script)) return "pubkey";
       return "nonstandard";
     }
-    function range4(n) {
-      return [...Array(n).keys()];
+    function range4(n2) {
+      return [...Array(n2).keys()];
     }
   }
 });
@@ -24909,9 +24909,9 @@ var require_utils4 = __commonJS({
     function isBytes8(a) {
       return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array";
     }
-    function anumber5(n) {
-      if (!Number.isSafeInteger(n) || n < 0)
-        throw new Error("positive integer expected, got " + n);
+    function anumber5(n2) {
+      if (!Number.isSafeInteger(n2) || n2 < 0)
+        throw new Error("positive integer expected, got " + n2);
     }
     function abytes7(b, ...lengths) {
       if (!isBytes8(b))
@@ -24962,7 +24962,7 @@ var require_utils4 = __commonJS({
     function byteSwap(word) {
       return word << 24 & 4278190080 | word << 8 & 16711680 | word >>> 8 & 65280 | word >>> 24 & 255;
     }
-    exports.swap8IfBE = exports.isLE ? (n) => n : (n) => byteSwap(n);
+    exports.swap8IfBE = exports.isLE ? (n2) => n2 : (n2) => byteSwap(n2);
     exports.byteSwapIfBE = exports.swap8IfBE;
     function byteSwap32(arr) {
       for (let i3 = 0; i3 < arr.length; i3++) {
@@ -25661,10 +25661,10 @@ var require_u643 = __commonJS({
     exports.split = split2;
     var U32_MASK642 = /* @__PURE__ */ BigInt(2 ** 32 - 1);
     var _32n2 = /* @__PURE__ */ BigInt(32);
-    function fromBig2(n, le = false) {
+    function fromBig2(n2, le = false) {
       if (le)
-        return { h: Number(n & U32_MASK642), l: Number(n >> _32n2 & U32_MASK642) };
-      return { h: Number(n >> _32n2 & U32_MASK642) | 0, l: Number(n & U32_MASK642) | 0 };
+        return { h: Number(n2 & U32_MASK642), l: Number(n2 >> _32n2 & U32_MASK642) };
+      return { h: Number(n2 >> _32n2 & U32_MASK642) | 0, l: Number(n2 & U32_MASK642) | 0 };
     }
     function split2(lst, le = false) {
       const len = lst.length;
@@ -25988,7 +25988,7 @@ var require_sha23 = __commonJS({
       "0x597f299cfc657e2a",
       "0x5fcb6fab3ad6faec",
       "0x6c44198c4a475817"
-    ].map((n) => BigInt(n))))();
+    ].map((n2) => BigInt(n2))))();
     var SHA512_Kh2 = /* @__PURE__ */ (() => K5122[0])();
     var SHA512_Kl2 = /* @__PURE__ */ (() => K5122[1])();
     var SHA512_W_H2 = /* @__PURE__ */ new Uint32Array(80);
@@ -26520,9 +26520,9 @@ var require_lib = __commonJS({
         throw new Error(`${label}: string expected`);
       return true;
     }
-    function anumber5(n) {
-      if (!Number.isSafeInteger(n))
-        throw new Error(`invalid integer: ${n}`);
+    function anumber5(n2) {
+      if (!Number.isSafeInteger(n2))
+        throw new Error(`invalid integer: ${n2}`);
     }
     function aArr(input) {
       if (!Array.isArray(input))
@@ -26572,7 +26572,7 @@ var require_lib = __commonJS({
       };
     }
     // @__NO_SIDE_EFFECTS__
-    function join3(separator = "") {
+    function join5(separator = "") {
       astr("join", separator);
       return {
         encode: (from) => {
@@ -26686,11 +26686,11 @@ var require_lib = __commonJS({
       const max = powers[from];
       const mask = powers[to] - 1;
       const res = [];
-      for (const n of data) {
-        anumber5(n);
-        if (n >= max)
-          throw new Error(`convertRadix2: invalid data word=${n} from=${from}`);
-        carry = carry << from | n;
+      for (const n2 of data) {
+        anumber5(n2);
+        if (n2 >= max)
+          throw new Error(`convertRadix2: invalid data word=${n2} from=${from}`);
+        carry = carry << from | n2;
         if (pos + from > 32)
           throw new Error(`convertRadix2: carry overflow pos=${pos} from=${from}`);
         pos += from;
@@ -26788,15 +26788,15 @@ var require_lib = __commonJS({
       convertRadix2,
       radix,
       radix2,
-      join: join3,
+      join: join5,
       padding
     };
-    exports.base16 = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(4), /* @__PURE__ */ alphabet("0123456789ABCDEF"), /* @__PURE__ */ join3(""));
-    exports.base32 = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(5), /* @__PURE__ */ alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"), /* @__PURE__ */ padding(5), /* @__PURE__ */ join3(""));
-    exports.base32nopad = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(5), /* @__PURE__ */ alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"), /* @__PURE__ */ join3(""));
-    exports.base32hex = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(5), /* @__PURE__ */ alphabet("0123456789ABCDEFGHIJKLMNOPQRSTUV"), /* @__PURE__ */ padding(5), /* @__PURE__ */ join3(""));
-    exports.base32hexnopad = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(5), /* @__PURE__ */ alphabet("0123456789ABCDEFGHIJKLMNOPQRSTUV"), /* @__PURE__ */ join3(""));
-    exports.base32crockford = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(5), /* @__PURE__ */ alphabet("0123456789ABCDEFGHJKMNPQRSTVWXYZ"), /* @__PURE__ */ join3(""), /* @__PURE__ */ normalize2((s) => s.toUpperCase().replace(/O/g, "0").replace(/[IL]/g, "1")));
+    exports.base16 = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(4), /* @__PURE__ */ alphabet("0123456789ABCDEF"), /* @__PURE__ */ join5(""));
+    exports.base32 = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(5), /* @__PURE__ */ alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"), /* @__PURE__ */ padding(5), /* @__PURE__ */ join5(""));
+    exports.base32nopad = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(5), /* @__PURE__ */ alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"), /* @__PURE__ */ join5(""));
+    exports.base32hex = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(5), /* @__PURE__ */ alphabet("0123456789ABCDEFGHIJKLMNOPQRSTUV"), /* @__PURE__ */ padding(5), /* @__PURE__ */ join5(""));
+    exports.base32hexnopad = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(5), /* @__PURE__ */ alphabet("0123456789ABCDEFGHIJKLMNOPQRSTUV"), /* @__PURE__ */ join5(""));
+    exports.base32crockford = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(5), /* @__PURE__ */ alphabet("0123456789ABCDEFGHJKMNPQRSTVWXYZ"), /* @__PURE__ */ join5(""), /* @__PURE__ */ normalize2((s) => s.toUpperCase().replace(/O/g, "0").replace(/[IL]/g, "1")));
     var hasBase64Builtin = /* @__PURE__ */ (() => typeof Uint8Array.from([]).toBase64 === "function" && typeof Uint8Array.fromBase64 === "function")();
     var decodeBase64Builtin = (s, isUrl) => {
       astr("base64", s);
@@ -26814,8 +26814,8 @@ var require_lib = __commonJS({
       decode(s) {
         return decodeBase64Builtin(s, false);
       }
-    } : /* @__PURE__ */ chain(/* @__PURE__ */ radix2(6), /* @__PURE__ */ alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"), /* @__PURE__ */ padding(6), /* @__PURE__ */ join3(""));
-    exports.base64nopad = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(6), /* @__PURE__ */ alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"), /* @__PURE__ */ join3(""));
+    } : /* @__PURE__ */ chain(/* @__PURE__ */ radix2(6), /* @__PURE__ */ alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"), /* @__PURE__ */ padding(6), /* @__PURE__ */ join5(""));
+    exports.base64nopad = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(6), /* @__PURE__ */ alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"), /* @__PURE__ */ join5(""));
     exports.base64url = hasBase64Builtin ? {
       encode(b) {
         abytes7(b);
@@ -26824,9 +26824,9 @@ var require_lib = __commonJS({
       decode(s) {
         return decodeBase64Builtin(s, true);
       }
-    } : /* @__PURE__ */ chain(/* @__PURE__ */ radix2(6), /* @__PURE__ */ alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"), /* @__PURE__ */ padding(6), /* @__PURE__ */ join3(""));
-    exports.base64urlnopad = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(6), /* @__PURE__ */ alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"), /* @__PURE__ */ join3(""));
-    var genBase58 = /* @__NO_SIDE_EFFECTS__ */ (abc) => /* @__PURE__ */ chain(/* @__PURE__ */ radix(58), /* @__PURE__ */ alphabet(abc), /* @__PURE__ */ join3(""));
+    } : /* @__PURE__ */ chain(/* @__PURE__ */ radix2(6), /* @__PURE__ */ alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"), /* @__PURE__ */ padding(6), /* @__PURE__ */ join5(""));
+    exports.base64urlnopad = /* @__PURE__ */ chain(/* @__PURE__ */ radix2(6), /* @__PURE__ */ alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"), /* @__PURE__ */ join5(""));
+    var genBase58 = /* @__NO_SIDE_EFFECTS__ */ (abc) => /* @__PURE__ */ chain(/* @__PURE__ */ radix(58), /* @__PURE__ */ alphabet(abc), /* @__PURE__ */ join5(""));
     exports.base58 = /* @__PURE__ */ genBase58("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz");
     exports.base58flickr = /* @__PURE__ */ genBase58("123456789abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ");
     exports.base58xrp = /* @__PURE__ */ genBase58("rpshnaf39wBUDNEGHJKLM4PQRST7VWXYZ2bcdeCg65jkm8oFqi1tuvAxyz");
@@ -26858,7 +26858,7 @@ var require_lib = __commonJS({
     var createBase58check = (sha2569) => /* @__PURE__ */ chain(checksum(4, (data) => sha2569(sha2569(data))), exports.base58);
     exports.createBase58check = createBase58check;
     exports.base58check = exports.createBase58check;
-    var BECH_ALPHABET = /* @__PURE__ */ chain(/* @__PURE__ */ alphabet("qpzry9x8gf2tvdw0s3jn54khce6mua7l"), /* @__PURE__ */ join3(""));
+    var BECH_ALPHABET = /* @__PURE__ */ chain(/* @__PURE__ */ alphabet("qpzry9x8gf2tvdw0s3jn54khce6mua7l"), /* @__PURE__ */ join5(""));
     var POLYMOD_GENERATORS = [996825010, 642813549, 513874426, 1027748829, 705979059];
     function bech32Polymod(pre) {
       const b = pre >> 25;
@@ -26967,7 +26967,7 @@ var require_lib = __commonJS({
         return Uint8Array.fromHex(s);
       }
     };
-    exports.hex = hasHexBuiltin3 ? hexBuiltin : /* @__PURE__ */ chain(/* @__PURE__ */ radix2(4), /* @__PURE__ */ alphabet("0123456789abcdef"), /* @__PURE__ */ join3(""), /* @__PURE__ */ normalize2((s) => {
+    exports.hex = hasHexBuiltin3 ? hexBuiltin : /* @__PURE__ */ chain(/* @__PURE__ */ radix2(4), /* @__PURE__ */ alphabet("0123456789abcdef"), /* @__PURE__ */ join5(""), /* @__PURE__ */ normalize2((s) => {
       if (typeof s !== "string" || s.length % 2 !== 0)
         throw new TypeError(`hex.decode: expected string, got ${typeof s} with length ${s.length}`);
       return s.toLowerCase();
@@ -28112,17 +28112,17 @@ var require_bitcoinjs2 = __commonJS({
 });
 
 // app/node_modules/@noble/curves/node_modules/@noble/hashes/_u64.js
-function setU64FromNum2(view, byteOffset, n, isLE2) {
-  const h = fromNumH2(n);
-  const l = fromNumL2(n);
+function setU64FromNum2(view, byteOffset, n2, isLE2) {
+  const h = fromNumH2(n2);
+  const l = fromNumL2(n2);
   view.setUint32(byteOffset, isLE2 ? l : h, isLE2);
   view.setUint32(byteOffset + 4, isLE2 ? h : l, isLE2);
 }
 var fromNumH2, fromNumL2;
 var init_u64 = __esm({
   "app/node_modules/@noble/curves/node_modules/@noble/hashes/_u64.js"() {
-    fromNumH2 = (n) => n / 2 ** 32 | 0;
-    fromNumL2 = (n) => n >>> 0;
+    fromNumH2 = (n2) => n2 / 2 ** 32 | 0;
+    fromNumL2 = (n2) => n2 >>> 0;
   }
 });
 
@@ -28130,12 +28130,12 @@ var init_u64 = __esm({
 function isBytes4(a) {
   return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array" && "BYTES_PER_ELEMENT" in a && a.BYTES_PER_ELEMENT === 1;
 }
-function anumber3(n, title = "") {
-  if (typeof n !== "number")
-    throw new TypeError(atitle2(title) + "expected number, got " + typeof n);
-  if (!Number.isSafeInteger(n) || n < 0)
-    throw new RangeError(atitle2(title) + "expected integer >= 0, got " + n);
-  return n;
+function anumber3(n2, title = "") {
+  if (typeof n2 !== "number")
+    throw new TypeError(atitle2(title) + "expected number, got " + typeof n2);
+  if (!Number.isSafeInteger(n2) || n2 < 0)
+    throw new RangeError(atitle2(title) + "expected integer >= 0, got " + n2);
+  return n2;
 }
 function _checkOutputLength(length3, title = "outputLen") {
   anumber3(length3, title);
@@ -28745,13 +28745,13 @@ function abool3(value2, title = "") {
     throw new TypeError(atitle3(title) + "expected boolean, got type=" + typeof value2);
   return value2;
 }
-function abignumber2(n) {
-  if (typeof n === "bigint") {
-    if (!isPosBig2(n))
-      throw new RangeError("positive bigint expected, got " + n);
+function abignumber2(n2) {
+  if (typeof n2 === "bigint") {
+    if (!isPosBig2(n2))
+      throw new RangeError("positive bigint expected, got " + n2);
   } else
-    anumber4(n);
-  return n;
+    anumber4(n2);
+  return n2;
 }
 function asafenumber(value2, title = "") {
   if (typeof value2 !== "number") {
@@ -28778,22 +28778,22 @@ function bytesToNumberBE2(bytes2) {
 function bytesToNumberLE2(bytes2) {
   return hexToNumber2(bytesToHex2(copyBytes2(abytes3(bytes2)).reverse()));
 }
-function numberToBytesBE2(n, len) {
+function numberToBytesBE2(n2, len) {
   anumber3(len);
   if (len === 0)
     throw new Error("zero output length is invalid");
-  n = abignumber2(n);
+  n2 = abignumber2(n2);
   const expectedLen = len * 2;
-  const hex4 = n.toString(16);
+  const hex4 = n2.toString(16);
   if (hex4.length > expectedLen)
     throw new RangeError("number is too large");
   return hexToBytes2(hex4.padStart(expectedLen, "0"));
 }
-function numberToBytesLE2(n, len) {
-  return numberToBytesBE2(n, len).reverse();
+function numberToBytesLE2(n2, len) {
+  return numberToBytesBE2(n2, len).reverse();
 }
-function numberToVarBytesBE(n) {
-  return hexToBytes2(numberToHexUnpadded2(abignumber2(n)));
+function numberToVarBytesBE(n2) {
+  return hexToBytes2(numberToHexUnpadded2(abignumber2(n2)));
 }
 function equalBytes(a, b) {
   a = abytes4(a);
@@ -28819,34 +28819,34 @@ function asciiToBytes2(ascii) {
     return charCode;
   });
 }
-function isPosBig2(n) {
-  return typeof n === "bigint" && _0n6 <= n;
+function isPosBig2(n2) {
+  return typeof n2 === "bigint" && _0n6 <= n2;
 }
-function inRange(n, min, max) {
-  return isPosBig2(n) && isPosBig2(min) && isPosBig2(max) && min <= n && n < max;
+function inRange(n2, min, max) {
+  return isPosBig2(n2) && isPosBig2(min) && isPosBig2(max) && min <= n2 && n2 < max;
 }
-function aInRange2(title, n, min, max) {
-  if (!inRange(n, min, max))
-    throw new RangeError("expected valid " + title + ": " + min + " <= n < " + max + ", got " + n);
+function aInRange2(title, n2, min, max) {
+  if (!inRange(n2, min, max))
+    throw new RangeError("expected valid " + title + ": " + min + " <= n < " + max + ", got " + n2);
 }
-function bitLen2(n) {
-  if (n < _0n6)
-    throw new Error("expected non-negative bigint, got " + n);
-  return n === _0n6 ? 0 : n.toString(2).length;
+function bitLen2(n2) {
+  if (n2 < _0n6)
+    throw new Error("expected non-negative bigint, got " + n2);
+  return n2 === _0n6 ? 0 : n2.toString(2).length;
 }
-function bitGet(n, pos) {
-  if (typeof n !== "bigint")
-    throw new TypeError('"n" expected bigint, got type=' + typeof n);
+function bitGet(n2, pos) {
+  if (typeof n2 !== "bigint")
+    throw new TypeError('"n" expected bigint, got type=' + typeof n2);
   anumber4(pos, "pos");
-  return n >> BigInt(pos) & _1n5;
+  return n2 >> BigInt(pos) & _1n5;
 }
-function bitSet(n, pos, value2) {
-  if (typeof n !== "bigint")
-    throw new TypeError('"n" expected bigint, got type=' + typeof n);
+function bitSet(n2, pos, value2) {
+  if (typeof n2 !== "bigint")
+    throw new TypeError('"n" expected bigint, got type=' + typeof n2);
   anumber4(pos, "pos");
   abool3(value2, "value");
   const mask = _1n5 << BigInt(pos);
-  return value2 ? n | mask : n & ~mask;
+  return value2 ? n2 | mask : n2 & ~mask;
 }
 function createHmacDrbg2(hashLen, qByteLen, hmacFn) {
   anumber3(hashLen, "hashLen");
@@ -28941,9 +28941,9 @@ var init_utils2 = __esm({
     _0n6 = /* @__PURE__ */ BigInt(0);
     _1n5 = /* @__PURE__ */ BigInt(1);
     atitle3 = (title) => title ? `"${title}" ` : "";
-    bitMask2 = (n) => {
-      anumber4(n, "n");
-      return (_1n5 << BigInt(n)) - _1n5;
+    bitMask2 = (n2) => {
+      anumber4(n2, "n");
+      return (_1n5 << BigInt(n2)) - _1n5;
     };
     notImplemented = () => {
       throw new Error("not implemented");
@@ -29046,31 +29046,31 @@ function invertCt(a, prime) {
     throw new Error("invertCt: does not exist");
   return inverse;
 }
-function assertIsSquare2(Fp, root, n) {
+function assertIsSquare2(Fp, root, n2) {
   const F = Fp;
-  if (!F.eql(F.sqr(root), n))
+  if (!F.eql(F.sqr(root), n2))
     throw new Error("Cannot find square root");
 }
 function aoddModulus(order, fnName) {
   if ((order & _1n6) === _0n7)
     throw new Error(fnName + ": expected odd modulus, got " + order);
 }
-function sqrt3mod42(Fp, n) {
+function sqrt3mod42(Fp, n2) {
   const F = Fp;
   const p1div4 = (F.ORDER + _1n6) / _4n3;
-  const root = F.pow(n, p1div4);
-  assertIsSquare2(F, root, n);
+  const root = F.pow(n2, p1div4);
+  assertIsSquare2(F, root, n2);
   return root;
 }
-function sqrt5mod82(Fp, n) {
+function sqrt5mod82(Fp, n2) {
   const F = Fp;
   const p5div8 = (F.ORDER - _5n2) / _8n2;
-  const n2 = F.mul(n, _2n4);
-  const v = F.pow(n2, p5div8);
-  const nv = F.mul(n, v);
+  const n22 = F.mul(n2, _2n4);
+  const v = F.pow(n22, p5div8);
+  const nv = F.mul(n2, v);
   const i3 = F.mul(F.mul(nv, _2n4), v);
   const root = F.mul(nv, F.sub(i3, F.ONE));
-  assertIsSquare2(F, root, n);
+  assertIsSquare2(F, root, n2);
   return root;
 }
 function sqrt9mod162(P2) {
@@ -29080,19 +29080,19 @@ function sqrt9mod162(P2) {
   const c2 = tn(Fp_, c1);
   const c3 = tn(Fp_, Fp_.neg(c1));
   const c4 = (P2 + _7n2) / _16n2;
-  return ((Fp, n) => {
+  return ((Fp, n2) => {
     const F = Fp;
-    let tv1 = F.pow(n, c4);
+    let tv1 = F.pow(n2, c4);
     let tv2 = F.mul(tv1, c1);
     const tv3 = F.mul(tv1, c2);
     const tv4 = F.mul(tv1, c3);
-    const e1 = F.eql(F.sqr(tv2), n);
-    const e2 = F.eql(F.sqr(tv3), n);
+    const e1 = F.eql(F.sqr(tv2), n2);
+    const e2 = F.eql(F.sqr(tv3), n2);
     tv1 = F.cmov(tv1, tv2, e1);
     tv2 = F.cmov(tv4, tv3, e2);
-    const e3 = F.eql(F.sqr(tv2), n);
+    const e3 = F.eql(F.sqr(tv2), n2);
     const root = F.cmov(tv1, tv2, e3);
-    assertIsSquare2(F, root, n);
+    assertIsSquare2(F, root, n2);
     return root;
   });
 }
@@ -29116,16 +29116,16 @@ function tonelliShanks2(P2) {
     return sqrt3mod42;
   let cc = _Fp.pow(Z, Q);
   const Q1div2 = (Q + _1n6) / _2n4;
-  return function tonelliSlow(Fp, n) {
+  return function tonelliSlow(Fp, n2) {
     const F = Fp;
-    if (F.is0(n))
-      return n;
-    if (FpLegendre2(F, n) !== 1)
+    if (F.is0(n2))
+      return n2;
+    if (FpLegendre2(F, n2) !== 1)
       throw new Error("Cannot find square root");
     let M = S;
     let c = F.mul(F.ONE, cc);
-    let t = F.pow(n, Q);
-    let R = F.pow(n, Q1div2);
+    let t = F.pow(n2, Q);
+    let R = F.pow(n2, Q1div2);
     while (!F.eql(t, F.ONE)) {
       if (F.is0(t))
         throw new Error("Cannot find square root: probably non-prime P");
@@ -29192,12 +29192,12 @@ function FpInvertBatch2(Fp, nums, passZero = false) {
   }, invertedAcc);
   return inverted;
 }
-function FpLegendre2(Fp, n) {
+function FpLegendre2(Fp, n2) {
   validateField2(Fp);
   const F = Fp;
   aoddModulus(F.ORDER, "FpLegendre");
   const p1mod2 = (F.ORDER - _1n6) / _2n4;
-  const powered = F.pow(n, p1mod2);
+  const powered = F.pow(n2, p1mod2);
   const yes2 = F.eql(powered, F.ONE);
   const zero = F.eql(powered, F.ZERO);
   const no = F.eql(powered, F.neg(F.ONE));
@@ -29205,18 +29205,18 @@ function FpLegendre2(Fp, n) {
     throw new Error("invalid Legendre symbol result");
   return yes2 ? 1 : zero ? 0 : -1;
 }
-function FpIsSquare(Fp, n) {
-  const l = FpLegendre2(Fp, n);
+function FpIsSquare(Fp, n2) {
+  const l = FpLegendre2(Fp, n2);
   return l !== -1;
 }
-function nLength2(n, nBitLength) {
+function nLength2(n2, nBitLength) {
   if (nBitLength !== void 0)
     anumber4(nBitLength);
-  if (n <= _0n7)
-    throw new Error("invalid n length: expected positive n, got " + n);
+  if (n2 <= _0n7)
+    throw new Error("invalid n length: expected positive n, got " + n2);
   if (nBitLength !== void 0 && nBitLength < 1)
     throw new Error("invalid n length: expected positive bit length, got " + nBitLength);
-  const bits = bitLen2(n);
+  const bits = bitLen2(n2);
   if (nBitLength !== void 0 && nBitLength < bits)
     throw new Error(`invalid n length: expected nBitLength (${nBitLength}) >= bitLen(n) (${bits})`);
   const _nBitLength = nBitLength !== void 0 ? nBitLength : bits;
@@ -29504,40 +29504,40 @@ function oddMultiples(p, size) {
     t.push(t[j - 1].add(dbl));
   return t;
 }
-function wnafDigits(n, W2) {
+function wnafDigits(n2, W2) {
   const size = 2 ** W2;
   const half = size / 2;
   const mask = BigInt(size - 1);
   const d = [];
-  while (n > _0n8) {
+  while (n2 > _0n8) {
     let w = 0;
-    if (n & _1n7) {
-      w = Number(n & mask);
+    if (n2 & _1n7) {
+      w = Number(n2 & mask);
       if (w >= half)
         w -= size;
-      n -= BigInt(w);
+      n2 -= BigInt(w);
     }
     d.push(w);
-    n >>= _1n7;
+    n2 >>= _1n7;
   }
   return d;
 }
-function signedWindowDigits(n, W2, windows) {
+function signedWindowDigits(n2, W2, windows) {
   const size = 2 ** W2;
   const half = size / 2;
   const mask = BigInt(size - 1);
   const shiftBy = BigInt(W2);
   const d = [];
   for (let w = 0; w < windows; w++) {
-    let v = Number(n & mask);
-    n >>= shiftBy;
+    let v = Number(n2 & mask);
+    n2 >>= shiftBy;
     if (v > half) {
       v -= size;
-      n += _1n7;
+      n2 += _1n7;
     }
     d.push(v);
   }
-  if (n !== _0n8)
+  if (n2 !== _0n8)
     throw new Error("invalid wnaf");
   return d;
 }
@@ -29567,7 +29567,7 @@ function mulAddUnsafe(c, points, scalars, allowOversized = false) {
   if (points.length !== scalars.length)
     throw new Error("arrays of points and scalars must have equal length");
   const tables = points.map((p) => oddMultiples(p, 4));
-  const digits = scalars.map((n) => wnafDigits(n, 4));
+  const digits = scalars.map((n2) => wnafDigits(n2, 4));
   return wnafWalk(c.ZERO, tables, digits);
 }
 function createField2(order, field, isLE2) {
@@ -29680,10 +29680,10 @@ var init_curve = __esm({
        * signedWindowDigits throws if `n` exceeds the table.
        * @returns real and fake (for const-time) points
        */
-      wnafCachedCT(precomputes, n) {
+      wnafCachedCT(precomputes, n2) {
         const { W: W2, windows, comp } = precomputes;
         const half = 2 ** (W2 - 1);
-        const digits = signedWindowDigits(n, W2, windows);
+        const digits = signedWindowDigits(n2, W2, windows);
         let p = this.ZERO;
         let f2 = this.BASE;
         for (let w = 0; w < windows; w++) {
@@ -29734,11 +29734,11 @@ var init_curve = __esm({
       // Constant-time dispatch shared by mulCT / mulCTBlinded. Un-precomputed points (W===1, e.g.
       // ECDH peer keys) skip building a throwaway cached table in favor of a small fixed-window
       // multiply. `n` must be < 2^bits.
-      runCT(point, n, bits, transform) {
+      runCT(point, n2, bits, transform) {
         const W2 = getWindowSize(point);
         if (W2 === 1)
-          return this.fixedWindowCT(point, n, bits);
-        return this.wnafCachedCT(this.getWnafPrecomputes(W2, point, bits, transform), n);
+          return this.fixedWindowCT(point, n2, bits);
+        return this.wnafCachedCT(this.getWnafPrecomputes(W2, point, bits, transform), n2);
       }
       mulCT(point, scalar, transform) {
         this.validateMulInput(point, scalar);
@@ -29753,8 +29753,8 @@ var init_curve = __esm({
         if (!isBytes5(blind) || blind.length !== BLIND_BYTES)
           throw new Error("randomBytes returned invalid byte array");
         blind[0] = blind[0] & 63 | 128;
-        const n = scalar + bytesToNumberBE2(blind) * this.Point.Fn.ORDER;
-        return this.runCT(point, n, bits, transform);
+        const n2 = scalar + bytesToNumberBE2(blind) * this.Point.Fn.ORDER;
+        return this.runCT(point, n2, bits, transform);
       }
       /**
        * Constant-time multiplication `n*point` for an un-precomputed point, via a small fixed window.
@@ -29771,7 +29771,7 @@ var init_curve = __esm({
        * @returns real point `p`; `f` duplicates it only to match {@link wnafCachedCT}'s return shape
        * (this path needs no fake accumulator — its op-count is already scalar-independent).
        */
-      fixedWindowCT(point, n, bits) {
+      fixedWindowCT(point, n2, bits) {
         const W2 = FW_WINDOW;
         const size = 1 << W2;
         const mask = bitMask2(W2);
@@ -29785,7 +29785,7 @@ var init_curve = __esm({
           if (window !== windows - 1)
             for (let d = 0; d < W2; d++)
               acc = acc.double();
-          const digit = Number(n >> BigInt(window * W2) & mask);
+          const digit = Number(n2 >> BigInt(window * W2) & mask);
           let sel = table[0];
           for (let i3 = 1; i3 < size; i3++)
             sel = i3 === digit ? table[i3] : sel;
@@ -29838,28 +29838,28 @@ var init_curve = __esm({
 });
 
 // app/node_modules/@noble/curves/abstract/fft.js
-function checkU32(n, title = "n") {
-  if (typeof n !== "number")
-    throw new TypeError(`wrong u32 integer "${title}": expected number, got type=${typeof n}`);
-  if (!Number.isSafeInteger(n) || n < 0 || n > 4294967295)
-    throw new RangeError(`wrong u32 integer "${title}": expected 0..4294967295, got ${n}`);
-  return n;
+function checkU32(n2, title = "n") {
+  if (typeof n2 !== "number")
+    throw new TypeError(`wrong u32 integer "${title}": expected number, got type=${typeof n2}`);
+  if (!Number.isSafeInteger(n2) || n2 < 0 || n2 > 4294967295)
+    throw new RangeError(`wrong u32 integer "${title}": expected 0..4294967295, got ${n2}`);
+  return n2;
 }
 function isPowerOfTwo(x) {
   checkU32(x, "x");
   return (x & x - 1) === 0 && x !== 0;
 }
-function nextPowerOfTwo(n) {
-  checkU32(n);
-  if (n <= 1)
+function nextPowerOfTwo(n2) {
+  checkU32(n2);
+  if (n2 <= 1)
     return 1;
-  if (n > 2147483648)
+  if (n2 > 2147483648)
     throw new RangeError("nextPowerOfTwo overflow: result does not fit u32");
-  return 1 << log2(n - 1) + 1 >>> 0;
+  return 1 << log2(n2 - 1) + 1 >>> 0;
 }
-function log2(n) {
-  checkU32(n);
-  return 31 - Math.clz32(n);
+function log2(n2) {
+  checkU32(n2);
+  return 31 - Math.clz32(n2);
 }
 function poly(field, roots, create, fft, length3) {
   validateField2(field);
@@ -29889,12 +29889,12 @@ function poly(field, roots, create, fft, length3) {
       throw new Error(`poly: expected fixed length ${length3}, got ${L}`);
     return L;
   };
-  function findOmegaIndex(x, n, brp = false, weights) {
+  function findOmegaIndex(x, n2, brp = false, weights) {
     abool3(brp, "brp");
-    if (!isPowerOfTwo(n))
-      throw new Error("poly.lagrange: expected power of two length, got " + n);
-    const omega = weights || (brp ? roots.brp(log2(n)) : roots.roots(log2(n)));
-    for (let i3 = 0; i3 < n; i3++)
+    if (!isPowerOfTwo(n2))
+      throw new Error("poly.lagrange: expected power of two length, got " + n2);
+    const omega = weights || (brp ? roots.brp(log2(n2)) : roots.roots(log2(n2)));
+    for (let i3 = 0; i3 < n2; i3++)
       if (F.eql(x, omega[i3]))
         return i3;
     return -1;
@@ -30000,11 +30000,11 @@ function poly(field, roots, create, fft, length3) {
       return acc;
     },
     monomial: {
-      basis: (x, n) => {
-        anumber4(n, "n");
-        const out = _create(n);
+      basis: (x, n2) => {
+        anumber4(n2, "n");
+        const out = _create(n2);
         let pow3 = F.ONE;
-        for (let i3 = 0; i3 < n; i3++) {
+        for (let i3 = 0; i3 < n2; i3++) {
           out[i3] = pow3;
           pow3 = F.mul(pow3, x);
         }
@@ -30019,25 +30019,25 @@ function poly(field, roots, create, fft, length3) {
       }
     },
     lagrange: {
-      basis: (x, n, brp = false, weights) => {
+      basis: (x, n2, brp = false, weights) => {
         abool3(brp, "brp");
-        if (!isPowerOfTwo(n))
-          throw new Error("poly.lagrange: expected power of two length, got " + n);
-        const bits = log2(n);
+        if (!isPowerOfTwo(n2))
+          throw new Error("poly.lagrange: expected power of two length, got " + n2);
+        const bits = log2(n2);
         const cache = weights || (brp ? roots.brp(bits) : roots.roots(bits));
-        const out = _create(n);
-        const idx = findOmegaIndex(x, n, brp, weights);
+        const out = _create(n2);
+        const idx = findOmegaIndex(x, n2, brp, weights);
         if (idx !== -1) {
           out[idx] = F.ONE;
           return out;
         }
-        const tm = F.pow(x, BigInt(n));
-        const c = F.mul(F.sub(tm, F.ONE), F.inv(BigInt(n)));
-        const denom = _create(n);
-        for (let i3 = 0; i3 < n; i3++)
+        const tm = F.pow(x, BigInt(n2));
+        const c = F.mul(F.sub(tm, F.ONE), F.inv(BigInt(n2)));
+        const denom = _create(n2);
+        for (let i3 = 0; i3 < n2; i3++)
           denom[i3] = F.sub(x, cache[i3]);
         const inv2 = F.invertBatch(denom);
-        for (let i3 = 0; i3 < n; i3++)
+        for (let i3 = 0; i3 < n2; i3++)
           out[i3] = F.mul(c, F.mul(cache[i3], inv2[i3]));
         return out;
       },
@@ -30526,10 +30526,10 @@ function createFROST(opts) {
   };
   const parsePoint = (bytes2) => validatePublicPoint(Point2.fromBytes(abytes4(bytes2, pointLength, "point")));
   const parseScalar = (bytes2) => {
-    const n = Fn.fromBytes(abytes4(bytes2, Fn.BYTES, "scalar"));
-    if (!equalBytes(Fn.toBytes(n), bytes2))
+    const n2 = Fn.fromBytes(abytes4(bytes2, Fn.BYTES, "scalar"));
+    if (!equalBytes(Fn.toBytes(n2), bytes2))
       throw new RangeError("invalid scalar encoding");
-    return n;
+    return n2;
   };
   const parseShare = (bytes2) => {
     try {
@@ -30548,19 +30548,19 @@ function createFROST(opts) {
     hiding: serializePoint(Point2.BASE.multiply(Fn.fromBytes(nonces.hiding))),
     binding: serializePoint(Point2.BASE.multiply(Fn.fromBytes(nonces.binding)))
   });
-  const adjustPoint = adjustPointHook === void 0 ? (n) => n : adjustPointHook;
-  const validateIdentifier = (n) => {
-    if (!Fn.isValid(n) || Fn.is0(n))
-      throw new Error("Invalid identifier " + n);
-    return n;
+  const adjustPoint = adjustPointHook === void 0 ? (n2) => n2 : adjustPointHook;
+  const validateIdentifier = (n2) => {
+    if (!Fn.isValid(n2) || Fn.is0(n2))
+      throw new Error("Invalid identifier " + n2);
+    return n2;
   };
   const serializeIdentifier = (id) => bytesToHex3(Fn.toBytes(validateIdentifier(id)));
   const parseIdentifier = (id, title = "identifier") => {
     astring(id, title);
-    const n = validateIdentifier(Fn.fromBytes(hexToBytes3(id)));
-    if (serializeIdentifier(n) !== id)
+    const n2 = validateIdentifier(Fn.fromBytes(hexToBytes3(id)));
+    if (serializeIdentifier(n2) !== id)
       throw new Error("expected canonical identifier hex");
-    return n;
+    return n2;
   };
   const copyRound1Package = (p) => ({
     identifier: serializeIdentifier(parseIdentifier(p.identifier)),
@@ -30611,11 +30611,11 @@ function createFROST(opts) {
     }
   };
   const genPointScalarPair = (rng = randomBytes4) => {
-    let n = randomScalar(rng);
+    let n2 = randomScalar(rng);
     if (adjustScalar)
-      n = adjustScalar(n);
-    let p = Point2.BASE.multiply(n);
-    return { scalar: n, point: p };
+      n2 = adjustScalar(n2);
+    let p = Point2.BASE.multiply(n2);
+    return { scalar: n2, point: p };
   };
   const nrErr = "roots are unavailable in FROST polynomial mode";
   const noRoots = {
@@ -30738,10 +30738,10 @@ function createFROST(opts) {
       throw new Error("invalid secret share");
   };
   const Identifier = {
-    fromNumber(n) {
-      if (!Number.isSafeInteger(n))
+    fromNumber(n2) {
+      if (!Number.isSafeInteger(n2))
         throw new Error("expected safe interger");
-      return serializeIdentifier(BigInt(n));
+      return serializeIdentifier(BigInt(n2));
     },
     // Not in spec, but in FROST implementation,
     // seems useful and nice, no need to sync identifiers (would require more interactions)
@@ -31539,11 +31539,11 @@ var init_der = __esm({
 });
 
 // app/node_modules/@noble/curves/abstract/weierstrass.js
-function _splitEndoScalar2(k, basis, n) {
-  aInRange2("scalar", k, _0n11, n);
+function _splitEndoScalar2(k, basis, n2) {
+  aInRange2("scalar", k, _0n11, n2);
   const [[a1, b1], [a2, b2]] = basis;
-  const c1 = divNearest2(b2 * k, n);
-  const c2 = divNearest2(-b1 * k, n);
+  const c1 = divNearest2(b2 * k, n2);
+  const c2 = divNearest2(-b1 * k, n2);
   let k1 = k - c1 * a1 - c2 * a2;
   let k2 = -c1 * b1 - c2 * b2;
   const k1neg = k1 < _0n11;
@@ -31552,7 +31552,7 @@ function _splitEndoScalar2(k, basis, n) {
     k1 = -k1;
   if (k2neg)
     k2 = -k2;
-  const MAX_NUM = bitMask2(Math.ceil(bitLen2(n) / 2)) + _1n9;
+  const MAX_NUM = bitMask2(Math.ceil(bitLen2(n2) / 2)) + _1n9;
   if (k1 < _0n11 || k1 >= MAX_NUM || k2 < _0n11 || k2 >= MAX_NUM) {
     throw new Error("splitScalar (endomorphism): failed for k");
   }
@@ -31694,10 +31694,10 @@ function weierstrass2(params, extraOpts = {}) {
   const _27b2 = Fp.mul(Fp.sqr(CURVE2.b), BigInt(27));
   if (Fp.is0(Fp.add(_4a3, _27b2)))
     throw new Error("bad curve params: a or b");
-  function acoord(title, n, banZero = false) {
-    if (!Fp.isValid(n) || banZero && Fp.is0(n))
+  function acoord(title, n2, banZero = false) {
+    if (!Fp.isValid(n2) || banZero && Fp.is0(n2))
       throw new RangeError(`bad point coordinate ${title}`);
-    return typeof n === "object" && n !== null ? Fp.create(n) : n;
+    return typeof n2 === "object" && n2 !== null ? Fp.create(n2) : n2;
   }
   function aprjpoint(other) {
     if (!(other instanceof Point2))
@@ -32831,9 +32831,9 @@ var init_secp256k1 = __esm({
           return Pointk12.ZERO;
         }
       },
-      adjustScalar(n) {
-        const PK = Pointk12.BASE.multiply(n);
-        return hasEven2(PK.y) ? n : Pointk12.Fn.neg(n);
+      adjustScalar(n2) {
+        const PK = Pointk12.BASE.multiply(n2);
+        return hasEven2(PK.y) ? n2 : Pointk12.Fn.neg(n2);
       },
       adjustPoint: (p) => hasEven2(p.y) ? p : p.negate(),
       challenge(R, PK, msg) {
@@ -32866,12 +32866,12 @@ var require_dist5 = __commonJS({
     var secp256k1_js = (init_secp256k1(), __toCommonJS(secp256k1_exports));
     var utils = (init_utils2(), __toCommonJS(utils_exports));
     function _interopNamespaceDefault(e) {
-      var n = /* @__PURE__ */ Object.create(null);
+      var n2 = /* @__PURE__ */ Object.create(null);
       if (e) {
         Object.keys(e).forEach(function(k) {
           if (k !== "default") {
             var d = Object.getOwnPropertyDescriptor(e, k);
-            Object.defineProperty(n, k, d.get ? d : {
+            Object.defineProperty(n2, k, d.get ? d : {
               enumerable: true,
               get: function() {
                 return e[k];
@@ -32880,8 +32880,8 @@ var require_dist5 = __commonJS({
           }
         });
       }
-      n.default = e;
-      return Object.freeze(n);
+      n2.default = e;
+      return Object.freeze(n2);
     }
     var utils__namespace = /* @__PURE__ */ _interopNamespaceDefault(utils);
     var Point2 = secp256k1_js.secp256k1.Point;
@@ -33416,9 +33416,9 @@ var require_utils5 = __commonJS({
     function isBytes8(a) {
       return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array";
     }
-    function anumber5(n) {
-      if (!Number.isSafeInteger(n) || n < 0)
-        throw new Error("positive integer expected, got " + n);
+    function anumber5(n2) {
+      if (!Number.isSafeInteger(n2) || n2 < 0)
+        throw new Error("positive integer expected, got " + n2);
     }
     function abytes7(b, ...lengths) {
       if (!isBytes8(b))
@@ -33469,7 +33469,7 @@ var require_utils5 = __commonJS({
     function byteSwap(word) {
       return word << 24 & 4278190080 | word << 8 & 16711680 | word >>> 8 & 65280 | word >>> 24 & 255;
     }
-    exports.swap8IfBE = exports.isLE ? (n) => n : (n) => byteSwap(n);
+    exports.swap8IfBE = exports.isLE ? (n2) => n2 : (n2) => byteSwap(n2);
     exports.byteSwapIfBE = exports.swap8IfBE;
     function byteSwap32(arr) {
       for (let i3 = 0; i3 < arr.length; i3++) {
@@ -33810,10 +33810,10 @@ var require_u644 = __commonJS({
     exports.split = split2;
     var U32_MASK642 = /* @__PURE__ */ BigInt(2 ** 32 - 1);
     var _32n2 = /* @__PURE__ */ BigInt(32);
-    function fromBig2(n, le = false) {
+    function fromBig2(n2, le = false) {
       if (le)
-        return { h: Number(n & U32_MASK642), l: Number(n >> _32n2 & U32_MASK642) };
-      return { h: Number(n >> _32n2 & U32_MASK642) | 0, l: Number(n & U32_MASK642) | 0 };
+        return { h: Number(n2 & U32_MASK642), l: Number(n2 >> _32n2 & U32_MASK642) };
+      return { h: Number(n2 >> _32n2 & U32_MASK642) | 0, l: Number(n2 & U32_MASK642) | 0 };
     }
     function split2(lst, le = false) {
       const len = lst.length;
@@ -34137,7 +34137,7 @@ var require_sha24 = __commonJS({
       "0x597f299cfc657e2a",
       "0x5fcb6fab3ad6faec",
       "0x6c44198c4a475817"
-    ].map((n) => BigInt(n))))();
+    ].map((n2) => BigInt(n2))))();
     var SHA512_Kh2 = /* @__PURE__ */ (() => K5122[0])();
     var SHA512_Kl2 = /* @__PURE__ */ (() => K5122[1])();
     var SHA512_W_H2 = /* @__PURE__ */ new Uint32Array(80);
@@ -34544,14 +34544,14 @@ var require_utils6 = __commonJS({
       (0, utils_js_1.abytes)(bytes2);
       return hexToNumber3((0, utils_js_1.bytesToHex)(Uint8Array.from(bytes2).reverse()));
     }
-    function numberToBytesBE3(n, len) {
-      return (0, utils_js_1.hexToBytes)(n.toString(16).padStart(len * 2, "0"));
+    function numberToBytesBE3(n2, len) {
+      return (0, utils_js_1.hexToBytes)(n2.toString(16).padStart(len * 2, "0"));
     }
-    function numberToBytesLE3(n, len) {
-      return numberToBytesBE3(n, len).reverse();
+    function numberToBytesLE3(n2, len) {
+      return numberToBytesBE3(n2, len).reverse();
     }
-    function numberToVarBytesBE2(n) {
-      return (0, utils_js_1.hexToBytes)(numberToHexUnpadded3(n));
+    function numberToVarBytesBE2(n2) {
+      return (0, utils_js_1.hexToBytes)(numberToHexUnpadded3(n2));
     }
     function ensureBytes(title, hex4, expectedLength) {
       let res;
@@ -34591,27 +34591,27 @@ var require_utils6 = __commonJS({
         return charCode;
       });
     }
-    var isPosBig3 = (n) => typeof n === "bigint" && _0n13 <= n;
-    function inRange2(n, min, max) {
-      return isPosBig3(n) && isPosBig3(min) && isPosBig3(max) && min <= n && n < max;
+    var isPosBig3 = (n2) => typeof n2 === "bigint" && _0n13 <= n2;
+    function inRange2(n2, min, max) {
+      return isPosBig3(n2) && isPosBig3(min) && isPosBig3(max) && min <= n2 && n2 < max;
     }
-    function aInRange3(title, n, min, max) {
-      if (!inRange2(n, min, max))
-        throw new Error("expected valid " + title + ": " + min + " <= n < " + max + ", got " + n);
+    function aInRange3(title, n2, min, max) {
+      if (!inRange2(n2, min, max))
+        throw new Error("expected valid " + title + ": " + min + " <= n < " + max + ", got " + n2);
     }
-    function bitLen3(n) {
+    function bitLen3(n2) {
       let len;
-      for (len = 0; n > _0n13; n >>= _1n10, len += 1)
+      for (len = 0; n2 > _0n13; n2 >>= _1n10, len += 1)
         ;
       return len;
     }
-    function bitGet2(n, pos) {
-      return n >> BigInt(pos) & _1n10;
+    function bitGet2(n2, pos) {
+      return n2 >> BigInt(pos) & _1n10;
     }
-    function bitSet2(n, pos, value2) {
-      return n | (value2 ? _1n10 : _0n13) << BigInt(pos);
+    function bitSet2(n2, pos, value2) {
+      return n2 | (value2 ? _1n10 : _0n13) << BigInt(pos);
     }
-    var bitMask3 = (n) => (_1n10 << BigInt(n)) - _1n10;
+    var bitMask3 = (n2) => (_1n10 << BigInt(n2)) - _1n10;
     exports.bitMask = bitMask3;
     function createHmacDrbg3(hashLen, qByteLen, hmacFn) {
       if (typeof hashLen !== "number" || hashLen < 2)
@@ -34792,32 +34792,32 @@ var require_modular = __commonJS({
         const q = b / a;
         const r = b % a;
         const m = x - u * q;
-        const n = y - v * q;
-        b = a, a = r, x = u, y = v, u = m, v = n;
+        const n2 = y - v * q;
+        b = a, a = r, x = u, y = v, u = m, v = n2;
       }
       const gcd = b;
       if (gcd !== _1n10)
         throw new Error("invert: does not exist");
       return mod4(x, modulo);
     }
-    function assertIsSquare3(Fp, root, n) {
-      if (!Fp.eql(Fp.sqr(root), n))
+    function assertIsSquare3(Fp, root, n2) {
+      if (!Fp.eql(Fp.sqr(root), n2))
         throw new Error("Cannot find square root");
     }
-    function sqrt3mod43(Fp, n) {
+    function sqrt3mod43(Fp, n2) {
       const p1div4 = (Fp.ORDER + _1n10) / _4n7;
-      const root = Fp.pow(n, p1div4);
-      assertIsSquare3(Fp, root, n);
+      const root = Fp.pow(n2, p1div4);
+      assertIsSquare3(Fp, root, n2);
       return root;
     }
-    function sqrt5mod83(Fp, n) {
+    function sqrt5mod83(Fp, n2) {
       const p5div8 = (Fp.ORDER - _5n3) / _8n3;
-      const n2 = Fp.mul(n, _2n8);
-      const v = Fp.pow(n2, p5div8);
-      const nv = Fp.mul(n, v);
+      const n22 = Fp.mul(n2, _2n8);
+      const v = Fp.pow(n22, p5div8);
+      const nv = Fp.mul(n2, v);
       const i3 = Fp.mul(Fp.mul(nv, _2n8), v);
       const root = Fp.mul(nv, Fp.sub(i3, Fp.ONE));
-      assertIsSquare3(Fp, root, n);
+      assertIsSquare3(Fp, root, n2);
       return root;
     }
     function sqrt9mod163(P2) {
@@ -34827,18 +34827,18 @@ var require_modular = __commonJS({
       const c2 = tn(Fp_, c1);
       const c3 = tn(Fp_, Fp_.neg(c1));
       const c4 = (P2 + _7n3) / _16n3;
-      return (Fp, n) => {
-        let tv1 = Fp.pow(n, c4);
+      return (Fp, n2) => {
+        let tv1 = Fp.pow(n2, c4);
         let tv2 = Fp.mul(tv1, c1);
         const tv3 = Fp.mul(tv1, c2);
         const tv4 = Fp.mul(tv1, c3);
-        const e1 = Fp.eql(Fp.sqr(tv2), n);
-        const e2 = Fp.eql(Fp.sqr(tv3), n);
+        const e1 = Fp.eql(Fp.sqr(tv2), n2);
+        const e2 = Fp.eql(Fp.sqr(tv3), n2);
         tv1 = Fp.cmov(tv1, tv2, e1);
         tv2 = Fp.cmov(tv4, tv3, e2);
-        const e3 = Fp.eql(Fp.sqr(tv2), n);
+        const e3 = Fp.eql(Fp.sqr(tv2), n2);
         const root = Fp.cmov(tv1, tv2, e3);
-        assertIsSquare3(Fp, root, n);
+        assertIsSquare3(Fp, root, n2);
         return root;
       };
     }
@@ -34861,15 +34861,15 @@ var require_modular = __commonJS({
         return sqrt3mod43;
       let cc = _Fp.pow(Z, Q);
       const Q1div2 = (Q + _1n10) / _2n8;
-      return function tonelliSlow(Fp, n) {
-        if (Fp.is0(n))
-          return n;
-        if (FpLegendre3(Fp, n) !== 1)
+      return function tonelliSlow(Fp, n2) {
+        if (Fp.is0(n2))
+          return n2;
+        if (FpLegendre3(Fp, n2) !== 1)
           throw new Error("Cannot find square root");
         let M = S;
         let c = Fp.mul(Fp.ONE, cc);
-        let t = Fp.pow(n, Q);
-        let R = Fp.pow(n, Q1div2);
+        let t = Fp.pow(n2, Q);
+        let R = Fp.pow(n2, Q1div2);
         while (!Fp.eql(t, Fp.ONE)) {
           if (Fp.is0(t))
             return Fp.ZERO;
@@ -34972,9 +34972,9 @@ var require_modular = __commonJS({
     function FpDiv(Fp, lhs, rhs) {
       return Fp.mul(lhs, typeof rhs === "bigint" ? invert3(rhs, Fp.ORDER) : Fp.inv(rhs));
     }
-    function FpLegendre3(Fp, n) {
+    function FpLegendre3(Fp, n2) {
       const p1mod2 = (Fp.ORDER - _1n10) / _2n8;
-      const powered = Fp.pow(n, p1mod2);
+      const powered = Fp.pow(n2, p1mod2);
       const yes2 = Fp.eql(powered, Fp.ONE);
       const zero = Fp.eql(powered, Fp.ZERO);
       const no = Fp.eql(powered, Fp.neg(Fp.ONE));
@@ -34982,14 +34982,14 @@ var require_modular = __commonJS({
         throw new Error("invalid Legendre symbol result");
       return yes2 ? 1 : zero ? 0 : -1;
     }
-    function FpIsSquare2(Fp, n) {
-      const l = FpLegendre3(Fp, n);
+    function FpIsSquare2(Fp, n2) {
+      const l = FpLegendre3(Fp, n2);
       return l === 1;
     }
-    function nLength3(n, nBitLength) {
+    function nLength3(n2, nBitLength) {
       if (nBitLength !== void 0)
         (0, utils_ts_1.anumber)(nBitLength);
-      const _nBitLength = nBitLength !== void 0 ? nBitLength : n.toString(2).length;
+      const _nBitLength = nBitLength !== void 0 ? nBitLength : n2.toString(2).length;
       const nByteLength = Math.ceil(_nBitLength / 8);
       return { nBitLength: _nBitLength, nByteLength };
     }
@@ -35056,10 +35056,10 @@ var require_modular = __commonJS({
         subN: (lhs, rhs) => lhs - rhs,
         mulN: (lhs, rhs) => lhs * rhs,
         inv: (num3) => invert3(num3, ORDER),
-        sqrt: _sqrt || ((n) => {
+        sqrt: _sqrt || ((n2) => {
           if (!sqrtP)
             sqrtP = FpSqrt3(ORDER);
-          return sqrtP(f2, n);
+          return sqrtP(f2, n2);
         }),
         toBytes: (num3) => isLE2 ? (0, utils_ts_1.numberToBytesLE)(num3, BYTES) : (0, utils_ts_1.numberToBytesBE)(num3, BYTES),
         fromBytes: (bytes2, skipValidation = true) => {
@@ -35173,10 +35173,10 @@ var require_curve = __commonJS({
       const shiftBy = BigInt(W2);
       return { windows, windowSize, mask, maxNumber, shiftBy };
     }
-    function calcOffsets2(n, window, wOpts) {
+    function calcOffsets2(n2, window, wOpts) {
       const { windowSize, mask, maxNumber, shiftBy } = wOpts;
-      let wbits = Number(n & mask);
-      let nextN = n >> shiftBy;
+      let wbits = Number(n2 & mask);
+      let nextN = n2 >> shiftBy;
       if (wbits > windowSize) {
         wbits -= maxNumber;
         nextN += _1n10;
@@ -35210,8 +35210,8 @@ var require_curve = __commonJS({
     function getW2(P2) {
       return pointWindowSizes3.get(P2) || 1;
     }
-    function assert02(n) {
-      if (n !== _0n13)
+    function assert02(n2) {
+      if (n2 !== _0n13)
         throw new Error("invalid wNAF");
     }
     var wNAF3 = class {
@@ -35223,13 +35223,13 @@ var require_curve = __commonJS({
         this.bits = bits;
       }
       // non-const time multiplication ladder
-      _unsafeLadder(elm, n, p = this.ZERO) {
+      _unsafeLadder(elm, n2, p = this.ZERO) {
         let d = elm;
-        while (n > _0n13) {
-          if (n & _1n10)
+        while (n2 > _0n13) {
+          if (n2 & _1n10)
             p = p.add(d);
           d = d.double();
-          n >>= _1n10;
+          n2 >>= _1n10;
         }
         return p;
       }
@@ -35267,22 +35267,22 @@ var require_curve = __commonJS({
        * https://github.com/paulmillr/noble-secp256k1/blob/47cb1669b6e506ad66b35fe7d76132ae97465da2/index.ts#L502-L541
        * @returns real and fake (for const-time) points
        */
-      wNAF(W2, precomputes, n) {
-        if (!this.Fn.isValid(n))
+      wNAF(W2, precomputes, n2) {
+        if (!this.Fn.isValid(n2))
           throw new Error("invalid scalar");
         let p = this.ZERO;
         let f2 = this.BASE;
         const wo = calcWOpts2(W2, this.bits);
         for (let window = 0; window < wo.windows; window++) {
-          const { nextN, offset, isZero, isNeg, isNegF, offsetF } = calcOffsets2(n, window, wo);
-          n = nextN;
+          const { nextN, offset, isZero, isNeg, isNegF, offsetF } = calcOffsets2(n2, window, wo);
+          n2 = nextN;
           if (isZero) {
             f2 = f2.add(negateCt2(isNegF, precomputes[offsetF]));
           } else {
             p = p.add(negateCt2(isNeg, precomputes[offset]));
           }
         }
-        assert02(n);
+        assert02(n2);
         return { p, f: f2 };
       }
       /**
@@ -35290,13 +35290,13 @@ var require_curve = __commonJS({
        * @param acc accumulator point to add result of multiplication
        * @returns point
        */
-      wNAFUnsafe(W2, precomputes, n, acc = this.ZERO) {
+      wNAFUnsafe(W2, precomputes, n2, acc = this.ZERO) {
         const wo = calcWOpts2(W2, this.bits);
         for (let window = 0; window < wo.windows; window++) {
-          if (n === _0n13)
+          if (n2 === _0n13)
             break;
-          const { nextN, offset, isZero, isNeg } = calcOffsets2(n, window, wo);
-          n = nextN;
+          const { nextN, offset, isZero, isNeg } = calcOffsets2(n2, window, wo);
+          n2 = nextN;
           if (isZero) {
             continue;
           } else {
@@ -35304,7 +35304,7 @@ var require_curve = __commonJS({
             acc = acc.add(isNeg ? item.negate() : item);
           }
         }
-        assert02(n);
+        assert02(n2);
         return acc;
       }
       getPrecomputes(W2, point, transform) {
@@ -35422,8 +35422,8 @@ var require_curve = __commonJS({
               res = res.double();
           const shiftBy = BigInt(chunks * windowSize - (i3 + 1) * windowSize);
           for (let j = 0; j < scalars.length; j++) {
-            const n = scalars[j];
-            const curr = Number(n >> shiftBy & MASK);
+            const n2 = scalars[j];
+            const curr = Number(n2 >> shiftBy & MASK);
             if (!curr)
               continue;
             res = res.add(tables[j][curr - 1]);
@@ -35506,10 +35506,10 @@ var require_weierstrass = __commonJS({
     var curve_ts_1 = require_curve();
     var modular_ts_1 = require_modular();
     var divNearest3 = (num3, den) => (num3 + (num3 >= 0 ? den : -den) / _2n8) / den;
-    function _splitEndoScalar3(k, basis, n) {
+    function _splitEndoScalar3(k, basis, n2) {
       const [[a1, b1], [a2, b2]] = basis;
-      const c1 = divNearest3(b2 * k, n);
-      const c2 = divNearest3(-b1 * k, n);
+      const c1 = divNearest3(b2 * k, n2);
+      const c2 = divNearest3(-b1 * k, n2);
       let k1 = k - c1 * a1 - c2 * a2;
       let k2 = -c1 * b1 - c2 * b2;
       const k1neg = k1 < _0n13;
@@ -35518,7 +35518,7 @@ var require_weierstrass = __commonJS({
         k1 = -k1;
       if (k2neg)
         k2 = -k2;
-      const MAX_NUM = (0, utils_ts_1.bitMask)(Math.ceil((0, utils_ts_1.bitLen)(n) / 2)) + _1n10;
+      const MAX_NUM = (0, utils_ts_1.bitMask)(Math.ceil((0, utils_ts_1.bitLen)(n2) / 2)) + _1n10;
       if (k1 < _0n13 || k1 >= MAX_NUM || k2 < _0n13 || k2 >= MAX_NUM) {
         throw new Error("splitScalar (endomorphism): failed, k=" + k);
       }
@@ -35758,10 +35758,10 @@ var require_weierstrass = __commonJS({
       const _27b2 = Fp.mul(Fp.sqr(CURVE2.b), BigInt(27));
       if (Fp.is0(Fp.add(_4a3, _27b2)))
         throw new Error("bad curve params: a or b");
-      function acoord(title, n, banZero = false) {
-        if (!Fp.isValid(n) || banZero && Fp.is0(n))
+      function acoord(title, n2, banZero = false) {
+        if (!Fp.isValid(n2) || banZero && Fp.is0(n2))
           throw new Error(`bad point coordinate ${title}`);
-        return n;
+        return n2;
       }
       function aprjpoint(other) {
         if (!(other instanceof Point2))
@@ -35996,7 +35996,7 @@ var require_weierstrass = __commonJS({
           if (!Fn.isValidNot0(scalar))
             throw new Error("invalid scalar: out of range");
           let point, fake;
-          const mul = (n) => wnaf.cached(this, n, (p) => (0, curve_ts_1.normalizeZ)(Point2, p));
+          const mul = (n2) => wnaf.cached(this, n2, (p) => (0, curve_ts_1.normalizeZ)(Point2, p));
           if (endo2) {
             const { k1neg, k1, k2neg, k2 } = splitEndoScalarN(scalar);
             const { p: k1p, f: k1f } = mul(k1);
@@ -37120,12 +37120,12 @@ var require_dist6 = __commonJS({
     var mod4 = require_modular();
     var utils = require_utils7();
     function _interopNamespaceDefault(e) {
-      var n = /* @__PURE__ */ Object.create(null);
+      var n2 = /* @__PURE__ */ Object.create(null);
       if (e) {
         Object.keys(e).forEach(function(k) {
           if (k !== "default") {
             var d = Object.getOwnPropertyDescriptor(e, k);
-            Object.defineProperty(n, k, d.get ? d : {
+            Object.defineProperty(n2, k, d.get ? d : {
               enumerable: true,
               get: function() {
                 return e[k];
@@ -37134,8 +37134,8 @@ var require_dist6 = __commonJS({
           }
         });
       }
-      n.default = e;
-      return Object.freeze(n);
+      n2.default = e;
+      return Object.freeze(n2);
     }
     var mod__namespace = /* @__PURE__ */ _interopNamespaceDefault(mod4);
     var utils__namespace = /* @__PURE__ */ _interopNamespaceDefault(utils);
@@ -37731,12 +37731,12 @@ var require_varint = __commonJS({
       }
       return result;
     }
-    function sanitizeBigintToNumber(n) {
-      if (n < 0)
+    function sanitizeBigintToNumber(n2) {
+      if (n2 < 0)
         throw RangeError("Negative bigint is not a valid varint");
-      if (n > Number.MAX_SAFE_INTEGER)
+      if (n2 > Number.MAX_SAFE_INTEGER)
         throw RangeError("Too large for a Number");
-      return Number(n);
+      return Number(n2);
     }
     function getVarintSize(value2) {
       if (typeof value2 == "number") {
@@ -37809,15 +37809,15 @@ var require_buffertools = __commonJS({
     exports.unsafeTo64bitLE = unsafeTo64bitLE;
     exports.unsafeFrom64bitLE = unsafeFrom64bitLE;
     var varint_1 = require_varint();
-    function unsafeTo64bitLE(n) {
-      if (n > Number.MAX_SAFE_INTEGER) {
+    function unsafeTo64bitLE(n2) {
+      if (n2 > Number.MAX_SAFE_INTEGER) {
         throw new Error("Can't convert numbers > MAX_SAFE_INT");
       }
       const byteArray = Buffer.alloc(8, 0);
       for (let index = 0; index < byteArray.length; index++) {
-        const byte = n & 255;
+        const byte = n2 & 255;
         byteArray[index] = byte;
-        n = (n - byte) / 256;
+        n2 = (n2 - byte) / 256;
       }
       return byteArray;
     }
@@ -37906,17 +37906,17 @@ var require_buffertools = __commonJS({
         this.offset += vi_size;
         return vi;
       }
-      readSlice(n) {
-        if (this.buffer.length < this.offset + n) {
+      readSlice(n2) {
+        if (this.buffer.length < this.offset + n2) {
           throw new Error("Cannot read slice out of bounds");
         }
-        const result = this.buffer.slice(this.offset, this.offset + n);
-        this.offset += n;
+        const result = this.buffer.slice(this.offset, this.offset + n2);
+        this.offset += n2;
         return result;
       }
       readVarSlice() {
-        const n = (0, varint_1.sanitizeBigintToNumber)(this.readVarInt());
-        return this.readSlice(n);
+        const n2 = (0, varint_1.sanitizeBigintToNumber)(this.readVarInt());
+        return this.readSlice(n2);
       }
       readVector() {
         const count = this.readVarInt();
@@ -37967,18 +37967,18 @@ var require_merkle2 = __commonJS({
         return proveNode(this.leafNodes[index]);
       }
       calculateRoot(leaves) {
-        const n = leaves.length;
-        if (n == 0) {
+        const n2 = leaves.length;
+        if (n2 == 0) {
           return {
             root: new Node(void 0, void 0, Buffer.alloc(32, 0)),
             leaves: []
           };
         }
-        if (n == 1) {
+        if (n2 == 1) {
           const newNode = new Node(void 0, void 0, leaves[0]);
           return { root: newNode, leaves: [newNode] };
         }
-        const leftCount = highestPowerOf2LessThan(n);
+        const leftCount = highestPowerOf2LessThan(n2);
         const leftBranch = this.calculateRoot(leaves.slice(0, leftCount));
         const rightBranch = this.calculateRoot(leaves.slice(leftCount));
         const leftChild = leftBranch.root;
@@ -38026,17 +38026,17 @@ var require_merkle2 = __commonJS({
         return [node.parent.leftChild.hash, ...proveNode(node.parent)];
       }
     }
-    function highestPowerOf2LessThan(n) {
-      if (n < 2) {
+    function highestPowerOf2LessThan(n2) {
+      if (n2 < 2) {
         throw Error("Expected n >= 2");
       }
-      if (isPowerOf2(n)) {
-        return n / 2;
+      if (isPowerOf2(n2)) {
+        return n2 / 2;
       }
-      return 1 << Math.floor(Math.log2(n));
+      return 1 << Math.floor(Math.log2(n2));
     }
-    function isPowerOf2(n) {
-      return (n & n - 1) == 0;
+    function isPowerOf2(n2) {
+      return (n2 & n2 - 1) == 0;
     }
   }
 });
@@ -38926,17 +38926,17 @@ var require_psbtv2 = __commonJS({
     function asSatoshiNumber(value2) {
       return (0, varint_1.sanitizeBigintToNumber)(value2);
     }
-    function uint32LE(n) {
+    function uint32LE(n2) {
       const buf = Buffer.alloc(4);
-      buf.writeUInt32LE(n, 0);
+      buf.writeUInt32LE(n2, 0);
       return buf;
     }
-    function uint64LE(n) {
-      return (0, buffertools_1.unsafeTo64bitLE)(n);
+    function uint64LE(n2) {
+      return (0, buffertools_1.unsafeTo64bitLE)(n2);
     }
-    function varint2(n) {
+    function varint2(n2) {
       const buf = new buffertools_1.BufferWriter();
-      buf.writeVarInt(n);
+      buf.writeVarInt(n2);
       return buf.buffer();
     }
     function fromVarint(buf) {
@@ -40843,20 +40843,20 @@ var require_dist7 = __commonJS({
 });
 
 // method/tool/crowdlock.mjs
-import { readFileSync as readFileSync2, writeFileSync, existsSync as existsSync2, renameSync } from "node:fs";
-import { homedir } from "node:os";
-import { join as join2 } from "node:path";
-import { createInterface } from "node:readline";
+import { readFileSync as readFileSync4, writeFileSync, existsSync as existsSync4, renameSync as renameSync2 } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { join as join4 } from "node:path";
+import { createInterface as createInterface2 } from "node:readline";
 
 // app/node_modules/nostr-tools/node_modules/@noble/hashes/utils.js
 /*! noble-hashes - MIT License (c) 2022 Paul Miller (paulmillr.com) */
 function isBytes(a) {
   return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array";
 }
-function anumber(n, title = "") {
-  if (!Number.isSafeInteger(n) || n < 0) {
+function anumber(n2, title = "") {
+  if (!Number.isSafeInteger(n2) || n2 < 0) {
     const prefix = title && `"${title}" `;
-    throw new Error(`${prefix}expected integer >= 0, got ${n}`);
+    throw new Error(`${prefix}expected integer >= 0, got ${n2}`);
   }
 }
 function abytes(value2, length3, title = "") {
@@ -41249,13 +41249,13 @@ function abool(value2, title = "") {
   }
   return value2;
 }
-function abignumber(n) {
-  if (typeof n === "bigint") {
-    if (!isPosBig(n))
-      throw new Error("positive bigint expected, got " + n);
+function abignumber(n2) {
+  if (typeof n2 === "bigint") {
+    if (!isPosBig(n2))
+      throw new Error("positive bigint expected, got " + n2);
   } else
-    anumber(n);
-  return n;
+    anumber(n2);
+  return n2;
 }
 function hexToNumber(hex4) {
   if (typeof hex4 !== "string")
@@ -41268,16 +41268,16 @@ function bytesToNumberBE(bytes2) {
 function bytesToNumberLE(bytes2) {
   return hexToNumber(bytesToHex(copyBytes(abytes(bytes2)).reverse()));
 }
-function numberToBytesBE(n, len) {
+function numberToBytesBE(n2, len) {
   anumber(len);
-  n = abignumber(n);
-  const res = hexToBytes(n.toString(16).padStart(len * 2, "0"));
+  n2 = abignumber(n2);
+  const res = hexToBytes(n2.toString(16).padStart(len * 2, "0"));
   if (res.length !== len)
     throw new Error("number too large");
   return res;
 }
-function numberToBytesLE(n, len) {
-  return numberToBytesBE(n, len).reverse();
+function numberToBytesLE(n2, len) {
+  return numberToBytesBE(n2, len).reverse();
 }
 function copyBytes(bytes2) {
   return Uint8Array.from(bytes2);
@@ -41291,14 +41291,14 @@ function asciiToBytes(ascii) {
     return charCode;
   });
 }
-var isPosBig = (n) => typeof n === "bigint" && _0n <= n;
-function bitLen(n) {
+var isPosBig = (n2) => typeof n2 === "bigint" && _0n <= n2;
+function bitLen(n2) {
   let len;
-  for (len = 0; n > _0n; n >>= _1n, len += 1)
+  for (len = 0; n2 > _0n; n2 >>= _1n, len += 1)
     ;
   return len;
 }
-var bitMask = (n) => (_1n << BigInt(n)) - _1n;
+var bitMask = (n2) => (_1n << BigInt(n2)) - _1n;
 function validateObject(object2, fields = {}, optFields = {}) {
   if (!object2 || typeof object2 !== "object")
     throw new Error("expected valid options object");
@@ -41362,32 +41362,32 @@ function invert(number4, modulo) {
     const q = b / a;
     const r = b % a;
     const m = x - u * q;
-    const n = y - v * q;
-    b = a, a = r, x = u, y = v, u = m, v = n;
+    const n2 = y - v * q;
+    b = a, a = r, x = u, y = v, u = m, v = n2;
   }
   const gcd = b;
   if (gcd !== _1n2)
     throw new Error("invert: does not exist");
   return mod(x, modulo);
 }
-function assertIsSquare(Fp, root, n) {
-  if (!Fp.eql(Fp.sqr(root), n))
+function assertIsSquare(Fp, root, n2) {
+  if (!Fp.eql(Fp.sqr(root), n2))
     throw new Error("Cannot find square root");
 }
-function sqrt3mod4(Fp, n) {
+function sqrt3mod4(Fp, n2) {
   const p1div4 = (Fp.ORDER + _1n2) / _4n;
-  const root = Fp.pow(n, p1div4);
-  assertIsSquare(Fp, root, n);
+  const root = Fp.pow(n2, p1div4);
+  assertIsSquare(Fp, root, n2);
   return root;
 }
-function sqrt5mod8(Fp, n) {
+function sqrt5mod8(Fp, n2) {
   const p5div8 = (Fp.ORDER - _5n) / _8n;
-  const n2 = Fp.mul(n, _2n);
-  const v = Fp.pow(n2, p5div8);
-  const nv = Fp.mul(n, v);
+  const n22 = Fp.mul(n2, _2n);
+  const v = Fp.pow(n22, p5div8);
+  const nv = Fp.mul(n2, v);
   const i3 = Fp.mul(Fp.mul(nv, _2n), v);
   const root = Fp.mul(nv, Fp.sub(i3, Fp.ONE));
-  assertIsSquare(Fp, root, n);
+  assertIsSquare(Fp, root, n2);
   return root;
 }
 function sqrt9mod16(P2) {
@@ -41397,18 +41397,18 @@ function sqrt9mod16(P2) {
   const c2 = tn(Fp_, c1);
   const c3 = tn(Fp_, Fp_.neg(c1));
   const c4 = (P2 + _7n) / _16n;
-  return (Fp, n) => {
-    let tv1 = Fp.pow(n, c4);
+  return (Fp, n2) => {
+    let tv1 = Fp.pow(n2, c4);
     let tv2 = Fp.mul(tv1, c1);
     const tv3 = Fp.mul(tv1, c2);
     const tv4 = Fp.mul(tv1, c3);
-    const e1 = Fp.eql(Fp.sqr(tv2), n);
-    const e2 = Fp.eql(Fp.sqr(tv3), n);
+    const e1 = Fp.eql(Fp.sqr(tv2), n2);
+    const e2 = Fp.eql(Fp.sqr(tv3), n2);
     tv1 = Fp.cmov(tv1, tv2, e1);
     tv2 = Fp.cmov(tv4, tv3, e2);
-    const e3 = Fp.eql(Fp.sqr(tv2), n);
+    const e3 = Fp.eql(Fp.sqr(tv2), n2);
     const root = Fp.cmov(tv1, tv2, e3);
-    assertIsSquare(Fp, root, n);
+    assertIsSquare(Fp, root, n2);
     return root;
   };
 }
@@ -41431,15 +41431,15 @@ function tonelliShanks(P2) {
     return sqrt3mod4;
   let cc = _Fp.pow(Z, Q);
   const Q1div2 = (Q + _1n2) / _2n;
-  return function tonelliSlow(Fp, n) {
-    if (Fp.is0(n))
-      return n;
-    if (FpLegendre(Fp, n) !== 1)
+  return function tonelliSlow(Fp, n2) {
+    if (Fp.is0(n2))
+      return n2;
+    if (FpLegendre(Fp, n2) !== 1)
       throw new Error("Cannot find square root");
     let M = S;
     let c = Fp.mul(Fp.ONE, cc);
-    let t = Fp.pow(n, Q);
-    let R = Fp.pow(n, Q1div2);
+    let t = Fp.pow(n2, Q);
+    let R = Fp.pow(n2, Q1div2);
     while (!Fp.eql(t, Fp.ONE)) {
       if (Fp.is0(t))
         return Fp.ZERO;
@@ -41536,9 +41536,9 @@ function FpInvertBatch(Fp, nums, passZero = false) {
   }, invertedAcc);
   return inverted;
 }
-function FpLegendre(Fp, n) {
+function FpLegendre(Fp, n2) {
   const p1mod2 = (Fp.ORDER - _1n2) / _2n;
-  const powered = Fp.pow(n, p1mod2);
+  const powered = Fp.pow(n2, p1mod2);
   const yes2 = Fp.eql(powered, Fp.ONE);
   const zero = Fp.eql(powered, Fp.ZERO);
   const no = Fp.eql(powered, Fp.neg(Fp.ONE));
@@ -41546,10 +41546,10 @@ function FpLegendre(Fp, n) {
     throw new Error("invalid Legendre symbol result");
   return yes2 ? 1 : zero ? 0 : -1;
 }
-function nLength(n, nBitLength) {
+function nLength(n2, nBitLength) {
   if (nBitLength !== void 0)
     anumber(nBitLength);
-  const _nBitLength = nBitLength !== void 0 ? nBitLength : n.toString(2).length;
+  const _nBitLength = nBitLength !== void 0 ? nBitLength : n2.toString(2).length;
   const nByteLength = Math.ceil(_nBitLength / 8);
   return { nBitLength: _nBitLength, nByteLength };
 }
@@ -41738,10 +41738,10 @@ function calcWOpts(W2, scalarBits) {
   const shiftBy = BigInt(W2);
   return { windows, windowSize, mask, maxNumber, shiftBy };
 }
-function calcOffsets(n, window, wOpts) {
+function calcOffsets(n2, window, wOpts) {
   const { windowSize, mask, maxNumber, shiftBy } = wOpts;
-  let wbits = Number(n & mask);
-  let nextN = n >> shiftBy;
+  let wbits = Number(n2 & mask);
+  let nextN = n2 >> shiftBy;
   if (wbits > windowSize) {
     wbits -= maxNumber;
     nextN += _1n3;
@@ -41759,8 +41759,8 @@ var pointWindowSizes = /* @__PURE__ */ new WeakMap();
 function getW(P2) {
   return pointWindowSizes.get(P2) || 1;
 }
-function assert0(n) {
-  if (n !== _0n3)
+function assert0(n2) {
+  if (n2 !== _0n3)
     throw new Error("invalid wNAF");
 }
 var wNAF = class {
@@ -41776,13 +41776,13 @@ var wNAF = class {
     this.bits = bits;
   }
   // non-const time multiplication ladder
-  _unsafeLadder(elm, n, p = this.ZERO) {
+  _unsafeLadder(elm, n2, p = this.ZERO) {
     let d = elm;
-    while (n > _0n3) {
-      if (n & _1n3)
+    while (n2 > _0n3) {
+      if (n2 & _1n3)
         p = p.add(d);
       d = d.double();
-      n >>= _1n3;
+      n2 >>= _1n3;
     }
     return p;
   }
@@ -41820,22 +41820,22 @@ var wNAF = class {
    * https://github.com/paulmillr/noble-secp256k1/blob/47cb1669b6e506ad66b35fe7d76132ae97465da2/index.ts#L502-L541
    * @returns real and fake (for const-time) points
    */
-  wNAF(W2, precomputes, n) {
-    if (!this.Fn.isValid(n))
+  wNAF(W2, precomputes, n2) {
+    if (!this.Fn.isValid(n2))
       throw new Error("invalid scalar");
     let p = this.ZERO;
     let f2 = this.BASE;
     const wo = calcWOpts(W2, this.bits);
     for (let window = 0; window < wo.windows; window++) {
-      const { nextN, offset, isZero, isNeg, isNegF, offsetF } = calcOffsets(n, window, wo);
-      n = nextN;
+      const { nextN, offset, isZero, isNeg, isNegF, offsetF } = calcOffsets(n2, window, wo);
+      n2 = nextN;
       if (isZero) {
         f2 = f2.add(negateCt(isNegF, precomputes[offsetF]));
       } else {
         p = p.add(negateCt(isNeg, precomputes[offset]));
       }
     }
-    assert0(n);
+    assert0(n2);
     return { p, f: f2 };
   }
   /**
@@ -41843,13 +41843,13 @@ var wNAF = class {
    * @param acc accumulator point to add result of multiplication
    * @returns point
    */
-  wNAFUnsafe(W2, precomputes, n, acc = this.ZERO) {
+  wNAFUnsafe(W2, precomputes, n2, acc = this.ZERO) {
     const wo = calcWOpts(W2, this.bits);
     for (let window = 0; window < wo.windows; window++) {
-      if (n === _0n3)
+      if (n2 === _0n3)
         break;
-      const { nextN, offset, isZero, isNeg } = calcOffsets(n, window, wo);
-      n = nextN;
+      const { nextN, offset, isZero, isNeg } = calcOffsets(n2, window, wo);
+      n2 = nextN;
       if (isZero) {
         continue;
       } else {
@@ -41857,7 +41857,7 @@ var wNAF = class {
         acc = acc.add(isNeg ? item.negate() : item);
       }
     }
-    assert0(n);
+    assert0(n2);
     return acc;
   }
   getPrecomputes(W2, point, transform) {
@@ -41950,10 +41950,10 @@ function createKeygen(randomSecretKey, getPublicKey3) {
 // app/node_modules/nostr-tools/node_modules/@noble/curves/abstract/weierstrass.js
 /*! noble-curves - MIT License (c) 2022 Paul Miller (paulmillr.com) */
 var divNearest = (num3, den) => (num3 + (num3 >= 0 ? den : -den) / _2n2) / den;
-function _splitEndoScalar(k, basis, n) {
+function _splitEndoScalar(k, basis, n2) {
   const [[a1, b1], [a2, b2]] = basis;
-  const c1 = divNearest(b2 * k, n);
-  const c2 = divNearest(-b1 * k, n);
+  const c1 = divNearest(b2 * k, n2);
+  const c2 = divNearest(-b1 * k, n2);
   let k1 = k - c1 * a1 - c2 * a2;
   let k2 = -c1 * b1 - c2 * b2;
   const k1neg = k1 < _0n4;
@@ -41962,7 +41962,7 @@ function _splitEndoScalar(k, basis, n) {
     k1 = -k1;
   if (k2neg)
     k2 = -k2;
-  const MAX_NUM = bitMask(Math.ceil(bitLen(n) / 2)) + _1n4;
+  const MAX_NUM = bitMask(Math.ceil(bitLen(n2) / 2)) + _1n4;
   if (k1 < _0n4 || k1 >= MAX_NUM || k2 < _0n4 || k2 >= MAX_NUM) {
     throw new Error("splitScalar (endomorphism): failed, k=" + k);
   }
@@ -42062,10 +42062,10 @@ function weierstrass(params, extraOpts = {}) {
   const _27b2 = Fp.mul(Fp.sqr(CURVE2.b), BigInt(27));
   if (Fp.is0(Fp.add(_4a3, _27b2)))
     throw new Error("bad curve params: a or b");
-  function acoord(title, n, banZero = false) {
-    if (!Fp.isValid(n) || banZero && Fp.is0(n))
+  function acoord(title, n2, banZero = false) {
+    if (!Fp.isValid(n2) || banZero && Fp.is0(n2))
       throw new Error(`bad point coordinate ${title}`);
-    return n;
+    return n2;
   }
   function aprjpoint(other) {
     if (!(other instanceof Point2))
@@ -42312,7 +42312,7 @@ function weierstrass(params, extraOpts = {}) {
       if (!Fn.isValidNot0(scalar))
         throw new Error("invalid scalar: out of range");
       let point, fake;
-      const mul = (n) => wnaf.cached(this, n, (p) => normalizeZ(Point2, p));
+      const mul = (n2) => wnaf.cached(this, n2, (p) => normalizeZ(Point2, p));
       if (endo2) {
         const { k1neg, k1, k2neg, k2 } = splitEndoScalarN(scalar);
         const { p: k1p, f: k1f } = mul(k1);
@@ -43637,10 +43637,10 @@ var crv = (x) => mod2(mod2(x * x) * x + CURVE.b);
 var err = (m = "") => {
   throw new Error(m);
 };
-var big = (n) => typeof n === "bigint";
+var big = (n2) => typeof n2 === "bigint";
 var str = (s) => typeof s === "string";
-var fe = (n) => big(n) && 0n < n && n < P;
-var ge = (n) => big(n) && 0n < n && n < N;
+var fe = (n2) => big(n2) && 0n < n2 && n2 < P;
+var ge = (n2) => big(n2) && 0n < n2 && n2 < N;
 var isu8 = (a) => a instanceof Uint8Array || a != null && typeof a === "object" && a.constructor.name === "Uint8Array";
 var au8 = (a, l) => (
   // assert is Uint8Array (of specific length)
@@ -43754,16 +43754,16 @@ var Point = class _Point {
     Z3 = mod2(Z3 + t0);
     return new _Point(X3, Y3, Z3);
   }
-  mul(n, safe = true) {
-    if (!safe && n === 0n)
+  mul(n2, safe = true) {
+    if (!safe && n2 === 0n)
       return I;
-    if (!ge(n))
+    if (!ge(n2))
       err("invalid scalar");
     if (this.equals(G))
-      return wNAF2(n).p;
+      return wNAF2(n2).p;
     let p = I, f2 = G;
-    for (let d = this; n > 0n; d = d.double(), n >>= 1n) {
-      if (n & 1n)
+    for (let d = this; n2 > 0n; d = d.double(), n2 >>= 1n) {
+      if (n2 & 1n)
         p = p.add(d);
       else if (safe)
         f2 = f2.add(d);
@@ -43794,8 +43794,8 @@ var Point = class _Point {
       this
     ) : err("Point invalid: not on curve");
   }
-  multiply(n) {
-    return this.mul(n);
+  multiply(n2) {
+    return this.mul(n2);
   }
   // Aliases to compress code
   aff() {
@@ -43816,7 +43816,7 @@ var Point = class _Point {
 Point.BASE = new Point(Gx, Gy, 1n);
 Point.ZERO = new Point(0n, 1n, 0n);
 var { BASE: G, ZERO: I } = Point;
-var padh = (n, pad) => n.toString(16).padStart(pad, "0");
+var padh = (n2, pad) => n2.toString(16).padStart(pad, "0");
 var b2h = (b) => Array.from(b).map((e) => padh(e, 2)).join("");
 var h2b = (hex4) => {
   const l = hex4.length;
@@ -43854,26 +43854,26 @@ var inv = (num3, md = P) => {
   let a = mod2(num3, md), b = md, x = 0n, y = 1n, u = 1n, v = 0n;
   while (a !== 0n) {
     const q = b / a, r = b % a;
-    const m = x - u * q, n = y - v * q;
-    b = a, a = r, x = u, y = v, u = m, v = n;
+    const m = x - u * q, n2 = y - v * q;
+    b = a, a = r, x = u, y = v, u = m, v = n2;
   }
   return b === 1n ? mod2(x, md) : err("no inverse");
 };
-var sqrt = (n) => {
+var sqrt = (n2) => {
   let r = 1n;
-  for (let num3 = n, e = (P + 1n) / 4n; e > 0n; e >>= 1n) {
+  for (let num3 = n2, e = (P + 1n) / 4n; e > 0n; e >>= 1n) {
     if (e & 1n)
       r = r * num3 % P;
     num3 = num3 * num3 % P;
   }
-  return mod2(r * r) === n ? r : err("sqrt invalid");
+  return mod2(r * r) === n2 ? r : err("sqrt invalid");
 };
 var toPriv = (p) => {
   if (!big(p))
     p = b2n(toU8(p, fLen));
   return ge(p) ? p : err("private key out of range");
 };
-var moreThanHalfN = (n) => n > N >> 1n;
+var moreThanHalfN = (n2) => n2 > N >> 1n;
 var Signature = class _Signature {
   constructor(r, s, recovery) {
     this.r = r;
@@ -43999,11 +43999,11 @@ var precompute = () => {
   return points;
 };
 var Gpows = void 0;
-var wNAF2 = (n) => {
+var wNAF2 = (n2) => {
   const comp = Gpows || (Gpows = precompute());
   const neg = (cnd, p2) => {
-    let n2 = p2.negate();
-    return cnd ? n2 : p2;
+    let n3 = p2.negate();
+    return cnd ? n3 : p2;
   };
   let p = I, f2 = G;
   const windows = 1 + 256 / W;
@@ -44013,11 +44013,11 @@ var wNAF2 = (n) => {
   const shiftBy = BigInt(W);
   for (let w = 0; w < windows; w++) {
     const off = w * wsize;
-    let wbits = Number(n & mask);
-    n >>= shiftBy;
+    let wbits = Number(n2 & mask);
+    n2 >>= shiftBy;
     if (wbits > wsize) {
       wbits -= maxNum;
-      n += 1n;
+      n2 += 1n;
     }
     const off1 = off, off2 = off + Math.abs(wbits) - 1;
     const cnd1 = w % 2 !== 0, cnd2 = wbits < 0;
@@ -44130,7 +44130,7 @@ var ripemd160 = /* @__PURE__ */ wrapConstructor(() => new RIPEMD160());
 var MAGIC = "Bitcoin Signed Message:\n";
 var enc = new TextEncoder();
 function concat(...arrays) {
-  const total = arrays.reduce((n, a) => n + a.length, 0);
+  const total = arrays.reduce((n2, a) => n2 + a.length, 0);
   const out = new Uint8Array(total);
   let at = 0;
   for (const a of arrays) {
@@ -44139,10 +44139,10 @@ function concat(...arrays) {
   }
   return out;
 }
-function varint(n) {
-  if (n < 253) return new Uint8Array([n]);
-  if (n <= 65535) return new Uint8Array([253, n & 255, n >> 8 & 255]);
-  if (n <= 4294967295) return new Uint8Array([254, n & 255, n >> 8 & 255, n >> 16 & 255, n >> 24 & 255]);
+function varint(n2) {
+  if (n2 < 253) return new Uint8Array([n2]);
+  if (n2 <= 65535) return new Uint8Array([253, n2 & 255, n2 >> 8 & 255]);
+  if (n2 <= 4294967295) return new Uint8Array([254, n2 & 255, n2 >> 8 & 255, n2 >> 16 & 255, n2 >> 24 & 255]);
   throw new Error("message too long");
 }
 function messageHash(message) {
@@ -44214,7 +44214,30 @@ function canonicalAddress(address) {
   if (/^(bc|tb|bcrt)1/i.test(a) && (a === a.toUpperCase() || a === a.toLowerCase())) return a.toLowerCase();
   return a;
 }
-function verifyMembership({ address, signature: signature2, message, hrp = "bc" }) {
+var mostKept = 2e4;
+var worked = /* @__PURE__ */ new Map();
+var question = ({ address, signature: signature2, message, hrp = "bc" }) => JSON.stringify([hrp, String(address), String(signature2), String(message)]);
+function keepAnswer(key2, answer) {
+  if (worked.size >= mostKept) worked.clear();
+  worked.set(key2, answer);
+}
+function keepVerified(most) {
+  mostKept = most;
+}
+var isVerified = (q) => worked.has(question(q));
+function rememberVerified(list) {
+  for (const { q, answer } of list) keepAnswer(question(q), answer);
+}
+function verifyMembership(q) {
+  const key2 = question(q);
+  let answer = worked.get(key2);
+  if (!answer) {
+    answer = workOut(q);
+    keepAnswer(key2, answer);
+  }
+  return { ...answer };
+}
+function workOut({ address, signature: signature2, message, hrp = "bc" }) {
   let sig;
   try {
     sig = b64ToBytes(String(signature2).trim());
@@ -44254,9 +44277,9 @@ function verifyMembership({ address, signature: signature2, message, hrp = "bc" 
   return { valid: true, reason: "signature matches the address", derived };
 }
 function bytesToBigInt(bytes2) {
-  let n = 0n;
-  for (const b of bytes2) n = n << 8n | BigInt(b);
-  return n;
+  let n2 = 0n;
+  for (const b of bytes2) n2 = n2 << 8n | BigInt(b);
+  return n2;
 }
 
 // method/js/crowdlock.mjs
@@ -44470,12 +44493,12 @@ function isBytes3(a) {
   return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array" && "BYTES_PER_ELEMENT" in a && a.BYTES_PER_ELEMENT === 1;
 }
 var atitle = (title) => title ? `"${title}" ` : "";
-function anumber2(n, title = "") {
-  if (typeof n !== "number")
-    throw new TypeError(atitle(title) + "expected number, got " + typeof n);
-  if (!Number.isSafeInteger(n) || n < 0)
-    throw new RangeError(atitle(title) + "expected integer >= 0, got " + n);
-  return n;
+function anumber2(n2, title = "") {
+  if (typeof n2 !== "number")
+    throw new TypeError(atitle(title) + "expected number, got " + typeof n2);
+  if (!Number.isSafeInteger(n2) || n2 < 0)
+    throw new RangeError(atitle(title) + "expected integer >= 0, got " + n2);
+  return n2;
 }
 function abytes2(value2, length3, title = "") {
   if (isBytes3(value2) && (length3 === void 0 || value2.length === length3))
@@ -44739,10 +44762,10 @@ function pbkdf2(hash, password, salt, opts) {
 // app/node_modules/@noble/hashes/_u64.js
 var U32_MASK64 = /* @__PURE__ */ (() => BigInt(2 ** 32 - 1))();
 var _32n = /* @__PURE__ */ BigInt(32);
-function fromBig(n, le = false) {
+function fromBig(n2, le = false) {
   if (le)
-    return { h: Number(n & U32_MASK64), l: Number(n >> _32n & U32_MASK64) };
-  return { h: Number(n >> _32n & U32_MASK64) | 0, l: Number(n & U32_MASK64) | 0 };
+    return { h: Number(n2 & U32_MASK64), l: Number(n2 >> _32n & U32_MASK64) };
+  return { h: Number(n2 >> _32n & U32_MASK64) | 0, l: Number(n2 & U32_MASK64) | 0 };
 }
 function split(lst, le = false) {
   const len = lst.length;
@@ -44754,11 +44777,11 @@ function split(lst, le = false) {
   }
   return [Ah, Al];
 }
-var fromNumH = (n) => n / 2 ** 32 | 0;
-var fromNumL = (n) => n >>> 0;
-function setU64FromNum(view, byteOffset, n, isLE2) {
-  const h = fromNumH(n);
-  const l = fromNumL(n);
+var fromNumH = (n2) => n2 / 2 ** 32 | 0;
+var fromNumL = (n2) => n2 >>> 0;
+function setU64FromNum(view, byteOffset, n2, isLE2) {
+  const h = fromNumH(n2);
+  const l = fromNumL(n2);
   view.setUint32(byteOffset, isLE2 ? l : h, isLE2);
   view.setUint32(byteOffset + 4, isLE2 ? h : l, isLE2);
 }
@@ -45151,7 +45174,7 @@ var K512 = /* @__PURE__ */ (() => split([
   "0x597f299cfc657e2a",
   "0x5fcb6fab3ad6faec",
   "0x6c44198c4a475817"
-].map((n) => BigInt(n))))();
+].map((n2) => BigInt(n2))))();
 var SHA512_Kh = /* @__PURE__ */ (() => K512[0])();
 var SHA512_Kl = /* @__PURE__ */ (() => K512[1])();
 var SHA512_W_H = /* @__PURE__ */ new Uint32Array(80);
@@ -49250,8 +49273,8 @@ function value(f2) {
 // app/node_modules/bitcoinjs-lib/src/esm/payments/p2ms.js
 var OPS2 = OPS;
 var OP_INT_BASE2 = OPS2.OP_RESERVED;
-function encodeSmallOrScriptNum(n) {
-  return n <= 16 ? OP_INT_BASE2 + n : encode3(n);
+function encodeSmallOrScriptNum(n2) {
+  return n2 <= 16 ? OP_INT_BASE2 + n2 : encode3(n2);
 }
 function decodeSmallOrScriptNum(chunk) {
   if (typeof chunk === "number") {
@@ -51195,43 +51218,43 @@ __export(esm_exports, {
   encodingLength: () => encodingLength2
 });
 init_mjs();
-var checkUInt64 = (n) => {
-  if (n < 0 || n > 0xffffffffffffffffn) {
+var checkUInt64 = (n2) => {
+  if (n2 < 0 || n2 > 0xffffffffffffffffn) {
     throw new RangeError("value out of range");
   }
 };
-function checkUInt53(n) {
-  if (n < 0 || n > Number.MAX_SAFE_INTEGER || n % 1 !== 0)
+function checkUInt53(n2) {
+  if (n2 < 0 || n2 > Number.MAX_SAFE_INTEGER || n2 % 1 !== 0)
     throw new RangeError("value out of range");
 }
-function checkUint53OrUint64(n) {
-  if (typeof n === "number")
-    checkUInt53(n);
+function checkUint53OrUint64(n2) {
+  if (typeof n2 === "number")
+    checkUInt53(n2);
   else
-    checkUInt64(n);
+    checkUInt64(n2);
 }
-function encode5(n, buffer, offset) {
-  checkUint53OrUint64(n);
+function encode5(n2, buffer, offset) {
+  checkUint53OrUint64(n2);
   if (offset === void 0)
     offset = 0;
   if (buffer === void 0) {
-    buffer = new Uint8Array(encodingLength2(n));
+    buffer = new Uint8Array(encodingLength2(n2));
   }
   let bytes2 = 0;
-  if (n < 253) {
-    buffer.set([Number(n)], offset);
+  if (n2 < 253) {
+    buffer.set([Number(n2)], offset);
     bytes2 = 1;
-  } else if (n <= 65535) {
+  } else if (n2 <= 65535) {
     buffer.set([253], offset);
-    writeUInt16(buffer, offset + 1, Number(n), "LE");
+    writeUInt16(buffer, offset + 1, Number(n2), "LE");
     bytes2 = 3;
-  } else if (n <= 4294967295) {
+  } else if (n2 <= 4294967295) {
     buffer.set([254], offset);
-    writeUInt32(buffer, offset + 1, Number(n), "LE");
+    writeUInt32(buffer, offset + 1, Number(n2), "LE");
     bytes2 = 5;
   } else {
     buffer.set([255], offset);
-    writeUInt64(buffer, offset + 1, BigInt(n), "LE");
+    writeUInt64(buffer, offset + 1, BigInt(n2), "LE");
     bytes2 = 9;
   }
   return { buffer, bytes: bytes2 };
@@ -51263,9 +51286,9 @@ function decode5(buffer, offset) {
     return { numberValue: number4 <= Number.MAX_SAFE_INTEGER ? Number(number4) : null, bigintValue: number4, bytes: 9 };
   }
 }
-function encodingLength2(n) {
-  checkUint53OrUint64(n);
-  return n < 253 ? 1 : n <= 65535 ? 3 : n <= 4294967295 ? 5 : 9;
+function encodingLength2(n2) {
+  checkUint53OrUint64(n2);
+  return n2 < 253 ? 1 : n2 <= 65535 ? 3 : n2 <= 4294967295 ? 5 : 9;
 }
 
 // app/node_modules/bitcoinjs-lib/src/esm/bufferutils.js
@@ -51384,9 +51407,9 @@ var BufferReader = class {
     this.offset += bytes2;
     return bigintValue;
   }
-  readSlice(n) {
-    verifuint(n, MAX_JS_NUMBER);
-    const num3 = Number(n);
+  readSlice(n2) {
+    verifuint(n2, MAX_JS_NUMBER);
+    const num3 = Number(n2);
     if (this.buffer.length < this.offset + num3) {
       throw new Error("Cannot read slice out of bounds");
     }
@@ -52395,7 +52418,7 @@ __export(globalXpub_exports, {
   expected: () => expected
 });
 init_mjs4();
-var range = (n) => [...Array(n).keys()];
+var range = (n2) => [...Array(n2).keys()];
 function decode6(keyVal) {
   if (keyVal.key[0] !== GlobalTypes.GLOBAL_XPUB) {
     throw new Error(
@@ -52980,7 +53003,7 @@ function canAdd9(currentData, newData) {
 
 // app/node_modules/bip174/src/esm/lib/converter/shared/bip32Derivation.js
 init_mjs4();
-var range2 = (n) => [...Array(n).keys()];
+var range2 = (n2) => [...Array(n2).keys()];
 var isValidDERKey = (pubkey) => pubkey.length === 33 && [2, 3].includes(pubkey[0]) || pubkey.length === 65 && 4 === pubkey[0];
 function makeConverter(TYPE_BYTE, isValidPubkey = isValidDERKey) {
   function decode19(keyVal) {
@@ -53378,9 +53401,9 @@ function hrpFor(network) {
   return { mainnet: "bc", testnet4: "tb", signet: "tb", regtest: "bcrt" }[network] ?? null;
 }
 var hexToBytes4 = (h) => Uint8Array.from(h.match(/../g).map((x) => parseInt(x, 16)));
-function scriptNumber(n) {
+function scriptNumber(n2) {
   const out = [];
-  let v = n;
+  let v = n2;
   while (v > 0) {
     out.push(v & 255);
     v = Math.floor(v / 256);
@@ -53415,10 +53438,25 @@ function lockAddress(terms, hrp = "bc") {
   return encodeP2WPKH(sha2562(lockScript(terms)), hrp);
 }
 var KEY = /^0[23][0-9a-f]{64}$/;
+var places = /* @__PURE__ */ new WeakMap();
+var SHORT = 500;
+var spelt = (x) => String(x?.address ?? "").toLowerCase();
+function listedAt(list, address) {
+  const a = String(address ?? "").toLowerCase();
+  if (!Array.isArray(list)) return void 0;
+  if (list.length < SHORT) return list.find((x) => spelt(x) === a);
+  let p = places.get(list);
+  if (!p || p.n !== list.length) {
+    p = { n: list.length, at: /* @__PURE__ */ new Map() };
+    for (const x of list) if (!p.at.has(spelt(x))) p.at.set(spelt(x), x);
+    places.set(list, p);
+  }
+  return p.at.get(a);
+}
 var checkedSignatures = /* @__PURE__ */ new Map();
 function hasSignedVerified(address, version2, { crowdlock, register, hrp }) {
   const a = String(address ?? "").toLowerCase();
-  const m = (register?.members ?? []).find((x) => String(x?.address ?? "").toLowerCase() === a);
+  const m = listedAt(register?.members, a);
   if (!m || !crowdlock?.declaration || !Number.isInteger(version2)) return false;
   const joined = joinedVersion(crowdlock, m);
   const sig = version2 === joined ? m.signature : Array.isArray(m.also_signed) ? m.also_signed.find((x) => x?.version === version2)?.signature : null;
@@ -53443,7 +53481,7 @@ function hasSignedVerified(address, version2, { crowdlock, register, hrp }) {
 }
 function isSignedMember(address, { crowdlock, register, hrp }) {
   const a = String(address ?? "").toLowerCase();
-  const m = (register?.members ?? []).find((x) => String(x?.address ?? "").toLowerCase() === a);
+  const m = listedAt(register?.members, a);
   if (!m || !crowdlock?.declaration) return false;
   let statement;
   try {
@@ -53798,6 +53836,73 @@ function nextDestination(file, { address, text, now = /* @__PURE__ */ new Date()
 }
 var PROPOSAL_TAG = "y";
 var RECORD_KIND = 3713;
+var TX64 = /^[A-Za-z0-9+/]+={0,2}$/;
+var toHex6 = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+function scriptSpent(b) {
+  let i3 = 0;
+  const count = () => {
+    const n2 = b[i3++];
+    if (n2 < 253) return n2;
+    if (n2 !== 253) throw new Error("too long");
+    i3 += 2;
+    return b[i3 - 2] | b[i3 - 1] << 8;
+  };
+  const skip = (n2) => {
+    i3 += n2;
+    if (i3 > b.length) throw new Error("cut short");
+  };
+  try {
+    skip(4);
+    if (b[i3++] !== 0 || b[i3++] !== 1 || count() !== 1) return null;
+    skip(36);
+    skip(count());
+    skip(4);
+    for (let n2 = count(); n2 > 0; n2--) {
+      skip(8);
+      skip(count());
+    }
+    let script = null;
+    for (let n2 = count(); n2 > 0; n2--) {
+      const size = count();
+      script = b.slice(i3, i3 + size);
+      skip(size);
+    }
+    return script && i3 + 4 === b.length ? script : null;
+  } catch {
+    return null;
+  }
+}
+function lockSpent(bytes2, hrp) {
+  const s = scriptSpent(bytes2);
+  if (!s || s.length < 75) return null;
+  const n2 = s[36], date2 = n2 > 80 && n2 <= 96 ? [n2 - 80] : n2 >= 1 && n2 <= 5 ? [...s.slice(37, 37 + n2)] : null;
+  if (!date2) return null;
+  const locktime = date2.reduce((sum, x, k) => sum + x * 256 ** k, 0), at = s.length - 35;
+  const terms = { ownerPubkey: toHex6(s.slice(1, 34)), cosignerPubkey: toHex6(s.slice(at, at + 33)), locktime };
+  try {
+    return { address: lockAddress(terms, hrp), owner_pubkey: terms.ownerPubkey, cosigner_pubkey: terms.cosignerPubkey, locktime };
+  } catch {
+    return null;
+  }
+}
+function fromSmall(c, proposal, hrp) {
+  if (typeof c.tx64 !== "string" || !TX64.test(c.tx64)) return null;
+  let bytes2;
+  try {
+    bytes2 = Uint8Array.from(atob(c.tx64), (x) => x.charCodeAt(0));
+  } catch {
+    return null;
+  }
+  const lock2 = lockSpent(bytes2, hrp);
+  return lock2 && cleanRecord({ proposal, lock: lock2, tx: toHex6(bytes2), ...c.remainder ? { remainder: c.remainder } : {} });
+}
+function toSmall(record2) {
+  const clean6 = cleanRecord(record2);
+  if (!clean6 || !/^([0-9a-f]{2})+$/.test(clean6.tx)) return null;
+  const small = { type: "commitment", tx64: btoa(clean6.tx.match(/../g).map((x) => String.fromCharCode(parseInt(x, 16))).join("")), ...clean6.remainder ? { remainder: clean6.remainder } : {} };
+  const back = fromSmall(small, clean6.proposal, clean6.lock.address.slice(0, clean6.lock.address.lastIndexOf("1")));
+  return JSON.stringify(back) === JSON.stringify(clean6) ? small : null;
+}
 function commitmentEventTemplate({ type, proposal, record: record2, tx, notice }, fingerprint, createdAt) {
   if (type !== "commitment" && type !== "completed" && type !== "notice") throw new Error("type must be commitment, completed or notice");
   if (!HEX64.test(proposal)) throw new Error("not a proposal's hash");
@@ -53805,10 +53910,10 @@ function commitmentEventTemplate({ type, proposal, record: record2, tx, notice }
     kind: RECORD_KIND,
     created_at: createdAt,
     tags: [["x", fingerprint], [PROPOSAL_TAG, proposal], ["t", "crowdlock"]],
-    content: JSON.stringify(type === "commitment" ? { crowdlock: fingerprint, type, proposal, record: record2 } : type === "completed" ? { crowdlock: fingerprint, type, proposal, tx } : { crowdlock: fingerprint, type, proposal, notice })
+    content: JSON.stringify(type === "commitment" ? (record2?.proposal === proposal ? toSmall(record2) : null) ?? { crowdlock: fingerprint, type, proposal, record: record2 } : type === "completed" ? { crowdlock: fingerprint, type, proposal, tx } : { crowdlock: fingerprint, type, proposal, notice })
   };
 }
-function commitmentFromEvent(event, fingerprint, proposal) {
+function commitmentFromEvent(event, fingerprint, proposal, hrp = "bc") {
   if (!event || event.kind !== RECORD_KIND || typeof event.content !== "string" || event.content.length > 8e3) return null;
   const tags = Array.isArray(event.tags) ? event.tags : [];
   if (!tags.some((t) => t[0] === "x" && t[1] === fingerprint) || !tags.some((t) => t[0] === PROPOSAL_TAG && t[1] === proposal)) return null;
@@ -53817,6 +53922,10 @@ function commitmentFromEvent(event, fingerprint, proposal) {
     c = JSON.parse(event.content);
   } catch {
     return null;
+  }
+  if (c?.type === "commitment" && c.tx64 !== void 0) {
+    const record2 = fromSmall(c, proposal, hrp);
+    return record2 && { type: "commitment", record: record2, at: event.created_at };
   }
   if (!c || c.crowdlock !== fingerprint || c.proposal !== proposal) return null;
   if (c.type === "commitment" && c.record?.proposal === proposal && typeof c.record?.tx === "string") return { type: "commitment", record: c.record, at: event.created_at };
@@ -53873,7 +53982,7 @@ function commitmentEligible(record2, { crowdlock, register, proposal, hrp = hrpF
   const no = (reason) => ({ ok: false, reason });
   const L = record2?.lock;
   if (!L || typeof L.address !== "string") return no("it names no lock");
-  const on = (register?.locks ?? []).find((l) => String(l.address).toLowerCase() === L.address.toLowerCase());
+  const on = listedAt(register?.locks, L.address);
   if (!on) return no("its lock is not on this Crowdlock's register");
   if (on.owner_pubkey !== L.owner_pubkey || on.cosigner_pubkey !== L.cosigner_pubkey || on.locktime !== L.locktime) return no("its lock's terms are not the register's");
   const g = lockIsGenuine(on, { crowdlock, register, hrp });
@@ -53888,9 +53997,9 @@ function noticeStatement(hash) {
   if (!HEX64.test(hash)) throw new Error("not a proposal's hash");
   return `I declare proposal ${hash} dead: it did not reach its target, and I will complete none of its commitments.`;
 }
-function noticeIsGenuine(notice, { crowdlock, hash, hrp, addressOf }) {
+function noticeIsGenuine(notice, { crowdlock, hash, hrp, addressOf: addressOf2 }) {
   const keys = crowdlock.cosigner_keys ?? [];
-  if (!keys.length || notice?.address !== addressOf(keys[keys.length - 1], hrp)) return { ok: false, reason: "it is not signed by this Crowdlock's current co-signer key" };
+  if (!keys.length || notice?.address !== addressOf2(keys[keys.length - 1], hrp)) return { ok: false, reason: "it is not signed by this Crowdlock's current co-signer key" };
   const r = verifyMembership({ address: notice.address, signature: notice.signature, message: noticeStatement(hash), hrp });
   return r.valid ? { ok: true, reason: "" } : { ok: false, reason: `its signature does not verify \u2014 ${r.reason}` };
 }
@@ -53921,7 +54030,7 @@ function toBase646(bytes2) {
 function fromHex6(hex4) {
   return Uint8Array.from(hex4.match(/../g).map((x) => parseInt(x, 16)));
 }
-function toHex6(bytes2) {
+function toHex7(bytes2) {
   let s = "";
   for (const b of bytes2) s += b.toString(16).padStart(2, "0");
   return s;
@@ -53954,7 +54063,7 @@ function accountFromWords(text, network = "mainnet") {
   return {
     network: net,
     path: `m${originPath}${keyPath}`,
-    publicKey: toHex6(root.derivePath(`m${originPath}${keyPath}`).publicKey),
+    publicKey: toHex7(root.derivePath(`m${originPath}${keyPath}`).publicKey),
     address: output2.getAddress(),
     keyExpression: keyExpression2,
     /** For signing. The library finds the right key from the path above. */
@@ -53972,7 +54081,7 @@ function cosignerKeyFromWords(text) {
   const root = import_descriptors2.BIP32.fromSeed(mnemonicToSeedSync(words), import_descriptors2.networks.bitcoin);
   return {
     path: COSIGNER_PATH,
-    publicKey: toHex6(root.derivePath(COSIGNER_PATH).publicKey),
+    publicKey: toHex7(root.derivePath(COSIGNER_PATH).publicKey),
     xpub: root.derivePath(COSIGNER_ACCOUNT_PATH).neutered().toBase58()
   };
 }
@@ -53990,7 +54099,7 @@ function readXpub(text) {
 function keyFromXpub(text) {
   const x = readXpub(text);
   if (!x || x.node.isPrivate?.() || x.node.privateKey) return null;
-  return toHex6(x.node.derive(0).derive(0).publicKey);
+  return toHex7(x.node.derive(0).derive(0).publicKey);
 }
 function xpubForNetwork(text, network) {
   const x = readXpub(text);
@@ -54196,13 +54305,13 @@ async function buildSend({ account, chain, to, amount, feeRate, policies = [] })
   const coins = worthSpending(everyCoin, account.output.inputWeight(true, "DANGEROUSLY_USE_FAKE_SIGNATURES"), feeRate);
   if (coins.length === 0) throw new Error(TOO_SMALL);
   const inputTotal = coins.reduce((s, c) => s + BigInt(c.value), 0n);
-  const sendAll = amount === "all";
-  if (!sendAll && (typeof amount !== "bigint" || amount <= 0n)) throw new Error("amount must be a positive number of sats");
+  const sendAll2 = amount === "all";
+  if (!sendAll2 && (typeof amount !== "bigint" || amount <= 0n)) throw new Error("amount must be a positive number of sats");
   const inWeight = account.output.inputWeight(true, "DANGEROUSLY_USE_FAKE_SIGNATURES");
   const weightOf = (withChange) => 44 + coins.length * inWeight + dest.outputWeight() + (withChange ? account.output.outputWeight() : 0);
   const feeFor = (withChange) => BigInt(Math.ceil(weightOf(withChange) / 4 * feeRate));
   let sent, change, fee;
-  if (sendAll) {
+  if (sendAll2) {
     fee = feeFor(false);
     sent = inputTotal - fee;
     change = 0n;
@@ -54238,10 +54347,10 @@ async function buildStamp({ account, chain, script, feeRate }) {
   const all = (await chain.utxos(account.address)).filter((c) => c.confirmed).sort((a, b) => b.value - a.value);
   if (all.length === 0) throw new Error("this wallet has no confirmed bitcoin to pay the stamp's network fee");
   const inWeight = account.output.inputWeight(true, "DANGEROUSLY_USE_FAKE_SIGNATURES");
-  const feeFor = (n) => BigInt(Math.ceil((44 + n * inWeight + (8 + 1 + 34) * 4 + account.output.outputWeight()) / 4 * feeRate));
+  const feeFor = (n2) => BigInt(Math.ceil((44 + n2 * inWeight + (8 + 1 + 34) * 4 + account.output.outputWeight()) / 4 * feeRate));
   const coins = BigInt(all[0].value) - feeFor(1) >= DUST_SATS ? [all[0]] : all;
   const fee = feeFor(coins.length);
-  const change = coins.reduce((n, c) => n + BigInt(c.value), 0n) - fee;
+  const change = coins.reduce((n2, c) => n2 + BigInt(c.value), 0n) - fee;
   if (change < DUST_SATS) throw new Error("there isn't enough bitcoin in this wallet to pay the stamp's network fee");
   if (fee > 100000n) throw new Error("the stamp's network fee would be over 100,000 sats \u2014 refusing");
   const psbt = new import_descriptors4.Psbt({ network: net });
@@ -54448,8 +54557,8 @@ function isListedDestination(address, destinations, { crowdlock = null, stamps =
   })) return false;
   const stamped = stampedAt(added, stamps?.[added.stamp] ?? null);
   if (!stamped.ok || !approvalIsValid(added, { ...rules2, at: stamped.at }).ok) return false;
-  const wait2 = Number.isInteger(crowdlock.destination_wait_days) ? crowdlock.destination_wait_days : 0;
-  return at - stamped.at >= wait2 * 86400;
+  const wait3 = Number.isInteger(crowdlock.destination_wait_days) ? crowdlock.destination_wait_days : 0;
+  return at - stamped.at >= wait3 * 86400;
 }
 function staysLocked(address, lock2, { crowdlock, register, hrp }) {
   const a = String(address ?? "").toLowerCase();
@@ -54498,11 +54607,11 @@ function earlyReleases(lock2, txs, context = {}, now = Math.floor(Date.now() / 1
     const accounted = (o) => holdsNothing(o) || !!o?.scriptpubkey_address && isListedDestination(o.scriptpubkey_address, destinations, { crowdlock, stamps, at, hrp }) || staysLocked(o?.scriptpubkey_address, lock2, { crowdlock, register, hrp });
     const ins = Array.isArray(tx.vin) ? tx.vin : [];
     const outs = Array.isArray(tx.vout) ? tx.vout : [];
-    const spent = ins.reduce((n, v) => n + (Number(v?.prevout?.value) || 0), 0);
-    const fromHere = ins.reduce((n, v) => n + (String(v?.prevout?.scriptpubkey_address ?? "").toLowerCase() === address ? Number(v?.prevout?.value) || 0 : 0), 0);
-    const paid = outs.reduce((n, o) => n + (Number(o?.value) || 0), 0);
+    const spent = ins.reduce((n2, v) => n2 + (Number(v?.prevout?.value) || 0), 0);
+    const fromHere = ins.reduce((n2, v) => n2 + (String(v?.prevout?.scriptpubkey_address ?? "").toLowerCase() === address ? Number(v?.prevout?.value) || 0 : 0), 0);
+    const paid = outs.reduce((n2, o) => n2 + (Number(o?.value) || 0), 0);
     const markers = outs.filter(holdsNothing).length;
-    const toDestinations = outs.reduce((n, o) => n + (o?.scriptpubkey_address && isListedDestination(o.scriptpubkey_address, destinations, { crowdlock, stamps, at, hrp }) ? Number(o?.value) || 0 : 0), 0);
+    const toDestinations = outs.reduce((n2, o) => n2 + (o?.scriptpubkey_address && isListedDestination(o.scriptpubkey_address, destinations, { crowdlock, stamps, at, hrp }) ? Number(o?.value) || 0 : 0), 0);
     if (toDestinations === 0 && !ins.some((v) => String(v?.prevout?.scriptpubkey_address ?? "").toLowerCase() === address) && outs.some((o) => String(o?.scriptpubkey_address ?? "").toLowerCase() === address) && ins.length > 0 && ins.every((v) => staysLocked(v?.prevout?.scriptpubkey_address, { ...lock2, locktime: 0 }, { crowdlock, register, hrp }))) {
       movedAsFees += Math.max(0, spent - paid);
     }
@@ -54598,8 +54707,8 @@ function coinsFromHistory(address, txs) {
   const made = [];
   for (const tx of Array.isArray(txs) ? txs : []) {
     for (const v of tx?.vin ?? []) if (at(v?.prevout?.scriptpubkey_address)) spent.add(`${v.txid}:${v.vout}`);
-    (tx?.vout ?? []).forEach((o, n) => {
-      if (at(o?.scriptpubkey_address)) made.push({ txid: tx.txid, vout: n, value: o.value, confirmed: !!tx.status?.confirmed, at: tx.status?.confirmed ? tx.status.block_time ?? null : null });
+    (tx?.vout ?? []).forEach((o, n2) => {
+      if (at(o?.scriptpubkey_address)) made.push({ txid: tx.txid, vout: n2, value: o.value, confirmed: !!tx.status?.confirmed, at: tx.status?.confirmed ? tx.status.block_time ?? null : null });
     });
   }
   return made.filter((c) => !spent.has(`${c.txid}:${c.vout}`));
@@ -54692,7 +54801,7 @@ async function buildCommitment({ account, chain, lock: lock2, coin, proposalHash
   if ((psbt.txInputs[0].sequence & 2147483648) === 0) throw new Error("a commitment's input must set no waiting period \u2014 refusing");
   await signWith(account, psbt, [{ descriptor, name: lockPolicyName(lock2.locktime) }]);
   const sigs = psbt.data.inputs[0].partialSig ?? [];
-  const mine2 = sigs.find((p) => toHex6(p.pubkey) === account.publicKey);
+  const mine2 = sigs.find((p) => toHex7(p.pubkey) === account.publicKey);
   if (!mine2 || sigs.length !== 1) throw new Error("the wallet did not sign this commitment as expected \u2014 refusing");
   const witnessScript = out.getWitnessScript();
   if (!witnessScript) throw new Error("the lock's script is missing \u2014 refusing");
@@ -54742,15 +54851,14 @@ async function checkCommitment({ record: record2, crowdlock, proposal, destinati
   if (w.length !== 4) return fail(`witness has ${w.length} items, the purchase branch has 4`);
   if (w[0].length !== 0) return fail("the co-signer's slot is not empty \u2014 this is a completed spend, not a commitment");
   if (w[1].length !== 0) return fail("branch selector is not empty, so this takes the going-home branch");
-  if (toHex6(w[3]) !== toHex6(script)) return fail("witness script is not the lock's script");
-  const txid = toHex6(Uint8Array.from(tx.ins[0].hash).reverse());
+  if (toHex7(w[3]) !== toHex7(script)) return fail("witness script is not the lock's script");
+  const txid = toHex7(Uint8Array.from(tx.ins[0].hash).reverse());
   const coin = (await chain.utxos(L.address)).find((u) => u.txid === txid && u.vout === tx.ins[0].index);
   let value2 = coin ? BigInt(coin.value) : null;
   if (value2 === null) {
     try {
-      const src = Transaction.fromHex(String(await chain.txHex(txid)).trim());
-      const spent = src.getId() === txid ? src.outs[tx.ins[0].index] : null;
-      if (spent && toHex6(spent.script) !== toHex6(lockOutputScript(script))) return fail("the coin it spends was never a coin of the lock it names, so this is not a spend of that lock");
+      const spent = await coinOnce(chain, txid, tx.ins[0].index);
+      if (spent && toHex7(spent.script) !== toHex7(lockOutputScript(script))) return fail("the coin it spends was never a coin of the lock it names, so this is not a spend of that lock");
       if (spent) value2 = BigInt(spent.value);
     } catch {
     }
@@ -54772,7 +54880,7 @@ async function checkCommitment({ record: record2, crowdlock, proposal, destinati
   if ((tx.ins[0].sequence & 2147483648) === 0) return fail("its sequence number sets a waiting period before it could be mined \u2014 it must set none");
   if (tx.outs.length < 2 || tx.outs.length > 3) return fail(`${tx.outs.length} outputs, must be 2 or 3`);
   const marker = tx.outs[tx.outs.length - 1];
-  if (toHex6(marker.script) !== toHex6(proposalMarker(proposal.hash)) || BigInt(marker.value) !== 0n) {
+  if (toHex7(marker.script) !== toHex7(proposalMarker(proposal.hash)) || BigInt(marker.value) !== 0n) {
     return fail("the payment does not name this proposal inside it \u2014 it could have been signed for another");
   }
   let out0;
@@ -54832,7 +54940,7 @@ async function checkCommitment({ record: record2, crowdlock, proposal, destinati
     }
     if (maturing) return fail("the coin it spends is a new block's reward, which can't be spent until 100 blocks have followed it");
   }
-  const fee = coin.value - tx.outs.reduce((n, o) => n + Number(o.value), 0);
+  const fee = coin.value - tx.outs.reduce((n2, o) => n2 + Number(o.value), 0);
   if (fee < 0) return fail("outputs exceed the input");
   const feeLimit = Math.min(crowdlock.max_commitment_fee, 0.05);
   if (fee > committedSats * feeLimit) {
@@ -54850,7 +54958,7 @@ async function signedByOwners({ records, chain, network, time = SIGNATURE_TIME, 
   const no = (reason) => ({ ok: false, reason });
   const low = (x) => String(x ?? "").toLowerCase();
   const started = Date.now();
-  let worked = 0;
+  let worked2 = 0;
   const answers = new Array(records.length);
   const byLock = /* @__PURE__ */ new Map();
   records.forEach((r, i3) => {
@@ -54869,12 +54977,12 @@ async function signedByOwners({ records, chain, network, time = SIGNATURE_TIME, 
         return;
       }
       const w = tx.ins[0].witness;
-      if (w.length !== 4 || w[0].length !== 0 || w[1].length !== 0 || toHex6(w[3]) !== toHex6(script)) {
+      if (w.length !== 4 || w[0].length !== 0 || w[1].length !== 0 || toHex7(w[3]) !== toHex7(script)) {
         answers[i3] = no("it is not a commitment from the lock it names");
         return;
       }
       const last = tx.outs[tx.outs.length - 1];
-      if (tx.outs.length < 2 || tx.outs.length > 3 || toHex6(last.script) !== toHex6(proposalMarker(r.proposal)) || BigInt(last.value) !== 0n) {
+      if (tx.outs.length < 2 || tx.outs.length > 3 || toHex7(last.script) !== toHex7(proposalMarker(r.proposal)) || BigInt(last.value) !== 0n) {
         answers[i3] = no("its payment does not name this proposal inside it");
         return;
       }
@@ -54886,13 +54994,13 @@ async function signedByOwners({ records, chain, network, time = SIGNATURE_TIME, 
           back = address_exports.toOutputScript(lockAddress({ ownerPubkey: R.owner_pubkey, cosignerPubkey: R.cosigner_pubkey, locktime: R.locktime }, net.bech32), net);
         } catch {
         }
-        if (!back || toHex6(back) !== toHex6(tx.outs[1].script)) {
+        if (!back || toHex7(back) !== toHex7(tx.outs[1].script)) {
           answers[i3] = no("its payment does not return the remainder to the lock the record names");
           return;
         }
         record2.remainder = R;
       }
-      const coin = `${toHex6(Uint8Array.from(tx.ins[0].hash).reverse())}:${tx.ins[0].index}`;
+      const coin = `${toHex7(Uint8Array.from(tx.ins[0].hash).reverse())}:${tx.ins[0].index}`;
       if (!byLock.has(L.address)) byLock.set(L.address, []);
       byLock.get(L.address).push({ i: i3, tx, script, coin, record: record2, sig: w[2] });
     } catch {
@@ -54905,8 +55013,8 @@ async function signedByOwners({ records, chain, network, time = SIGNATURE_TIME, 
       values = new Map((await chain.utxos(address)).map((u) => [`${u.txid}:${u.vout}`, u.value]));
       if (list.some((x) => !values.has(x.coin))) {
         const h = await readHistory(() => chain.txs(address), (last) => chain.txsAfter(address, last));
-        for (const t of h.txs) (t.vout ?? []).forEach((o, n) => {
-          if (String(o?.scriptpubkey_address ?? "").toLowerCase() === address.toLowerCase()) values.set(`${t.txid}:${n}`, o.value);
+        for (const t of h.txs) (t.vout ?? []).forEach((o, n2) => {
+          if (String(o?.scriptpubkey_address ?? "").toLowerCase() === address.toLowerCase()) values.set(`${t.txid}:${n2}`, o.value);
         });
       }
     } catch (e) {
@@ -54922,11 +55030,11 @@ async function signedByOwners({ records, chain, network, time = SIGNATURE_TIME, 
       const key2 = `${x.record.tx} ${address} ${value2}`;
       let ok = known.get(key2);
       if (ok === void 0) {
-        if (worked > 0 && Date.now() - started > time) {
+        if (worked2 > 0 && Date.now() - started > time) {
           answers[x.i] = { unknown: true, reason: "a great many were posted for this proposal, and there are more to look at" };
           continue;
         }
-        worked++;
+        worked2++;
         ok = false;
         try {
           const decoded = script_exports.signature.decode(x.sig);
@@ -54936,7 +55044,7 @@ async function signedByOwners({ records, chain, network, time = SIGNATURE_TIME, 
         }
         if (known.size >= MOST_REMEMBERED) known.clear();
         known.set(key2, ok);
-        if (worked % 10 === 0) await new Promise((r) => setTimeout(r, 0));
+        if (worked2 % 10 === 0) await new Promise((r) => setTimeout(r, 0));
       }
       answers[x.i] = ok ? { ok: true, id: x.tx.getId(), record: x.record } : no("the lock's owner has not signed it");
     }
@@ -54947,7 +55055,7 @@ function signNoticeWith({ words, crowdlock, statement, network }) {
   const tidy = tidyWords(words);
   if (!wordsAreValid(tidy)) throw new Error("those are not valid backup words \u2014 check the spelling and the order");
   const node = import_descriptors5.BIP32.fromSeed(mnemonicToSeedSync(tidy), import_descriptors5.networks.bitcoin).derivePath(COSIGNER_PATH);
-  const pub = toHex6(node.publicKey);
+  const pub = toHex7(node.publicKey);
   const keys = crowdlock.cosigner_keys ?? [];
   if (!keys.includes(pub)) throw new Error("these words don't make this Crowdlock's co-signer key");
   if (pub !== keys[keys.length - 1]) throw new Error("these words make an older co-signer key; a notice must be signed with the newest one");
@@ -54969,7 +55077,7 @@ function cosignerSigns(words, line) {
   const out = new Uint8Array(65);
   out[0] = 39 + recoveryId;
   out.set(signature2, 1);
-  return { key: toHex6(node.publicKey), signature: toBase646(out) };
+  return { key: toHex7(node.publicKey), signature: toBase646(out) };
 }
 function approveDestination({ words, crowdlock, entry, network = crowdlock.network }) {
   const { key: key2, signature: signature2 } = cosignerSigns(words, attestationStatement(entry));
@@ -55000,7 +55108,7 @@ function signFileWith({ file, previous, anchor, declarations, words, oldWords = 
 function commitmentCoin(record2) {
   try {
     const tx = Transaction.fromHex(record2.tx);
-    return tx.ins.length === 1 ? `${toHex6(Uint8Array.from(tx.ins[0].hash).reverse())}:${tx.ins[0].index}` : null;
+    return tx.ins.length === 1 ? `${toHex7(Uint8Array.from(tx.ins[0].hash).reverse())}:${tx.ins[0].index}` : null;
   } catch {
     return null;
   }
@@ -55034,6 +55142,11 @@ async function commitmentsToComplete({ words, records, crowdlock, register = nul
   }
   return { ok: total >= proposal.target.sats, still, total, problems };
 }
+async function coinOnce(chain, txid, vout) {
+  if (typeof chain.coinHeld === "function") return chain.coinHeld(txid, vout);
+  const src = Transaction.fromHex(String(await chain.txHex(txid)).trim());
+  return src.getId() === txid ? src.outs[vout] ?? null : null;
+}
 function lockOutputScript(witnessScript) {
   return Uint8Array.from([0, 32, ...crypto_exports.sha256(Uint8Array.from(witnessScript))]);
 }
@@ -55060,11 +55173,11 @@ async function commitmentPayment({ record: record2, chain, crowdlock = null, pro
   if (tx.ins.length !== 1) return null;
   if (proposal) {
     const marker = tx.outs[tx.outs.length - 1];
-    if (tx.outs.length < 2 || toHex6(marker.script) !== toHex6(proposalMarker(proposal.hash)) || BigInt(marker.value) !== 0n) return null;
-    const nets = network ? [typeof network === "string" ? NETWORKS2[network].network : network.network ?? network] : Object.values(NETWORKS2).map((n) => n.network);
-    const pays = nets.some((n) => {
+    if (tx.outs.length < 2 || toHex7(marker.script) !== toHex7(proposalMarker(proposal.hash)) || BigInt(marker.value) !== 0n) return null;
+    const nets = network ? [typeof network === "string" ? NETWORKS2[network].network : network.network ?? network] : Object.values(NETWORKS2).map((n2) => n2.network);
+    const pays = nets.some((n2) => {
       try {
-        return toHex6(address_exports.toOutputScript(canonicalAddress(proposal.destination), n)) === toHex6(tx.outs[0].script);
+        return toHex7(address_exports.toOutputScript(canonicalAddress(proposal.destination), n2)) === toHex7(tx.outs[0].script);
       } catch {
         return false;
       }
@@ -55077,15 +55190,13 @@ async function commitmentPayment({ record: record2, chain, crowdlock = null, pro
   try {
     const L = record2.lock ?? {};
     const script = lockScript({ ownerPubkey: L.owner_pubkey, cosignerPubkey: L.cosigner_pubkey, locktime: L.locktime });
-    const from = toHex6(Uint8Array.from(tx.ins[0].hash).reverse());
-    let src;
+    const from = toHex7(Uint8Array.from(tx.ins[0].hash).reverse());
     try {
-      src = Transaction.fromHex(String(await chain.txHex(from)).trim());
+      spent = await coinOnce(chain, from, tx.ins[0].index);
     } catch (e) {
       return unknown(e);
     }
-    spent = src.getId() === from ? src.outs[tx.ins[0].index] : null;
-    if (!spent || toHex6(spent.script) !== toHex6(lockOutputScript(script))) return null;
+    if (!spent || toHex7(spent.script) !== toHex7(lockOutputScript(script))) return null;
   } catch {
     return null;
   }
@@ -55112,16 +55223,18 @@ async function commitmentPayment({ record: record2, chain, crowdlock = null, pro
   return { sats: Number(tx.outs[0].value), confirmed: !!seen.status?.confirmed };
 }
 async function completeCommitmentWith({ words, record: record2, chain }) {
-  let node = null;
-  for (const w2 of [words].flat()) {
-    const tidy = tidyWords(w2);
+  return (await completerFor(words))({ record: record2, chain });
+}
+async function completerFor(words) {
+  const nodes = [words].flat().map((w) => {
+    const tidy = tidyWords(w);
     if (!wordsAreValid(tidy)) throw new Error("those are not valid backup words \u2014 check the spelling and the order");
-    const n = import_descriptors5.BIP32.fromSeed(mnemonicToSeedSync(tidy), import_descriptors5.networks.bitcoin).derivePath(COSIGNER_PATH);
-    if (toHex6(n.publicKey) === String(record2.lock.cosigner_pubkey).toLowerCase()) {
-      node = n;
-      break;
-    }
-  }
+    return import_descriptors5.BIP32.fromSeed(mnemonicToSeedSync(tidy), import_descriptors5.networks.bitcoin).derivePath(COSIGNER_PATH);
+  });
+  return ({ record: record2, chain }) => completeWith(nodes, record2, chain);
+}
+async function completeWith(nodes, record2, chain) {
+  const node = nodes.find((n2) => toHex7(n2.publicKey) === String(record2.lock.cosigner_pubkey).toLowerCase());
   if (!node) {
     throw new Error("these words don't make this lock's co-signer key");
   }
@@ -55129,7 +55242,7 @@ async function completeCommitmentWith({ words, record: record2, chain }) {
   const script = lockScript({ ownerPubkey: L.owner_pubkey, cosignerPubkey: L.cosigner_pubkey, locktime: L.locktime });
   const tx = Transaction.fromHex(record2.tx);
   if (tx.ins.length !== 1 || tx.ins[0].script.length !== 0) throw new Error("its input carries a script, which a spend of a lock never does \u2014 the network would not take it");
-  const txid = toHex6(Uint8Array.from(tx.ins[0].hash).reverse());
+  const txid = toHex7(Uint8Array.from(tx.ins[0].hash).reverse());
   const coin = (await chain.utxos(L.address)).find((u) => u.txid === txid && u.vout === tx.ins[0].index);
   if (!coin) throw new Error("the coin has already been spent, so this commitment is void");
   if (!coin.confirmed) throw new Error("the coin this commitment spends hasn't confirmed yet \u2014 refusing");
@@ -55304,12 +55417,13 @@ function recordsFromRegister(register) {
 function rebuildRegister(items, crowdlock, { proven = (
   /** @type {any} */
   null
-), random = Math.random } = {}) {
+), random = Math.random, most = MOST_RECORDS } = {}) {
   const hrp = hrpFor(crowdlock?.network);
   const refused = [];
   const versions = versionsOf(crowdlock);
   const statements = versions.map((v) => ({ version: v.version, text: membershipStatement(crowdlock, v.version) }));
-  const list = (Array.isArray(items) ? items : []).slice(0, MOST_RECORDS);
+  const list = (Array.isArray(items) ? items : []).slice(0, most);
+  const left = (Array.isArray(items) ? items.length : 0) - list.length;
   const byAddress = /* @__PURE__ */ new Map();
   const checked = /* @__PURE__ */ new Map();
   for (const { record: r, at } of list) {
@@ -55400,13 +55514,13 @@ function rebuildRegister(items, crowdlock, { proven = (
   const each = /* @__PURE__ */ new Map();
   for (const l of unproven) each.set(l.member, (each.get(l.member) ?? 0) + 1);
   const taken = /* @__PURE__ */ new Set();
-  if (unproven.length > MOST_UNPROVEN || [...each.values()].some((n) => n > MOST_UNPROVEN_PER_MEMBER)) {
+  if (unproven.length > MOST_UNPROVEN || [...each.values()].some((n2) => n2 > MOST_UNPROVEN_PER_MEMBER)) {
     const mixed = unproven.map((l) => ({ l, r: random() })).sort((a, b) => a.r - b.r).map((x) => x.l);
     const had = /* @__PURE__ */ new Map();
     const turn = mixed.map((l) => {
-      const n = had.get(l.member) ?? 0;
-      had.set(l.member, n + 1);
-      return { l, n };
+      const n2 = had.get(l.member) ?? 0;
+      had.set(l.member, n2 + 1);
+      return { l, n: n2 };
     }).filter((x) => x.n < MOST_UNPROVEN_PER_MEMBER).sort((a, b) => a.n - b.n);
     for (const x of turn.slice(0, MOST_UNPROVEN)) taken.add(x.l);
   } else for (const l of unproven) taken.add(l);
@@ -55418,15 +55532,15 @@ function rebuildRegister(items, crowdlock, { proven = (
       else refused.push({ record: l, reason: "more unsigned locks were posted than are looked at in one go; signing its record settles it" });
       continue;
     }
-    const n = (perMember.get(`${l.member} ${kind}`) ?? 0) + 1;
-    perMember.set(`${l.member} ${kind}`, n);
-    if (n > MOST_LOCKS_PER_MEMBER) {
+    const n2 = (perMember.get(`${l.member} ${kind}`) ?? 0) + 1;
+    perMember.set(`${l.member} ${kind}`, n2);
+    if (n2 > MOST_LOCKS_PER_MEMBER) {
       refused.push({ record: l, reason: `its owner already has ${MOST_LOCKS_PER_MEMBER} locks on the register` });
       continue;
     }
     register.locks.push(l);
   }
-  return { register, refused };
+  return { register, refused, left };
 }
 
 // app/src/wallet/esplora.mjs
@@ -55460,8 +55574,8 @@ function askTwice(rawFetch, urls, total, passOver = () => null) {
       settled = true;
       clearTimeout(next);
       clearTimeout(end);
-      ctrls.forEach((c, n) => {
-        if (n !== keep2) c.abort();
+      ctrls.forEach((c, n2) => {
+        if (n2 !== keep2) c.abort();
       });
       fn(value2);
     };
@@ -55477,14 +55591,14 @@ function askTwice(rawFetch, urls, total, passOver = () => null) {
     };
     function start2() {
       if (settled || started >= 2) return;
-      const n = started++;
+      const n2 = started++;
       const ctrl = new AbortController();
       ctrls.push(ctrl);
-      Promise.resolve().then(() => rawFetch(urls[n % urls.length], { signal: ctrl.signal })).then(
+      Promise.resolve().then(() => rawFetch(urls[n2 % urls.length], { signal: ctrl.signal })).then(
         (res) => {
           const no = passOver(res);
           if (no) failed(no);
-          else settle(resolve, { res, n }, n);
+          else settle(resolve, { res, n: n2 }, n2);
         },
         () => {
           const e = new Error(UNREACHABLE);
@@ -55508,7 +55622,7 @@ var BUSY = "the block explorer is busy \u2014 wait a minute and try again";
 var memories = /* @__PURE__ */ new WeakMap();
 var busy = (status2) => status2 === 429 || status2 === 503;
 var pause = (ms) => new Promise((r) => setTimeout(r, ms));
-function esploraChain(baseUrl, rawFetch = globalThis.fetch, timeoutMs = TIMEOUT_MS, { rememberMs = REMEMBER_MS, retries = RETRIES, wait: wait2 = pause, minFee = 1, downMs = DOWN_MS, backup = "", preferMs = PREFER_MS } = {}) {
+function esploraChain(baseUrl, rawFetch = globalThis.fetch, timeoutMs = TIMEOUT_MS, { rememberMs = REMEMBER_MS, retries = RETRIES, wait: wait3 = pause, minFee = 1, downMs = DOWN_MS, backup = "", preferMs = PREFER_MS } = {}) {
   const fetchImpl = withTimeout(rawFetch, timeoutMs);
   if (!memories.has(rawFetch)) memories.set(rawFetch, /* @__PURE__ */ new Map());
   const memory = memories.get(rawFetch);
@@ -55541,7 +55655,7 @@ function esploraChain(baseUrl, rawFetch = globalThis.fetch, timeoutMs = TIMEOUT_
       if (!busy(res.status)) throw new Error(`the block explorer answered ${res.status}`);
       if (attempt >= retries) throw new Error(BUSY);
       const said = Number(res.headers?.get?.("retry-after"));
-      await wait2(Number.isFinite(said) && said > 0 ? Math.min(said, 10) * 1e3 : 2e3 * (attempt + 1));
+      await wait3(Number.isFinite(said) && said > 0 ? Math.min(said, 10) * 1e3 : 2e3 * (attempt + 1));
       attempt++;
     }
   };
@@ -55697,13 +55811,13 @@ function esploraChain(baseUrl, rawFetch = globalThis.fetch, timeoutMs = TIMEOUT_
     async broadcast(hex4) {
       let last = null;
       const turn = order();
-      for (const [n, i3] of turn.entries()) {
+      for (const [n2, i3] of turn.entries()) {
         let res;
         try {
           res = await fetchImpl(`${sources[i3]}/tx`, { method: "POST", body: hex4 });
         } catch (e) {
           forget();
-          if (!e.unanswered || n === turn.length - 1) throw e;
+          if (!e.unanswered || n2 === turn.length - 1) throw e;
           last = e;
           continue;
         }
@@ -55714,7 +55828,7 @@ function esploraChain(baseUrl, rawFetch = globalThis.fetch, timeoutMs = TIMEOUT_
           return text.trim();
         }
         if (last && ALREADY_SENT.test(text)) return "";
-        const more = n < turn.length - 1;
+        const more = n2 < turn.length - 1;
         if (busy(res.status)) {
           last = new Error(`${BUSY} \u2014 nothing was sent`);
           if (more) continue;
@@ -55731,9 +55845,9 @@ function esploraChain(baseUrl, rawFetch = globalThis.fetch, timeoutMs = TIMEOUT_
   };
 }
 function rateWithin(estimates, blocks) {
-  const waits = Object.keys(estimates ?? {}).map(Number).filter((n) => Number.isFinite(n) && Number.isFinite(estimates[n])).sort((a, b) => a - b);
+  const waits = Object.keys(estimates ?? {}).map(Number).filter((n2) => Number.isFinite(n2) && Number.isFinite(estimates[n2])).sort((a, b) => a - b);
   if (!waits.length) return void 0;
-  return estimates[waits.find((n) => n >= blocks) ?? waits[waits.length - 1]];
+  return estimates[waits.find((n2) => n2 >= blocks) ?? waits[waits.length - 1]];
 }
 var ALREADY_SENT = /already in (the )?(block ?chain|mempool|utxo set)|txn-already-(known|in-mempool)/i;
 var PREFER_MS = 6e5;
@@ -55921,6 +56035,10 @@ async function newestSignedFile(fingerprint, relays, { anchor: forced = null, bu
   if (!pick.ok) return pick.conflict ? { conflict: pick.problems[0] } : null;
   return { ...pick.chosen, newer: pick.newer, byRelay: found.byRelay ?? [] };
 }
+async function newestRevision(fingerprint) {
+  const s = await newestSignedFile(fingerprint, null);
+  return s && !s.conflict ? s.revision : null;
+}
 var CHECK_EVERY = 86400;
 var POST_AGAIN_AFTER = 21 * 86400;
 var SAME_RELAY_AGAIN = 3 * 86400;
@@ -55998,8 +56116,15 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
     if (!asked || answered * 2 < asked) return null;
     return { registrations: rebuildRegister([], crowdlock).register, destinations };
   }
-  const { register } = rebuildRegister(items, crowdlock, { proven });
-  if (peek || !signedFiles?.saveRegister) return { registrations: register, destinations };
+  const once = /* @__PURE__ */ new Map();
+  for (const it of items) {
+    const key2 = JSON.stringify(it.record), had = once.get(key2);
+    if (!had) once.set(key2, it);
+    else if (Number.isFinite(it.at) && !(had.at <= it.at)) once.set(key2, { ...had, at: it.at });
+  }
+  const { register, left } = rebuildRegister([...once.values()], crowdlock, { proven, most: signedFiles?.mostRecords });
+  const incomplete = left > 0 ? "it has more members than can be read here, so some are missing" : null;
+  if (peek || !signedFiles?.saveRegister) return { registrations: register, destinations, incomplete };
   try {
     await signedFiles.saveRegister(fp, { registrations: register, destinations });
   } catch {
@@ -56010,7 +56135,7 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
     const mine2 = recordsFromRegister(register).filter(({ record: record2 }) => worth(record2)).map((x) => ({ ...x, key: JSON.stringify(x.record), r: Math.random() })).sort((a, b) => a.r - b.r);
     keepAlive(fp, relays, onRelays.byRelay, mine2, (jobs, done) => signedFiles.repost(fp, jobs, done));
   }
-  return { registrations: register, destinations };
+  return { registrations: register, destinations, incomplete };
 }
 function emptyDestinations(c) {
   return { format: 1, instance: c.declaration.sha256, updated: null, minimum_age_days: c.destination_wait_days, entries: [] };
@@ -56160,7 +56285,7 @@ async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { anchor = null,
   if (!xc.ok) return fail(...xc.problems);
   const rebuilt = await rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek, spareWaitMs });
   if (!rebuilt) return fail(`Its rules are confirmed (signed by its co-signer, revision ${signed.revision}), but no copy of its register could be found, on its relays or on this phone. Check your connection and try again.`);
-  const { registrations, destinations } = rebuilt;
+  const { registrations, destinations, incomplete = null } = rebuilt;
   const agree = checkRegisterFiles(crowdlock, { registrations, destinations });
   if (!agree.ok) return fail(...agree.problems);
   let proposals = [], proposalProblems = [];
@@ -56183,6 +56308,8 @@ async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { anchor = null,
     versions,
     statement: membershipStatement(crowdlock),
     register: registrations,
+    // Why the register isn't whole, or null.
+    incomplete,
     destinations,
     proposals,
     proposalProblems,
@@ -56233,12 +56360,12 @@ function mayCommitTo(loaded, member, proposal) {
 }
 function lineChanges(oldText, newText) {
   const a = String(oldText).replace(/\n$/, "").split("\n"), b = String(newText).replace(/\n$/, "").split("\n");
-  const n = a.length, m = b.length;
-  const L = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
-  for (let i4 = n - 1; i4 >= 0; i4--) for (let j2 = m - 1; j2 >= 0; j2--) L[i4][j2] = a[i4] === b[j2] ? L[i4 + 1][j2 + 1] + 1 : Math.max(L[i4 + 1][j2], L[i4][j2 + 1]);
+  const n2 = a.length, m = b.length;
+  const L = Array.from({ length: n2 + 1 }, () => new Array(m + 1).fill(0));
+  for (let i4 = n2 - 1; i4 >= 0; i4--) for (let j2 = m - 1; j2 >= 0; j2--) L[i4][j2] = a[i4] === b[j2] ? L[i4 + 1][j2 + 1] + 1 : Math.max(L[i4 + 1][j2], L[i4][j2 + 1]);
   const out = [];
   let i3 = 0, j = 0;
-  while (i3 < n && j < m) {
+  while (i3 < n2 && j < m) {
     if (a[i3] === b[j]) {
       out.push({ kind: "same", text: a[i3] });
       i3++;
@@ -56246,7 +56373,7 @@ function lineChanges(oldText, newText) {
     } else if (L[i3 + 1][j] >= L[i3][j + 1]) out.push({ kind: "gone", text: a[i3++] });
     else out.push({ kind: "new", text: b[j++] });
   }
-  while (i3 < n) out.push({ kind: "gone", text: a[i3++] });
+  while (i3 < n2) out.push({ kind: "gone", text: a[i3++] });
   while (j < m) out.push({ kind: "new", text: b[j++] });
   return out;
 }
@@ -56269,7 +56396,7 @@ async function committedTotal(loaded, fetchImpl = globalThis.fetch, now = Math.f
   const seen = /* @__PURE__ */ new Set();
   const committed = /* @__PURE__ */ new Set();
   const tooShort = [], underOldKey = [];
-  let sats = 0n, counted = 0, notLocks = 0;
+  let sats2 = 0n, counted = 0, notLocks = 0;
   for (const lock2 of register.locks ?? []) {
     const address = String(lock2.address).toLowerCase();
     if (seen.has(address) || !(lock2.locktime > now)) continue;
@@ -56299,12 +56426,12 @@ async function committedTotal(loaded, fetchImpl = globalThis.fetch, now = Math.f
         underOldKey.push(address);
         continue;
       }
-      sats += total;
+      sats2 += total;
       counted++;
       if (genuine.member) committed.add(genuine.owner);
     }
   }
-  return { sats, locks: counted, members: committed.size, notLocks, tooShort, underOldKey };
+  return { sats: sats2, locks: counted, members: committed.size, notLocks, tooShort, underOldKey };
 }
 var CLOSED_AFTER = 3 * 3600;
 var closedRecords = /* @__PURE__ */ new Map();
@@ -56397,7 +56524,7 @@ function rulesOf(loaded) {
 }
 function rulesKept(seen, now) {
   const targets = { ...now.targets ?? {} };
-  for (const [hash, sats] of Object.entries(seen?.targets ?? {})) if (hash in targets && sats > targets[hash]) targets[hash] = sats;
+  for (const [hash, sats2] of Object.entries(seen?.targets ?? {})) if (hash in targets && sats2 > targets[hash]) targets[hash] = sats2;
   return { ...now, targets };
 }
 function rulesChanges(seen, now) {
@@ -56634,13 +56761,50 @@ async function postCommitment(crowdlock, item) {
   const accepted = results.filter(Boolean).length;
   return { ok: accepted > 0, accepted, total: results.length, event: bare(event) };
 }
+var DEEP = { maxPages: 4e3, budget: 36e5 };
+var DEEP_WAIT = 3e4;
+var DEEP_TRIES = 3;
+function askDeep(relay, wanted) {
+  relay.verifyEvent = () => true;
+  const once = (filter) => new Promise((resolve, reject) => {
+    const events = [], started = Date.now();
+    const sub = relay.subscribe([{ ...wanted, ...filter }], {
+      onevent(e) {
+        events.push(e);
+      },
+      // Answered first, then closed: closing calls onclose.
+      oneose() {
+        if (Date.now() - started >= DEEP_WAIT - 100) reject(new Error("no answer"));
+        else resolve(events);
+        sub.close();
+      },
+      onclose() {
+        reject(new Error("the relay stopped"));
+      },
+      eoseTimeout: DEEP_WAIT
+    });
+  });
+  return async (filter) => {
+    for (let n2 = 1; ; n2++) {
+      try {
+        return await once(filter);
+      } catch (e) {
+        if (n2 === DEEP_TRIES || !relay.connected) throw e;
+        await new Promise((r) => setTimeout(r, 2e3 * n2));
+      }
+    }
+  };
+}
 var ownPosts = async (_proposal) => [];
-async function fetchCommitments(crowdlock, proposal) {
+function connectOwnPosts(load) {
+  ownPosts = load;
+}
+async function fetchCommitments(crowdlock, proposal, { deep = false } = {}) {
   const fingerprint = crowdlock.declaration.sha256;
   const opens = Date.parse(proposal.opens) / 1e3;
   const found = [];
   const keep2 = (e) => {
-    const item = commitmentFromEvent(e, fingerprint, proposal.hash);
+    const item = commitmentFromEvent(e, fingerprint, proposal.hash, hrpFor(crowdlock.network));
     if (item) found.push({ ...item, event: bare(e) });
   };
   const byRelay = await Promise.all(plus([...crowdlock.relays ?? [], ...crowdlock.spare_relays ?? []]).map(async (u) => {
@@ -56648,9 +56812,10 @@ async function fetchCommitments(crowdlock, proposal) {
     let relay, cut = false;
     try {
       relay = await withTimeout2(Relay.connect(u), TIMEOUT);
-      const ask2 = (filter) => withTimeout2(new Promise((resolve) => {
+      const wanted = { kinds: [RECORD_KIND2], [`#${PROPOSAL_TAG}`]: [proposal.hash] };
+      const ask2 = deep ? askDeep(relay, wanted) : (filter) => withTimeout2(new Promise((resolve) => {
         const events = [], started = Date.now();
-        const sub = relay.subscribe([{ kinds: [RECORD_KIND2], [`#${PROPOSAL_TAG}`]: [proposal.hash], ...filter }], {
+        const sub = relay.subscribe([{ ...wanted, ...filter }], {
           onevent(e) {
             events.push(e);
           },
@@ -56661,7 +56826,7 @@ async function fetchCommitments(crowdlock, proposal) {
           }
         });
       }), TIMEOUT);
-      const r = await readBack(ask2, opens);
+      const r = await readBack(ask2, opens, deep ? DEEP : {});
       for (const e of r.events) {
         keep2(e);
         held.posted.set(e.id, Date.now() / 1e3);
@@ -56750,7 +56915,7 @@ async function postSignedFile(bundle, relays, { only = false } = {}) {
 }
 var RECORD_WINDOW = 90 * 86400;
 var sinceSeconds = (d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? Date.parse(`${d}T00:00:00Z`) / 1e3 : null;
-async function fetchRecords(fingerprint, relays, ms = 8e3) {
+async function fetchRecords(fingerprint, relays, ms = 8e3, { deep = false } = {}) {
   const found = /* @__PURE__ */ new Map(), asked = plus(relays);
   let answered = 0;
   const since = Math.floor(Date.now() / 1e3) - RECORD_WINDOW;
@@ -56759,9 +56924,10 @@ async function fetchRecords(fingerprint, relays, ms = 8e3) {
     let relay, cut = false;
     try {
       relay = await withTimeout2(Relay.connect(u), ms);
-      const ask2 = (filter) => withTimeout2(new Promise((resolve) => {
+      const wanted = { kinds: [RECORD_KIND2], "#x": [fingerprint] };
+      const ask2 = deep ? askDeep(relay, wanted) : (filter) => withTimeout2(new Promise((resolve) => {
         const events = [], started = Date.now();
-        const sub = relay.subscribe([{ kinds: [RECORD_KIND2], "#x": [fingerprint], ...filter }], {
+        const sub = relay.subscribe([{ ...wanted, ...filter }], {
           onevent(e) {
             events.push(e);
           },
@@ -56772,7 +56938,7 @@ async function fetchRecords(fingerprint, relays, ms = 8e3) {
           }
         });
       }), ms);
-      const read2 = await readBack(ask2, since, { budget: ms });
+      const read2 = await readBack(ask2, since, deep ? DEEP : { budget: ms });
       for (const e of read2.events) {
         const record2 = recordFromEvent(e, fingerprint);
         if (!record2) continue;
@@ -56875,9 +57041,9 @@ async function readPile({ crowdlock, register, proposal: p, relayItems, screen, 
   null
 ), now = Date.now() }) {
   const hrp = hrpFor(crowdlock?.network);
-  const genuine = (n) => {
+  const genuine = (n2) => {
     try {
-      return noticeIsGenuine(n, { crowdlock, hash: p.hash, hrp, addressOf: memberAddressForOwnerKey }).ok === true;
+      return noticeIsGenuine(n2, { crowdlock, hash: p.hash, hrp, addressOf: memberAddressForOwnerKey }).ok === true;
     } catch {
       return false;
     }
@@ -56927,14 +57093,14 @@ async function readPile({ crowdlock, register, proposal: p, relayItems, screen, 
   const perLock = /* @__PURE__ */ new Map();
   const counted = /* @__PURE__ */ new Set();
   for (const it of items) {
-    const n = perLock.get(it.record.lock.address) ?? 0;
-    if (n >= PER_LOCK) continue;
-    perLock.set(it.record.lock.address, n + 1);
+    const n2 = perLock.get(it.record.lock.address) ?? 0;
+    if (n2 >= PER_LOCK) continue;
+    perLock.set(it.record.lock.address, n2 + 1);
     let v;
     try {
       v = await check15(it.record);
       if (v.valid) {
-        const on = (register?.locks ?? []).find((l) => l.address.toLowerCase() === it.record.lock.address.toLowerCase());
+        const on = listedAt(register?.locks, it.record.lock.address);
         if (!await keyWasInUse(on, { crowdlock, register, hrp, now: Math.floor(now / 1e3), history })) v = { valid: false, reason: "its lock was made with a co-signer key that had already been retired" };
       }
     } catch (e) {
@@ -57035,8 +57201,8 @@ function draftProposal(crowdlock, { title, text, destination: destination2, pric
   if (!new RegExp(`^\\d+(\\.\\d{0,${digits}})?$`).test(t)) return { problem: `Write the price in ${cur}, with at most ${digits} decimal places.`, page: 2 };
   const [w, f2 = ""] = t.split(".");
   const minor = Number(w) * 10 ** digits + Number((f2 + "0".repeat(digits)).slice(0, digits) || "0");
-  const sats = parseBtc(target);
-  if (!sats || sats <= 0n) return { problem: "Give the target in BTC \u2014 what the price is in bitcoin today.", page: 2 };
+  const sats2 = parseBtc(target);
+  if (!sats2 || sats2 <= 0n) return { problem: "Give the target in BTC \u2014 what the price is in bitcoin today.", page: 2 };
   const g = Number(gatherDays), st = Number(settleDays);
   if (!Number.isInteger(g) || g < 1 || g > crowdlock.gathering_window_max_days) return { problem: `Gathering is 1 to ${crowdlock.gathering_window_max_days} days.`, page: 3 };
   if (!Number.isInteger(st) || st < 0 || st > crowdlock.settlement_window_max_days) return { problem: `Settling is 0 to ${crowdlock.settlement_window_max_days} days.`, page: 3 };
@@ -57052,14 +57218,23 @@ function draftProposal(crowdlock, { title, text, destination: destination2, pric
   } catch (e) {
     return { problem: e.message, page: 0 };
   }
-  const rate = minor / 10 ** digits / (Number(sats) / 1e8);
-  p.target = { sats: Number(sats), rate: `1 BTC = ${rate.toFixed(digits)} ${cur}`, at: opens };
+  const rate = minor / 10 ** digits / (Number(sats2) / 1e8);
+  p.target = { sats: Number(sats2), rate: `1 BTC = ${rate.toFixed(digits)} ${cur}`, at: opens };
   return { p };
 }
 async function pileOf({ loaded, proposal, chain, network, ownerPubkey = (
   /** @type {any} */
   null
-), fetch = fetchCommitments }) {
+), fetch = fetchCommitments, screen = (
+  /** @type {any} */
+  null
+), check: check15 = (
+  /** @type {any} */
+  null
+), history = (
+  /** @type {any} */
+  null
+) }) {
   const { crowdlock, register, destinations } = loaded;
   let found = (
     /** @type {any} */
@@ -57070,12 +57245,13 @@ async function pileOf({ loaded, proposal, chain, network, ownerPubkey = (
     register,
     proposal,
     relayItems: async () => found = await fetch(crowdlock, proposal),
-    screen: (records) => signedByOwners({ records, chain, network }),
-    check: (record2) => checkCommitment({ record: record2, crowdlock, proposal, destinations, chain, network }),
+    screen: screen ?? ((records) => signedByOwners({ records, chain, network })),
+    check: check15 ?? ((record2) => checkCommitment({ record: record2, crowdlock, proposal, destinations, chain, network })),
     payment: (record2) => commitmentPayment({ record: record2, chain, crowdlock, proposal, network }),
-    history: (a) => readHistory(() => chain.txs(a), (last) => chain.txsAfter(a, last)),
+    history: history ?? ((a) => readHistory(() => chain.txs(a), (last) => chain.txsAfter(a, last))),
     ownerPubkey
   });
+  if (loaded.incomplete) pile.unreadable ??= `the register can't be read whole: ${loaded.incomplete}`;
   const met = pile.sats + pile.paid + pile.sent >= proposal.target.sats;
   return { ...pile, found, floor: met ? await chain.feeFloor().catch(() => null) : null };
 }
@@ -57116,7 +57292,8 @@ async function coinsToCommit({ loaded, proposal: p, account, chain, network }) {
   coins.sort((a, b) => b.coin.value - a.coin.value);
   return { coins, already };
 }
-var btc = (sats) => `${(Number(sats) / 1e8).toFixed(8)} BTC`;
+var btc = (sats2) => `${(Number(sats2) / 1e8).toFixed(8)} BTC`;
+var MOST_THIS_WAY = 500;
 async function settleProposal({ load, proposal: p, take, keys = (
   /** @type {any} */
   null
@@ -57125,6 +57302,7 @@ async function settleProposal({ load, proposal: p, take, keys = (
   void 0
 ), options = {} }) {
   const stop = (text) => ({ ok: false, sent: 0, words: null, text });
+  if (take.length > MOST_THIS_WAY) return stop(`Nothing was completed. This purchase needs ${take.length.toLocaleString("en-GB")} commitments completed, and more than ${MOST_THIS_WAY} can't be relied on to finish this way. Do it from a computer with Bitcoin Core: get the tool at crowdlock.org/get, and run its "complete" command with --node.`);
   let fresh, fp, pile;
   try {
     fresh = await load();
@@ -57197,7 +57375,7 @@ function recoverKey(signatureBase64, message) {
     const sig = Uint8Array.from(bin, (c) => c.charCodeAt(0));
     const header = sig[0];
     if (header < 31 || header > 42) return null;
-    const big2 = (b) => b.reduce((n, x) => n << 8n | BigInt(x), 0n);
+    const big2 = (b) => b.reduce((n2, x) => n2 << 8n | BigInt(x), 0n);
     const point = new Signature(big2(sig.slice(1, 33)), big2(sig.slice(33, 65)), header - 27 & 3).recoverPublicKey(messageHash(message));
     return Array.from(point.toRawBytes(true), (b) => b.toString(16).padStart(2, "0")).join("");
   } catch {
@@ -57211,8 +57389,8 @@ function planLock({ crowdlock, register, member, years, now }) {
   if (!Array.isArray(register?.members)) return no("the register is not in the expected shape");
   const wanted = String(member ?? "").trim();
   if (!wanted) return no("say which member you are \u2014 your address or your number");
-  const lower2 = wanted.toLowerCase();
-  const m = register.members.find((x) => String(x.n) === wanted || String(x.address).toLowerCase() === lower2);
+  const lower3 = wanted.toLowerCase();
+  const m = register.members.find((x) => String(x.n) === wanted || String(x.address).toLowerCase() === lower3);
   if (!m) return no("that is not on this Crowdlock's register yet \u2014 sign the declaration first, then come back");
   const offered = crowdlock.lock_lengths_years ?? [];
   if (!offered.includes(years)) return no("that length is not one this Crowdlock offers");
@@ -57348,11 +57526,11 @@ Keep a note of it with your backup words: with both, the lock can always be open
   const minimum = BigInt(f2.minimum_counted_lock_sats);
   if (waiting2.confirmed < minimum) throw new t.Stop(`${t.btc(waiting2.confirmed)} is waiting in this wallet, less than the smallest lock that counts. ${waiting2.arriving > 0n ? `Another ${t.btc(waiting2.arriving)} is on its way to it but hasn't confirmed yet. Run this again when it has.` : `Send bitcoin to ${account.address} and wait for it to confirm.`}`);
   const typed = await t.ask(`${t.btc(waiting2.confirmed)} is waiting. How much to lock, in BTC (Enter for all of it):`);
-  const sats = typed ? parseBtc(typed) : waiting2.confirmed;
-  if (sats === null || sats > waiting2.confirmed) throw new t.Stop("That isn't an amount this wallet holds. Nothing was done.");
-  if (sats < minimum) throw new t.Stop(`That is below ${t.btc(minimum)}, so it wouldn't count. Nothing was done.`);
+  const sats2 = typed ? parseBtc(typed) : waiting2.confirmed;
+  if (sats2 === null || sats2 > waiting2.confirmed) throw new t.Stop("That isn't an amount this wallet holds. Nothing was done.");
+  if (sats2 < minimum) throw new t.Stop(`That is below ${t.btc(minimum)}, so it wouldn't count. Nothing was done.`);
   const l = lockFor({ account, cosignerPubkey: cosigner2, locktime: lockDate(years, Math.floor(Date.now() / 1e3)) });
-  const tx = await buildLock({ account, chain, lock: l, feeRate: await chain.feeRate(), amount: sats === waiting2.confirmed ? "all" : sats });
+  const tx = await buildLock({ account, chain, lock: l, feeRate: await chain.feeRate(), amount: sats2 === waiting2.confirmed ? "all" : sats2 });
   await t.yes(`
 Lock ${t.btc(tx.sent)} until ${date(l.locktime)}?
   In: ${l.address}
@@ -57397,7 +57575,7 @@ async function commit(t, link, _more, options) {
   const seen = t.store().rules?.[fp] ?? null, moved = rulesChanges(seen, rulesOf(c));
   if (moved.changed) await t.yes(`
 Its rules have changed since this computer last looked:
-${moved.notes.map((n) => `  ${n}`).join("\n")}
+${moved.notes.map((n2) => `  ${n2}`).join("\n")}
 Ask its founder why before going on. Go on?`);
   t.keep((s) => {
     (s.rules ??= {})[fp] = rulesKept(seen, rulesOf(c));
@@ -57562,7 +57740,7 @@ async function destination(t, link, _more, options) {
   t.say("\nNow it is stamped on the chain, so its date can't be faked: a small payment from a wallet back to itself. It costs only the network fee.");
   const account = accountFromWords(await t.wordsFor(null, "The backup words of a wallet with a little bitcoin in it, to pay the fee"), network);
   const stamp = await buildStamp({ account, chain, script: stampScript(approved), feeRate: await chain.feeRate() });
-  const wait2 = f2.destination_wait_days;
+  const wait3 = f2.destination_wait_days;
   await t.signInto(
     c,
     (prev) => rulesWithDestination(prev, { ...approved, stamp: stamp.txid }),
@@ -57571,7 +57749,7 @@ async function destination(t, link, _more, options) {
 Adding ${text}
        ${entry.address}
 The stamp's network fee: ${t.btc(stamp.fee)}
-A proposal can pay it ${wait2 ? `${wait2} days after` : "once"} the stamp is in a block.`
+A proposal can pay it ${wait3 ? `${wait3} days after` : "once"} the stamp is in a block.`
     ),
     { words, before: async () => {
       await chain.broadcast(stamp.hex);
@@ -57631,6 +57809,618 @@ Nothing has to happen: without the co-signer no commitment can move. A notice te
   t.say(`Posted to ${r.accepted} of ${r.total} relays.`);
 }
 
+// method/tool/big.mjs
+import { existsSync as existsSync3, mkdirSync, readFileSync as readFileSync3, renameSync, createReadStream, openSync, writeSync, closeSync, fsyncSync } from "node:fs";
+import { createInterface } from "node:readline";
+import { join as join3 } from "node:path";
+
+// method/tool/node.mjs
+import http from "node:http";
+import { existsSync as existsSync2, readFileSync as readFileSync2 } from "node:fs";
+import { homedir } from "node:os";
+import { join as join2 } from "node:path";
+var PORTS = { mainnet: 8332, testnet4: 48332, signet: 38332, regtest: 18443 };
+var FOLDERS = { mainnet: "", testnet4: "testnet4", signet: "signet", regtest: "regtest" };
+var CHAINS = { mainnet: "main", testnet4: "testnet4", signet: "signet", regtest: "regtest" };
+var AT_ONCE = 250;
+var LANES = 4;
+var HEX642 = /^[0-9a-f]{64}$/;
+var SETTINGS2 = "server=1\nprune=20000\nblockfilterindex=1";
+function folders() {
+  const home2 = homedir(), e = process.env;
+  return [e.LOCALAPPDATA && join2(e.LOCALAPPDATA, "Bitcoin"), e.APPDATA && join2(e.APPDATA, "Bitcoin"), join2(home2, "Library", "Application Support", "Bitcoin"), join2(home2, ".bitcoin")].filter(Boolean);
+}
+function findNode(where, network) {
+  if (/^http:\/\//.test(where)) {
+    const u = new URL(where);
+    return { host: u.hostname, port: Number(u.port) || PORTS[network], auth: () => `${decodeURIComponent(u.username)}:${decodeURIComponent(u.password)}` };
+  }
+  const cookies = (where ? [where] : folders()).map((f2) => join2(f2, FOLDERS[network], ".cookie"));
+  const file = cookies.find((f2) => existsSync2(f2));
+  if (!file) throw new Error(`Bitcoin Core isn't running on this computer for this network. Start it, wait until it says it is up to date, and try again. (Looked for ${cookies.join(" and ")})`);
+  return { host: "127.0.0.1", port: PORTS[network], auth: () => readFileSync2(file, "utf8").trim() };
+}
+function nodeClient({ host, port, auth }) {
+  const agent = new http.Agent({ keepAlive: true, maxSockets: LANES });
+  const post = (body) => new Promise((resolve, reject) => {
+    const lost = (e) => reject(Object.assign(new Error(`Bitcoin Core didn't answer (${e?.code ?? e?.message ?? e})`), { lost: true }));
+    let login;
+    try {
+      login = auth();
+    } catch (e) {
+      lost(e);
+      return;
+    }
+    const r = http.request({ host, port, method: "POST", agent, auth: login, headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body) } }, (res) => {
+      const parts = [];
+      res.on("data", (d) => parts.push(d));
+      res.on("error", lost);
+      res.on("end", () => {
+        if (res.statusCode === 401 || res.statusCode === 403) {
+          reject(new Error("Bitcoin Core refused this tool's password"));
+          return;
+        }
+        try {
+          resolve(JSON.parse(Buffer.concat(parts).toString("utf8")));
+        } catch {
+          lost(new Error(`it answered ${res.statusCode}`));
+        }
+      });
+    });
+    r.on("error", lost);
+    r.end(body);
+  });
+  const call = async (method, params = []) => {
+    const j = await post(JSON.stringify({ id: 0, method, params }));
+    if (j.error) throw Object.assign(new Error(String(j.error.message)), { code: j.error.code });
+    return j.result;
+  };
+  const many = async (method, list, size = AT_ONCE) => {
+    const out = new Array(list.length);
+    let next = 0;
+    const lane = async () => {
+      while (next < list.length) {
+        const from = next;
+        next += size;
+        const part = list.slice(from, from + size);
+        for (const x of await post(JSON.stringify(part.map((params, id) => ({ id, method, params }))))) out[from + x.id] = { result: x.result ?? null, error: x.error ?? null };
+      }
+    };
+    await Promise.all(Array.from({ length: LANES }, lane));
+    if (out.length !== list.length || out.some((x) => !x)) throw Object.assign(new Error("Bitcoin Core left a question unanswered"), { lost: true });
+    return out;
+  };
+  return { call, many };
+}
+async function checkNode(node, { network, opens }) {
+  const i3 = await node.call("getblockchaininfo");
+  if (i3.chain !== CHAINS[network]) throw new Error(`Bitcoin Core is running for another network (${i3.chain}), and this Crowdlock is on ${network}.`);
+  if (network !== "regtest" && (i3.initialblockdownload || i3.headers - i3.blocks > 1)) throw new Error(`Bitcoin Core is still catching up: ${(i3.verificationprogress * 100).toFixed(1)}% done. Wait until it is up to date.`);
+  const index = (await node.call("getindexinfo"))["basic block filter index"];
+  if (!index) throw new Error(`Bitcoin Core needs one more setting. Close it, add this line to its settings file (bitcoin.conf), and start it again:
+  blockfilterindex=1`);
+  if (!index.synced) throw new Error("Bitcoin Core is still building its index. Leave it running and try again later.");
+  const from = Math.floor(Date.parse(opens) / 1e3) - 7200;
+  let low = 0, high = i3.blocks;
+  while (low < high) {
+    const mid = low + high >> 1;
+    const { mediantime } = await node.call("getblockheader", [await node.call("getblockhash", [mid])]);
+    if (mediantime < from) low = mid + 1;
+    else high = mid;
+  }
+  if (i3.pruned && (i3.pruneheight ?? 0) > low) throw new Error("Bitcoin Core has already thrown away blocks from since this proposal opened, so payments already made can't be checked. It has to keep more: prune=20000 or higher in its settings file, set before the proposal opens.");
+  return low;
+}
+var outpoint = (txid, vout) => `${txid}:${vout}`;
+var sats = (btc3) => Math.round(Number(btc3) * 1e8);
+function readRecord(record2) {
+  try {
+    const tx = Transaction.fromHex(record2.tx);
+    if (tx.ins.length !== 1) return null;
+    return { txid: Buffer.from(tx.ins[0].hash).reverse().toString("hex"), vout: tx.ins[0].index, id: tx.getId() };
+  } catch {
+    return null;
+  }
+}
+async function paymentsTo(node, destination2, from, seen, onProgress = (_n, _of) => {
+}) {
+  const found = await node.call("scanblocks", ["start", [`addr(${destination2})`], from]);
+  if (!found || found.completed === false) throw new Error("Bitcoin Core stopped looking for payments part way. Try again.");
+  const blocks = {}, spent = {};
+  for (const [n2, hash] of found.relevant_blocks.entries()) {
+    let mine2 = seen[hash];
+    if (!mine2) {
+      onProgress(n2 + 1, found.relevant_blocks.length);
+      const b = await node.call("getblock", [hash, 3]);
+      mine2 = {};
+      for (const t of b.tx) {
+        if (t.vin.length !== 1 || !t.vin[0].prevout || t.vout[0]?.scriptPubKey?.address !== destination2) continue;
+        const v = t.vin[0], p = v.prevout;
+        mine2[outpoint(v.txid, v.vout)] = { txid: t.txid, time: b.time, height: b.height, value: sats(p.value), script: p.scriptPubKey.hex, address: p.scriptPubKey.address ?? null };
+      }
+    }
+    blocks[hash] = mine2;
+    Object.assign(spent, mine2);
+  }
+  return { blocks, spent };
+}
+async function gather(node, { records, destination: destination2, from, seen = {}, times = false, onProgress }) {
+  const names = /* @__PURE__ */ new Map();
+  for (const r of records) {
+    const c = readRecord(r);
+    if (c && c.vout <= 4294967295) names.set(outpoint(c.txid, c.vout), [c.txid, c.vout]);
+  }
+  const list = [...names.values()], keys = [...names.keys()];
+  for (let go = 0; go < 8; go++) {
+    const before = await node.call("getbestblockhash");
+    const got = await gatherOnce(node, { list, keys, destination: destination2, from, seen, times, onProgress });
+    if (await node.call("getbestblockhash") === before) return got;
+    seen = got.blocks;
+  }
+  throw new Error("New blocks kept arriving while the coins were being checked. Try again.");
+}
+async function gatherOnce(node, { list, keys, destination: destination2, from, seen, times, onProgress }) {
+  const { blocks, spent } = await paymentsTo(node, destination2, from, seen, onProgress);
+  const tip = await node.call("getblockcount");
+  const answers = await node.many("gettxout", list.map((c) => [...c, false]));
+  const coins = {}, gone = [];
+  answers.forEach((a, i3) => {
+    if (a.error) throw new Error(`Bitcoin Core couldn't say whether a coin is there (${a.error.message})`);
+    const o = a.result;
+    if (!o) {
+      if (!spent[keys[i3]]) gone.push(keys[i3]);
+      return;
+    }
+    delete spent[keys[i3]];
+    coins[keys[i3]] = { txid: list[i3][0], vout: list[i3][1], address: o.scriptPubKey.address ?? null, script: o.scriptPubKey.hex, value: sats(o.value), height: tip - o.confirmations + 1, coinbase: o.coinbase === true, at: null };
+  });
+  const here = Object.keys(coins), leaving = {};
+  const spenders = await node.many("gettxspendingprevout", here.map((k) => [[{ txid: coins[k].txid, vout: coins[k].vout }]]));
+  spenders.forEach((a, i3) => {
+    if (a.error) throw new Error(`Bitcoin Core couldn't say whether a coin is being spent (${a.error.message})`);
+    const by = a.result?.[0]?.spendingtxid;
+    if (by) leaving[here[i3]] = by;
+  });
+  if (times) {
+    const heights = [...new Set(here.map((k) => coins[k].height))];
+    const hashes = await node.many("getblockhash", heights.map((h) => [h]));
+    const heads = await node.many("getblockheader", hashes.map((h) => [h.result]));
+    const at = new Map(heights.map((h, i3) => [h, heads[i3].result?.time ?? null]));
+    for (const k of here) coins[k].at = at.get(coins[k].height);
+  }
+  return { tip, blocks, coins, spent, leaving, gone, stamps: {} };
+}
+function partOf(data, records) {
+  const part = { tip: data.tip, coins: {}, spent: {}, leaving: {}, stamps: data.stamps };
+  for (const r of records) {
+    const c = readRecord(r);
+    if (!c) continue;
+    const k = outpoint(c.txid, c.vout);
+    for (const what of ["coins", "spent", "leaving"]) if (Object.hasOwn(data[what], k)) part[what][k] = data[what][k];
+  }
+  return part;
+}
+function chainFrom(data) {
+  const at = /* @__PURE__ */ new Map(), funding = /* @__PURE__ */ new Map(), paid = /* @__PURE__ */ new Map();
+  const add2 = (address, x) => {
+    if (!at.has(address)) at.set(address, []);
+    at.get(address).push(x);
+  };
+  for (const [k, c] of Object.entries(data.coins)) {
+    add2(c.address, { k, c, spender: data.leaving[k] ?? null, height: null });
+    funding.set(c.txid, c);
+  }
+  for (const [k, s] of Object.entries(data.spent)) {
+    add2(s.address, { k, c: { ...s, txid: k.split(":")[0], vout: Number(k.split(":")[1]), at: null }, spender: s.txid, height: s.height, time: s.time });
+    paid.set(s.txid, s);
+  }
+  const leaving = new Set(Object.values(data.leaving));
+  const status2 = (x) => x.height === null ? { confirmed: false } : { confirmed: true, block_height: x.height, block_time: x.time };
+  return {
+    utxos: async (address) => (at.get(address) ?? []).filter((x) => !x.spender).map(({ c }) => ({ txid: c.txid, vout: c.vout, value: c.value, confirmed: true, height: c.height, at: c.at })),
+    /** The payments that made this lock's coins and, for those spent, what took them: what is needed of its history, no more. */
+    txs: async (address) => (at.get(address) ?? []).flatMap(({ c, spender, ...x }) => {
+      const vout = [];
+      vout[c.vout] = { value: c.value, scriptpubkey: c.script, scriptpubkey_address: address };
+      return [{ txid: c.txid, vin: [], vout, status: { confirmed: true, block_time: c.at } }, ...spender ? [{ txid: spender, vin: [{ txid: c.txid, vout: c.vout }], vout: [], status: status2(x) }] : []];
+    }),
+    txsAfter: async () => [],
+    coinHeld: async (txid, vout) => {
+      const c = data.coins[outpoint(txid, vout)] ?? data.spent[outpoint(txid, vout)];
+      return c ? { value: BigInt(c.value), script: Uint8Array.from(Buffer.from(c.script, "hex")) } : null;
+    },
+    async tx(txid) {
+      if (data.stamps[txid]) return data.stamps[txid];
+      if (paid.has(txid)) {
+        const p = paid.get(txid);
+        return { txid, vin: [], vout: [], status: { confirmed: true, block_height: p.height, block_time: p.time } };
+      }
+      if (leaving.has(txid)) return { txid, vin: [], vout: [], status: { confirmed: false } };
+      const c = funding.get(txid);
+      return c ? { txid, vin: [{ is_coinbase: c.coinbase }], vout: [], status: { confirmed: true, block_height: c.height } } : null;
+    },
+    tipHeight: async () => data.tip
+  };
+}
+async function stampFrom(node, txid, network, explorer, fetchImpl = globalThis.fetch) {
+  if (!HEX642.test(String(txid ?? ""))) return null;
+  const describe = (hex5, time) => {
+    const tx = Transaction.fromHex(hex5);
+    if (tx.getId() !== txid) return null;
+    return { txid, vin: [], vout: tx.outs.map((o) => ({ value: Number(o.value), scriptpubkey: Buffer.from(o.script).toString("hex"), scriptpubkey_address: addressOf(o.script, network) })), status: { confirmed: true, block_time: time } };
+  };
+  const ask2 = async (path) => {
+    const r = await fetchImpl(`${explorer}/tx/${txid}${path}`, { signal: AbortSignal.timeout(2e4) });
+    if (!r.ok) throw new Error(`the block explorer answered ${r.status} about a destination's stamp`);
+    return (await r.text()).trim();
+  };
+  const hex4 = await ask2("/hex"), proof = await ask2("/merkleblock-proof");
+  const proves = await node.call("verifytxoutproof", [proof]);
+  if (!proves.includes(txid)) return null;
+  const block = Buffer.from(crypto_exports.hash256(Buffer.from(proof.slice(0, 160), "hex"))).reverse().toString("hex");
+  return describe(hex4, (await node.call("getblockheader", [block])).time);
+}
+var addressOf = (script, network) => {
+  try {
+    return address_exports.fromOutputScript(script, NETWORKS2[network].network);
+  } catch {
+    return null;
+  }
+};
+var TOO_LOW = /min(imum)? (relay )?fee not met|mempool min fee|insufficient fee|mempool full/i;
+var THERE = /already in (the )?(block ?chain|mempool|utxo set)|txn-already-(known|in-mempool)|outputs already in utxo set/i;
+async function sendAll(node, hexes3) {
+  return (await node.many("sendrawtransaction", hexes3.map((h) => [h, 0]), 100)).map(({ error }) => {
+    if (!error || THERE.test(error.message)) return "sent";
+    return TOO_LOW.test(error.message) ? "low" : { refused: String(error.message).slice(0, 160) };
+  });
+}
+async function feeFloor(node) {
+  const m = await node.call("getmempoolinfo");
+  return Math.max(m.mempoolminfee, m.minrelaytxfee) * 1e5;
+}
+
+// method/tool/cores.mjs
+import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
+import { availableParallelism } from "node:os";
+var JOBS = {
+  members: ({ questions }) => questions.map((q) => {
+    try {
+      return verifyMembership(q);
+    } catch (e) {
+      return { valid: false, reason: String(e?.message ?? e) };
+    }
+  }),
+  screen: ({ records, data, network }) => signedByOwners({ records, chain: chainFrom(data), network, time: Infinity, known: /* @__PURE__ */ new Map() }),
+  // One that throws is not a refusal: the answer isn't known, and that stops the co-signer.
+  check: ({ records, data, network, ...rest }) => {
+    const chain = chainFrom(data);
+    return Promise.all(records.map(async (record2) => {
+      try {
+        return await checkCommitment({ record: record2, chain, network, ...rest });
+      } catch (e) {
+        return { failed: String(e?.message ?? e) };
+      }
+    }));
+  }
+};
+var isCore = !isMainThread && workerData === "crowdlock-core";
+if (isCore) parentPort.on("message", async ({ job, input }) => {
+  try {
+    parentPort.postMessage({ answer: await JOBS[job](input) });
+  } catch (e) {
+    parentPort.postMessage({ error: String(e?.message ?? e) });
+  }
+});
+function startCores(file, count = Math.max(1, Math.min(16, availableParallelism() - 1))) {
+  let workers = [];
+  const run = (w, job, input) => new Promise((resolve, reject) => {
+    const over = (f2, x) => {
+      w.off("message", got);
+      w.off("error", failed);
+      w.off("exit", left);
+      f2(x);
+    };
+    const got = (m) => over(m.error === void 0 ? resolve : reject, m.error === void 0 ? m.answer : new Error(m.error));
+    const failed = (e) => over(reject, e), left = () => over(reject, new Error("part of the checking stopped unexpectedly"));
+    w.on("message", got);
+    w.on("error", failed);
+    w.on("exit", left);
+    w.postMessage({ job, input });
+  });
+  return {
+    async spread(job, list, inputFor, size = 200, onProgress = (_n, _of) => {
+    }) {
+      if (!workers.length) workers = Array.from({ length: count }, () => new Worker(file, { workerData: "crowdlock-core" }));
+      const out = new Array(list.length);
+      let next = 0, done = 0;
+      await Promise.all(workers.map(async (w) => {
+        while (next < list.length) {
+          const from = next;
+          next += size;
+          const part = list.slice(from, from + size), answers = await run(w, job, inputFor(part));
+          if (answers.length !== part.length) throw new Error("part of the checking came back short");
+          answers.forEach((a, i3) => {
+            out[from + i3] = a;
+          });
+          done += part.length;
+          onProgress(done, list.length);
+        }
+      }));
+      return out;
+    },
+    stop: async () => {
+      const w = workers;
+      workers = [];
+      await Promise.all(w.map((x) => x.terminate()));
+    }
+  };
+}
+async function verifyAll(cores2, questions, onProgress) {
+  const left = questions.filter((q) => !isVerified(q));
+  if (left.length < 200) return;
+  const answers = await cores2.spread("members", left, (part) => ({ questions: part }), 200, onProgress);
+  rememberVerified(left.map((q, i3) => ({ q, answer: answers[i3] })));
+}
+function checksOnCores(cores2, { data, network, crowdlock, proposal, destinations, onProgress }) {
+  let checked = /* @__PURE__ */ new Map();
+  return {
+    screen: async (records) => {
+      const order = records.map((r, i3) => ({ r, i: i3 })).sort((a, b) => a.r.lock.address < b.r.lock.address ? -1 : a.r.lock.address > b.r.lock.address ? 1 : 0);
+      const sorted = await cores2.spread("screen", order.map((x) => x.r), (part) => ({ records: part, data: partOf(data, part), network }), 200, (n2, of) => onProgress?.("signatures", n2, of));
+      const answers = new Array(records.length);
+      order.forEach((x, n2) => {
+        answers[x.i] = sorted[n2];
+      });
+      const good = /* @__PURE__ */ new Map();
+      for (const a of answers) if (a.ok) good.set(JSON.stringify(a.record), a.record);
+      const verdicts = await cores2.spread("check", [...good.values()], (part) => ({ records: part, data: partOf(data, part), network, crowdlock, proposal, destinations }), 200, (n2, of) => onProgress?.("commitments", n2, of));
+      checked = new Map([...good.keys()].map((k, n2) => [k, verdicts[n2]]));
+      return answers;
+    },
+    check: async (record2) => {
+      const v = checked.get(JSON.stringify(record2));
+      if (!v || v.failed) throw new Error(v?.failed ?? "it wasn't checked");
+      return v;
+    }
+  };
+}
+
+// method/tool/big.mjs
+var LEAST_AN_HOUR = 1500;
+var MINUTE = 6e4;
+var wait2 = (ms) => new Promise((r) => setTimeout(r, ms));
+var lower2 = (x) => String(x ?? "").trim().toLowerCase();
+var n = (x) => x.toLocaleString("en-GB");
+function writeWhole(path, pieces) {
+  const f2 = openSync(`${path}.new`, "w");
+  try {
+    for (const x of pieces) writeSync(f2, x);
+    fsyncSync(f2);
+  } finally {
+    closeSync(f2);
+  }
+  renameSync(`${path}.new`, path);
+}
+async function readLines(path) {
+  const out = [];
+  if (!existsSync3(path)) return out;
+  for await (const l of createInterface({ input: createReadStream(path), crlfDelay: Infinity })) if (l) {
+    try {
+      out.push(JSON.parse(l));
+    } catch {
+    }
+  }
+  return out;
+}
+function bigRecords(t, cores2, file) {
+  keepVerified(5e6);
+  const at = (fp) => join3(t.folder(), `register-${fp.slice(0, 16)}.json`);
+  return {
+    mostRecords: Infinity,
+    loadRegister: async (fp) => existsSync3(at(fp)) ? JSON.parse(readFileSync3(at(fp), "utf8")) : null,
+    saveRegister: async (fp, r) => writeWhole(at(fp), [JSON.stringify(r)]),
+    records: async (fp, relays) => {
+      const got = await fetchRecords(fp, relays, 12e3, { deep: true });
+      if (got.length > 1e3) t.say(`Read ${n(got.length)} records of members and locks. Checking their signatures\u2026`);
+      const c = file(fp);
+      if (!c) return got;
+      const hrp = hrpFor(c.network), joins = got.filter((x) => x.record.type === "join").map(({ record: r }) => ({ address: lower2(r.address), signature: r.signature.trim(), hrp }));
+      const locks = got.filter((x) => x.record.type === "lock" && x.record.owner_signature).flatMap(({ record: r }) => {
+        try {
+          const lock2 = { address: lower2(r.address), owner_pubkey: lower2(r.owner_pubkey), cosigner_pubkey: lower2(r.cosigner_pubkey), locktime: r.locktime };
+          return [{ address: memberAddressForOwnerKey(lock2.owner_pubkey, hrp), signature: r.owner_signature, message: lockLine(c.declaration.sha256, lock2), hrp }];
+        } catch {
+          return [];
+        }
+      });
+      await verifyAll(cores2, locks);
+      let left = joins;
+      for (const v of versionsOf(c)) {
+        const message = membershipStatement(c, v.version);
+        const asked = left.map((q) => ({ address: q.address, signature: q.signature, message, hrp }));
+        await verifyAll(cores2, asked);
+        left = left.filter((_, i3) => isVerified(asked[i3]) && !verifyMembership(asked[i3]).valid);
+      }
+      return got;
+    }
+  };
+}
+async function bigPurchases(t, { crowdlock, options, cores: cores2, explorerChain, explorer }) {
+  const network = crowdlock.network;
+  const node = nodeClient(findNode(options.node, network));
+  const paths = (p) => Object.fromEntries(["posts", "blocks", "payments"].map((k) => [k, join3(t.folder(), `${k}-${p.hash.slice(0, 16)}.json`)]));
+  const data = /* @__PURE__ */ new Map();
+  const look = async (c, p, records) => {
+    const from = await checkNode(node, { network, opens: p.opens });
+    const at = paths(p).blocks;
+    let seen = {};
+    try {
+      seen = JSON.parse(readFileSync3(at, "utf8"));
+    } catch {
+    }
+    const got = await gather(node, {
+      records,
+      destination: canonicalAddress(p.destination),
+      from,
+      seen,
+      times: Object.keys(c.crowdlock.cosigner_retired ?? {}).length > 0,
+      onProgress: (i3, of) => {
+        if (i3 === 1 || i3 % 50 === 0) t.say(`  Looking for payments already made: block ${i3} of ${of}`);
+      }
+    });
+    writeWhole(at, [JSON.stringify(got.blocks)]);
+    const entries = c.destinations?.entries ?? [];
+    let trouble = null;
+    got.stamps = await stampsFor(entries, [p.destination], async (id) => {
+      try {
+        return await stampFrom(node, id, network, explorer);
+      } catch (e) {
+        trouble = e;
+        throw e;
+      }
+    });
+    if (trouble) throw new t.Stop(`The destination's stamp couldn't be checked just now (${trouble.message}). Nothing was done. Try again in a few minutes.`);
+    return got;
+  };
+  const pile = async (c, p) => {
+    const kept = await readLines(paths(p).posts);
+    connectOwnPosts(async () => kept);
+    t.say(`  ${p.title}: reading every commitment from the relays\u2026`);
+    const found = await fetchCommitments(c.crowdlock, p, { deep: true });
+    const records = plausibleCommitments(found.items, { crowdlock: c.crowdlock, register: c.register, proposal: p }).map((x) => x.record);
+    t.say(`  ${n(found.items.length)} posts, ${n(records.length)} naming a member's lock. Asking Bitcoin Core about each coin\u2026`);
+    const got = await look(c, p, records);
+    data.set(p.hash, got);
+    const chain = { ...chainFrom(got), feeFloor: () => feeFloor(node) };
+    let told = 0;
+    const checks = checksOnCores(cores2, {
+      data: got,
+      network,
+      crowdlock: c.crowdlock,
+      proposal: p,
+      destinations: c.destinations,
+      onProgress: (what, i3, of) => {
+        if (of > 2e3 && (i3 === of || Date.now() - told > 3e4)) {
+          told = Date.now();
+          t.say(`  Checked ${n(i3)} of ${n(of)} ${what}`);
+        }
+      }
+    });
+    const keyOf = new Map(records.map((r2) => [r2.lock.address, r2.lock.cosigner_pubkey]));
+    const r = await pileOf({
+      loaded: c,
+      proposal: p,
+      chain,
+      network,
+      fetch: async () => found,
+      ...checks,
+      history: async (address) => {
+        const own = await chain.txs(address), by = retiredAt(c.crowdlock, keyOf.get(address));
+        if (own.some((x) => x.status.confirmed && Number.isFinite(x.status.block_time) && x.status.block_time <= by)) return { txs: own, complete: false };
+        return readHistory(() => explorerChain.txs(address), (last) => explorerChain.txsAfter(address, last));
+      }
+    });
+    const posts = new Map(kept.map((e) => [e.id, e]));
+    for (const k of r.keep) if (k.event && !posts.has(k.event.id)) posts.set(k.event.id, k.event);
+    if (posts.size > kept.length) writeWhole(paths(p).posts, lines2(posts.values()));
+    return r;
+  };
+  function* lines2(list) {
+    for (const x of list) yield `${JSON.stringify(x)}
+`;
+  }
+  const waiting2 = async (p) => {
+    const all = await readLines(paths(p).payments);
+    if (!all.length) return null;
+    const coins = await node.many("gettxout", all.map((x) => [x.txid, x.vout, true]));
+    if (coins.some((x) => x.error)) throw new t.Stop("Bitcoin Core couldn't say which payments have been sent. Try again.");
+    return { all, left: all.filter((_, i3) => coins[i3].result !== null) };
+  };
+  const send = async (p, all, left) => {
+    const ends = Date.parse(p.settles_by), late = () => Date.now() > ends;
+    const hours = (ends - Date.now()) / 36e5;
+    const perHour = options.perHour ?? Math.max(LEAST_AN_HOUR, Math.ceil(left.length / Math.max(hours / 2, 0.1)));
+    const batch = Math.max(1, Math.ceil(perHour / 60));
+    t.say(`
+Sending ${n(left.length)} payment${left.length === 1 ? "" : "s"}, about ${n(batch * 60)} an hour${left.length > batch ? `: about ${howLong(left.length / (batch * 60))}` : ""}. Leave this window and Bitcoin Core open, and stop the computer going to sleep. If it stops part way, run the same command again: it carries on without the co-signer's words, and nothing is paid twice.`);
+    const queue = [...left];
+    let told = 0, complained = null;
+    const tell = (text) => {
+      if (complained !== text) {
+        complained = text;
+        t.say(text);
+      }
+    };
+    while (queue.length) {
+      if (late()) throw new t.Stop(`Its settling time has ended, so nothing more was sent. ${n(all.length - queue.length)} of ${n(all.length)} payments had gone.`);
+      const now = queue.slice(0, batch);
+      let answers;
+      try {
+        answers = await sendAll(node, now.map((x) => x.hex));
+      } catch (e) {
+        if (!e.lost) throw e;
+        tell("Bitcoin Core isn't answering. Trying again every minute.");
+        await wait2(MINUTE);
+        continue;
+      }
+      const refused = answers.findIndex((a) => a.refused);
+      const again = now.filter((_, i3) => answers[i3] !== "sent");
+      queue.splice(0, now.length);
+      queue.push(...again);
+      if (refused >= 0) {
+        renameSync(paths(p).payments, `${paths(p).payments}.stopped-${Date.now()}`);
+        throw new t.Stop(`Stopped: the network refused a payment (${answers[refused].refused}). ${n(all.length - queue.length)} of ${n(all.length)} have been sent. Run this again: it checks everything afresh and uses the reserve in place of any that can't be paid.`);
+      }
+      if (again.length) tell("Network fees have risen above what some of these pay. Waiting for them to fall, and trying again every minute. Nothing is lost by waiting.");
+      else {
+        complained = null;
+        if (!queue.length || Date.now() - told > 10 * MINUTE) {
+          told = Date.now();
+          t.say(`  Sent ${n(all.length - queue.length)} of ${n(all.length)}`);
+        }
+      }
+      if (queue.length) await wait2(MINUTE);
+    }
+    t.say(`
+All ${n(all.length)} payments have been sent. Keep Bitcoin Core running until they are in blocks. Run this again to see how many are.`);
+  };
+  const finish = async (c, p, take) => {
+    const needed = [...new Set(take.map((g) => lower2(g.record.lock.cosigner_pubkey)))], words = [];
+    for (const k of needed) words.push(await t.wordsFor([k], needed.length > 1 ? `The words of co-signer key ${k}` : void 0));
+    t.say("Checking once more that nothing has changed\u2026");
+    const revision = await newestRevision(c.crowdlock.declaration.sha256);
+    if (revision !== c.signed.revision) throw new t.Stop(revision === null ? "Nothing was completed: its rules couldn't be read again just now." : "Nothing was completed: its rules have changed since they were read. Run this again.");
+    if (Date.now() > Date.parse(p.settles_by)) throw new t.Stop("Nothing was completed: its settling time has ended.");
+    const records = take.map((g) => g.record), got = await look(c, p, records);
+    const coins = records.map((r) => {
+      const x = readRecord(r);
+      return { ...x, key: `${x.txid}:${x.vout}` };
+    });
+    if (coins.some((x) => !got.coins[x.key] || got.leaving[x.key])) throw new t.Stop("Nothing was completed: some of these coins have moved since you looked. Run this again.");
+    const chain = chainFrom(got), complete2 = await completerFor(words);
+    const payments = [];
+    for (const [i3, record2] of records.entries()) {
+      payments.push({ id: commitmentTxid(record2), txid: coins[i3].txid, vout: coins[i3].vout, hex: await complete2({ record: record2, chain }) });
+      if (records.length > 2e3 && (i3 + 1) % 2e4 === 0) t.say(`  Signed ${n(i3 + 1)} of ${n(records.length)}`);
+    }
+    const tried = await node.many("testmempoolaccept", payments.map((x) => [[x.hex], 0]), 50);
+    const bad = tried.filter((x) => x.error || !x.result?.[0]?.allowed);
+    if (bad.length) throw new t.Stop(`Nothing was sent: the network would refuse ${n(bad.length)} of these payments today (${String(bad[0].error?.message ?? bad[0].result?.[0]?.["reject-reason"])}).`);
+    writeWhole(paths(p).payments, lines2(payments));
+    await send(p, payments, payments);
+  };
+  return { pile, waiting: waiting2, send, finish };
+}
+function howLong(hours) {
+  return hours < 1.5 ? `${Math.max(1, Math.round(hours * 60))} minutes` : hours < 36 ? `${Math.round(hours)} hours` : `${(hours / 24).toFixed(1)} days`;
+}
+function bigFolder(store2) {
+  const at = `${store2.replace(/\.json$/, "")}-large`;
+  mkdirSync(at, { recursive: true });
+  return at;
+}
+
 // method/tool/crowdlock.mjs
 var HELP = `crowdlock: use or run a Crowdlock from a computer, without the app
 
@@ -57667,25 +58457,36 @@ Options:
   --explorer <address>   ask another block explorer (https://\u2026/api)
   --batch <n>            complete: payments sent at a time (25)
   --pause <seconds>      complete: wait between batches (15)
+  --node                 complete: ask Bitcoin Core on this computer, for a purchase of any size
+  --node <address>       the same, for a node elsewhere: http://name:password@address:port,
+                         or the folder Bitcoin Core keeps its files in
+  --per-hour <n>         with --node: payments sent an hour (spread over half the settling time)
+
+A purchase of more than a few hundred commitments needs --node. Bitcoin Core
+(bitcoincore.org), version 25 or newer, needs these lines in its settings file
+before the proposal opens:
+${SETTINGS2.split("\n").map((l) => `  ${l}`).join("\n")}
+Run it once a day while a purchase gathers: it keeps its own copy of every
+commitment, in case relays drop them.
 
 Each job shows what it is about to do and asks before it does it. Backup words
 are asked for when they are needed and never saved. Joining and locking also
 work with another wallet, without its words. What this keeps is public: the
 newest signed rules it has seen, and the terms of locks it made, in
-${join2(homedir(), ".crowdlock.json")}.`;
+${join4(homedir2(), ".crowdlock.json")}.`;
 var Stop = class extends Error {
 };
 var say = (...x) => console.log(...x);
-var btc2 = (sats) => `${(Number(sats) / 1e8).toFixed(8)} BTC`;
+var btc2 = (sats2) => `${(Number(sats2) / 1e8).toFixed(8)} BTC`;
 var money = (minor, cur) => `${(minor / 10 ** minorDigits(cur)).toFixed(minorDigits(cur))} ${cur}`;
 var day2 = (iso) => `${iso.slice(0, 16).replace("T", " ")} UTC`;
 var lines = null;
 var hidden = false;
 var waiting = [];
 var ready = [];
-function ask(question, { secret = false } = {}) {
+function ask(question2, { secret = false } = {}) {
   if (!lines) {
-    lines = createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY === true, historySize: 0 });
+    lines = createInterface2({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY === true, historySize: 0 });
     const write = lines._writeToOutput?.bind(lines);
     if (write) lines._writeToOutput = (s) => {
       if (!hidden) write(s);
@@ -57696,7 +58497,7 @@ function ask(question, { secret = false } = {}) {
       ready.push(null);
     });
   }
-  process.stdout.write(`${question} `);
+  process.stdout.write(`${question2} `);
   hidden = secret;
   return new Promise((resolve) => ready.length ? resolve(ready.shift()) : waiting.push(resolve)).then((l) => {
     hidden = false;
@@ -57705,8 +58506,8 @@ function ask(question, { secret = false } = {}) {
     return l.trim();
   });
 }
-async function yes(question) {
-  if ((await ask(`${question}
+async function yes(question2) {
+  if ((await ask(`${question2}
 Type yes to go ahead:`)).toLowerCase() !== "yes") throw new Stop("Nothing was done.");
 }
 async function wordsFor(keys, what = "The co-signer key's 12 words", { blank = false } = {}) {
@@ -57725,11 +58526,11 @@ async function wordsFor(keys, what = "The co-signer key's 12 words", { blank = f
   }
   throw new Stop("Nothing was done.");
 }
-var STORE = process.env.CROWDLOCK_STORE || join2(homedir(), ".crowdlock.json");
+var STORE = process.env.CROWDLOCK_STORE || join4(homedir2(), ".crowdlock.json");
 function store() {
-  if (!existsSync2(STORE)) return { files: {}, anchors: {}, registers: {} };
+  if (!existsSync4(STORE)) return { files: {}, anchors: {}, registers: {} };
   try {
-    const s = JSON.parse(readFileSync2(STORE, "utf8"));
+    const s = JSON.parse(readFileSync4(STORE, "utf8"));
     return { ...s, files: s.files ?? {}, anchors: s.anchors ?? {}, registers: s.registers ?? {} };
   } catch {
     throw new Stop(`${STORE} can't be read. It holds the newest rules this computer has seen and the terms of locks made on it, and nothing secret. Move it aside, don't delete it, and try again.`);
@@ -57739,7 +58540,7 @@ function keep(change) {
   const s = store();
   change(s);
   writeFileSync(`${STORE}.new`, JSON.stringify(s));
-  renameSync(`${STORE}.new`, STORE);
+  renameSync2(`${STORE}.new`, STORE);
 }
 function calmWebSocket() {
   const Real = globalThis.WebSocket;
@@ -57757,7 +58558,8 @@ function calmWebSocket() {
   };
 }
 var seenOnRelays = 0;
-function connect() {
+var cores = null;
+function connect(options) {
   useWebSocketImplementation(calmWebSocket());
   connectSignedFiles({
     load: async (fp) => store().files[fp] ?? null,
@@ -57781,7 +58583,8 @@ function connect() {
     lastRepost: async () => Math.floor(Date.now() / 1e3),
     // phones keep records alive; this doesn't need to
     setLastRepost: async () => {
-    }
+    },
+    ...options.node === null ? {} : bigRecords(kit, cores = startCores(new URL(import.meta.url)), (fp) => store().files[fp]?.file)
   });
 }
 function chainFor2(network, options) {
@@ -57894,11 +58697,11 @@ async function start() {
   const name = await ask("Its name:"), about = await ask("What it's for, in one sentence:"), title = await ask("The declaration's title (no brackets):");
   const path = await ask("The declaration, as a plain text file. Its path (leave empty for a file to fill in):");
   if (!path) {
-    if (existsSync2("declaration.txt")) throw new Stop("There is already a declaration.txt here. Give its path instead.");
+    if (existsSync4("declaration.txt")) throw new Stop("There is already a declaration.txt here. Give its path instead.");
     writeFileSync("declaration.txt", declarationSkeleton(title || void 0));
     throw new Stop("Wrote declaration.txt here, with the parts every declaration needs. Fill it in, then run this again.");
   }
-  if (!existsSync2(path)) throw new Stop(`There is no file at ${path}. Nothing was done.`);
+  if (!existsSync4(path)) throw new Stop(`There is no file at ${path}. Nothing was done.`);
   const minimum = network === "mainnet" ? parseBtc(await ask("The smallest lock that counts, in BTC (0.002 is usual):")) : 10000n;
   if (minimum === null) throw new Stop("That isn't an amount in BTC. Nothing was done.");
   say(`
@@ -57909,7 +58712,7 @@ It needs a co-signer key of its own: 12 words made for this and nothing else, on
     name,
     about,
     title,
-    declarationText: readFileSync2(path, "utf8"),
+    declarationText: readFileSync4(path, "utf8"),
     network,
     minimumSats: Number(minimum),
     cosignerPubkey: key2.xpub
@@ -57962,11 +58765,11 @@ Changing ${now.name}:
 ${words.join("\n")}
 Nothing else changes.`));
 }
-async function choose(list, write, question) {
+async function choose(list, write, question2) {
   list.forEach((x, i3) => say(`  ${i3 + 1}. ${write(x)}`));
-  const n = Number(await ask(question));
-  if (!Number.isInteger(n) || !list[n - 1]) throw new Stop("That isn't one of them. Nothing was done.");
-  return list[n - 1];
+  const n2 = Number(await ask(question2));
+  if (!Number.isInteger(n2) || !list[n2 - 1]) throw new Stop("That isn't one of them. Nothing was done.");
+  return list[n2 - 1];
 }
 async function propose(link, _changes, options) {
   const { c } = await open(link);
@@ -57980,7 +58783,7 @@ async function propose(link, _changes, options) {
      ${e.address}`, "Which number?");
   const title = await ask("Title:");
   const path = await ask("What is being bought, from whom and why: type it, or give a text file's path:");
-  const text = path && path.length < 300 && existsSync2(path) ? readFileSync2(path, "utf8") : path;
+  const text = path && path.length < 300 && existsSync4(path) ? readFileSync4(path, "utf8") : path;
   const r = draftProposal(c.crowdlock, {
     title,
     text,
@@ -58011,11 +58814,18 @@ Once published it can't be changed.`
 async function complete(link, _changes, options) {
   const { c, load } = await open(link);
   const network = c.crowdlock.network, chain = chainFor2(network, options);
+  const big2 = options.node === null ? null : await bigPurchases(kit, { crowdlock: c.crowdlock, options, cores, explorerChain: chain, explorer: options.explorer ?? EXPLORERS[network] });
+  for (const p2 of big2 ? c.proposals : []) {
+    const w = phaseOf(p2) === "over" ? null : await big2.waiting(p2);
+    if (!w?.left.length) continue;
+    await yes(`${p2.title}: ${w.left.length} of ${w.all.length} payments you signed on this computer haven't been sent yet. Carry on sending them?`);
+    return big2.send(p2, w.all, w.left);
+  }
   say("Checking what is committed to each open proposal\u2026");
   const open_ = [];
   for (const p2 of c.proposals) {
     if (!["gathering", "settling"].includes(phaseOf(p2))) continue;
-    const pile2 = await pileOf({ loaded: c, proposal: p2, chain, network });
+    const pile2 = big2 ? await big2.pile(c, p2) : await pileOf({ loaded: c, proposal: p2, chain, network });
     say(`  ${p2.title}: ${status(p2, pile2)}`);
     if (pile2.paid + pile2.sent < p2.target.sats && pile2.paid + pile2.sent + pile2.sats >= p2.target.sats && !pile2.notice) open_.push({ p: p2, pile: pile2 });
   }
@@ -58041,6 +58851,7 @@ ${p.title}
   Left out, paying a lower fee than the network takes today: ${low}` : ""}
   Settles by ${day2(p.settles_by)}`);
   await yes("\nThis completes them and sends the bitcoin to the seller. It can't be undone. Do it only if the proposal is genuine.");
+  if (big2) return big2.finish(c, p, take);
   const r = await settleProposal({
     load,
     proposal: p,
@@ -58061,16 +58872,20 @@ ${p.title}
   if (!r.ok) throw new Stop(r.text);
   say(r.text);
 }
-var kit = { Stop, ask, btc: btc2, chainFor: chainFor2, choose, day: day2, keep, open, say, signInto, store, wordsFor, yes };
+var kit = { Stop, ask, btc: btc2, chainFor: chainFor2, choose, day: day2, folder: () => bigFolder(STORE), keep, open, say, signInto, store, wordsFor, yes };
 async function main(argv) {
-  const options = { explorer: null, batch: 25, pause: 15 }, rest = [];
+  const options = { explorer: null, batch: 25, pause: 15, node: null, perHour: null }, rest = [];
   for (let i3 = 0; i3 < argv.length; i3++) {
     const a = argv[i3];
     if (a === "--explorer") options.explorer = String(argv[++i3] ?? "").replace(/\/$/, "");
-    else if (a === "--batch" || a === "--pause") {
-      const n = Number(argv[++i3]);
-      if (!Number.isInteger(n) || n < (a === "--batch" ? 1 : 0)) throw new Stop(`${a} needs a whole number.`);
-      options[a.slice(2)] = n;
+    else if (a === "--node") options.node = /^http:\/\/|[\\/]/.test(argv[i3 + 1] ?? "") && !/^(https|crowdlock):/.test(argv[i3 + 1]) ? argv[++i3] : "";
+    else if (a === "--per-hour") {
+      options.perHour = Number(argv[++i3]);
+      if (!Number.isInteger(options.perHour) || options.perHour < 1) throw new Stop("--per-hour needs a whole number.");
+    } else if (a === "--batch" || a === "--pause") {
+      const n2 = Number(argv[++i3]);
+      if (!Number.isInteger(n2) || n2 < (a === "--batch" ? 1 : 0)) throw new Stop(`${a} needs a whole number.`);
+      options[a.slice(2)] = n2;
     } else if (a.startsWith("--") && a !== "--help") throw new Stop(`${a} isn't an option. Run it with no words after it for help.`);
     else rest.push(a);
   }
@@ -58088,11 +58903,16 @@ async function main(argv) {
     if (job && job !== "--help" && job !== "help") process.exitCode = 1;
     return;
   }
-  if ([1, 2].some((n) => wordsAreValid(tidyWords(rest.slice(n).join(" "))))) throw new Stop("Never put the words after the command: your computer keeps a list of what you typed. Clear that list, and run it again with only the link.");
-  connect();
-  await jobs[job]();
+  if ([1, 2].some((n2) => wordsAreValid(tidyWords(rest.slice(n2).join(" "))))) throw new Stop("Never put the words after the command: your computer keeps a list of what you typed. Clear that list, and run it again with only the link.");
+  if (options.node !== null && job !== "complete") throw new Stop("--node is for complete.");
+  connect(options);
+  try {
+    await jobs[job]();
+  } finally {
+    await cores?.stop();
+  }
 }
-main(process.argv.slice(2)).then(() => process.exit(process.exitCode ?? 0), (e) => {
+if (!isCore) main(process.argv.slice(2)).then(() => process.exit(process.exitCode ?? 0), (e) => {
   console.error(e instanceof Stop ? `
 ${e.message}` : `
 Something went wrong: ${e?.message ?? e}`);

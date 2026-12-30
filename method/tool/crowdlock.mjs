@@ -30,6 +30,9 @@ import { stampsFor, phaseOf } from "../js/proposals.mjs";
 import { signerOf } from "../js/rulebook.mjs";
 import * as member from "./member.mjs";
 import * as founder from "./founder.mjs";
+import { bigPurchases, bigRecords, bigFolder } from "./big.mjs";
+import { startCores, isCore } from "./cores.mjs";
+import { SETTINGS as NODE_SETTINGS } from "./node.mjs";
 
 const HELP = `crowdlock: use or run a Crowdlock from a computer, without the app
 
@@ -66,6 +69,17 @@ Options:
   --explorer <address>   ask another block explorer (https://…/api)
   --batch <n>            complete: payments sent at a time (25)
   --pause <seconds>      complete: wait between batches (15)
+  --node                 complete: ask Bitcoin Core on this computer, for a purchase of any size
+  --node <address>       the same, for a node elsewhere: http://name:password@address:port,
+                         or the folder Bitcoin Core keeps its files in
+  --per-hour <n>         with --node: payments sent an hour (spread over half the settling time)
+
+A purchase of more than a few hundred commitments needs --node. Bitcoin Core
+(bitcoincore.org), version 25 or newer, needs these lines in its settings file
+before the proposal opens:
+${NODE_SETTINGS.split("\n").map((l) => `  ${l}`).join("\n")}
+Run it once a day while a purchase gathers: it keeps its own copy of every
+commitment, in case relays drop them.
 
 Each job shows what it is about to do and asks before it does it. Backup words
 are asked for when they are needed and never saved. Joining and locking also
@@ -142,8 +156,8 @@ function calmWebSocket() {
   };
 }
 
-let seenOnRelays = 0;
-function connect() {
+let seenOnRelays = 0, cores = null;
+function connect(options) {
   useWebSocketImplementation(calmWebSocket());
   connectSignedFiles({
     load: async (fp) => store().files[fp] ?? null,
@@ -157,6 +171,7 @@ function connect() {
     saveRegister: async (fp, r) => keep((s) => { s.registers[fp] = r; }),
     lastRepost: async () => Math.floor(Date.now() / 1000), // phones keep records alive; this doesn't need to
     setLastRepost: async () => {},
+    ...(options.node === null ? {} : bigRecords(kit, cores = startCores(new URL(import.meta.url)), (fp) => store().files[fp]?.file)),
   });
 }
 function chainFor(network, options) {
@@ -347,11 +362,18 @@ async function propose(link, _changes, options) {
 async function complete(link, _changes, options) {
   const { c, load } = await open(link);
   const network = c.crowdlock.network, chain = chainFor(network, options);
+  const big = options.node === null ? null : await bigPurchases(kit, { crowdlock: c.crowdlock, options, cores, explorerChain: chain, explorer: options.explorer ?? EXPLORERS[network] });
+  for (const p of big ? c.proposals : []) {
+    const w = phaseOf(p) === "over" ? null : await big.waiting(p);
+    if (!w?.left.length) continue;
+    await yes(`${p.title}: ${w.left.length} of ${w.all.length} payments you signed on this computer haven't been sent yet. Carry on sending them?`);
+    return big.send(p, w.all, w.left);
+  }
   say("Checking what is committed to each open proposal…");
   const open_ = [];
   for (const p of c.proposals) {
     if (!["gathering", "settling"].includes(phaseOf(p))) continue;
-    const pile = await pileOf({ loaded: c, proposal: p, chain, network });
+    const pile = big ? await big.pile(c, p) : await pileOf({ loaded: c, proposal: p, chain, network });
     say(`  ${p.title}: ${status(p, pile)}`);
     if (pile.paid + pile.sent < p.target.sats && pile.paid + pile.sent + pile.sats >= p.target.sats && !pile.notice) open_.push({ p, pile });
   }
@@ -368,6 +390,7 @@ async function complete(link, _changes, options) {
   if (sum < p.target.sats) throw new Stop(without ? `\nNothing can be completed: without the ${without} commitment${without === 1 ? "" : "s"} that need${without === 1 ? "s" : ""} the other key, the target isn't reached.` : `\nNothing can be completed: ${low} commitment${low === 1 ? " pays" : "s pay"} a lower fee than the network takes today, and without ${low === 1 ? "it" : "them"} the target isn't reached. Fees may fall before settling ends.`);
   say(`\n${p.title}\n  Pays: ${p.destination}\n  Target: ${btc(p.target.sats)}${settled ? `\n  Already sent: ${btc(settled)}` : ""}\n  To complete: ${take.length} commitment${take.length === 1 ? "" : "s"}, oldest first, coming to ${btc(sum - settled)}\n  Held in reserve: ${pile.good.length - low - without - take.length}${low ? `\n  Left out, paying a lower fee than the network takes today: ${low}` : ""}\n  Settles by ${day(p.settles_by)}`);
   await yes("\nThis completes them and sends the bitcoin to the seller. It can't be undone. Do it only if the proposal is genuine.");
+  if (big) return big.finish(c, p, take);
   const r = await settleProposal({
     load, proposal: p, take, keys: using, chain, network,
     words: async (needed) => { const all = []; for (const k of needed) all.push(await wordsFor([k], needed.length > 1 ? `The words of co-signer key ${k}` : undefined)); return all; },
@@ -379,16 +402,20 @@ async function complete(link, _changes, options) {
 }
 
 // What the jobs in member.mjs and founder.mjs work with.
-const kit = { Stop, ask, btc, chainFor, choose, day, keep, open, say, signInto, store, wordsFor, yes };
+const kit = { Stop, ask, btc, chainFor, choose, day, folder: () => bigFolder(STORE), keep, open, say, signInto, store, wordsFor, yes };
 
 // ---- Starting up --------------------------------------------------------------------
 
 async function main(argv) {
-  const options = { explorer: null, batch: 25, pause: 15 }, rest = [];
+  const options = { explorer: null, batch: 25, pause: 15, node: null, perHour: null }, rest = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--explorer") options.explorer = String(argv[++i] ?? "").replace(/\/$/, "");
-    else if (a === "--batch" || a === "--pause") {
+    else if (a === "--node") options.node = /^http:\/\/|[\\/]/.test(argv[i + 1] ?? "") && !/^(https|crowdlock):/.test(argv[i + 1]) ? argv[++i] : "";
+    else if (a === "--per-hour") {
+      options.perHour = Number(argv[++i]);
+      if (!Number.isInteger(options.perHour) || options.perHour < 1) throw new Stop("--per-hour needs a whole number.");
+    } else if (a === "--batch" || a === "--pause") {
       const n = Number(argv[++i]);
       if (!Number.isInteger(n) || n < (a === "--batch" ? 1 : 0)) throw new Stop(`${a} needs a whole number.`);
       options[a.slice(2)] = n;
@@ -401,11 +428,13 @@ async function main(argv) {
   if (!Object.hasOwn(jobs, job ?? "")) { say(HELP); if (job && job !== "--help" && job !== "help") process.exitCode = 1; return; }
   // Words typed after a command would stay in the computer's history.
   if ([1, 2].some((n) => wordsAreValid(tidyWords(rest.slice(n).join(" "))))) throw new Stop("Never put the words after the command: your computer keeps a list of what you typed. Clear that list, and run it again with only the link.");
-  connect();
-  await jobs[job]();
+  if (options.node !== null && job !== "complete") throw new Stop("--node is for complete.");
+  connect(options);
+  try { await jobs[job](); } finally { await cores?.stop(); }
 }
 
-main(process.argv.slice(2)).then(() => process.exit(process.exitCode ?? 0), (e) => {
+// On another core (cores.mjs) this same file only checks signatures.
+if (!isCore) main(process.argv.slice(2)).then(() => process.exit(process.exitCode ?? 0), (e) => {
   console.error(e instanceof Stop ? `\n${e.message}` : `\nSomething went wrong: ${e?.message ?? e}`);
   process.exit(1);
 });

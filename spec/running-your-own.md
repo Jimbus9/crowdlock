@@ -214,7 +214,39 @@ the last column is the code it calls.
 | Add a destination, a co-signer key, a declaration version | `destination`, `cosigner`, `version` | | The `rulesWith…` functions in `app/src/crowdlocks.mjs`, and `signFileWith` |
 | Publish a proposal, complete it, or declare it dead | `propose`, `complete`, `dead` | | `app/src/cosigning.mjs` |
 
-Two limits, said plainly. **Committing and taking a lock home need the wallet's
+### A large purchase
+
+The app and the ordinary `complete` ask a website's block explorer about each
+commitment, which is fine for a few hundred. For more, complete the purchase from a
+computer that runs its own Bitcoin node:
+
+1. **Before the proposal opens**, install Bitcoin Core, version 25 or newer, from
+   https://bitcoincore.org. Put these lines in its settings file (`bitcoin.conf`)
+   before its first start, then leave it to download and check the blockchain. That
+   takes a day or more. Allow about 50 GB of space for what it keeps.
+
+   ```
+   server=1
+   prune=20000
+   blockfilterindex=1
+   ```
+
+2. **While the proposal gathers**, run `node crowdlock.mjs complete "<its link>" --node`
+   once a day. It checks everything and keeps its own copy of each commitment,
+   because relays drop posts. Until the target is met it stops there.
+3. **Once the target is met**, the same command shows the plan, asks for a yes and
+   for the co-signer key's words, signs every payment and sends them steadily, over
+   days if there are many. Leave it and Bitcoin Core running. If either stops, run
+   the same command again: it carries on, and pays nothing twice.
+
+The node answers every question about coins. The explorer is asked only for the
+stamp of the destination, whose proof the node checks, and for the history of a
+lock that names a retired co-signer key. For a hundred thousand commitments the
+computer needs about 4 GB of memory free.
+
+### Limits
+
+Two, said plainly. **Committing and taking a lock home need the wallet's
 backup words typed into the computer**, because an ordinary wallet can't open a
 lock; a hardware wallet does both in the app, not in the tool. And the wallet must
 be a standard one whose **first receiving address** is the one that joined.
@@ -235,7 +267,7 @@ a throwaway. What counts is the signature inside, or the chain.
 | The signed rules | 3715 | `x` = declaration fingerprint, `t` = `crowdlock`, `revision` | The bundle (`signed-file.md`) |
 | A registration | 3713 | `x` = declaration fingerprint, `t` = `crowdlock` | `crowdlock` (the fingerprint), `type`: `join`, `address`, `signature` |
 | A lock | 3713 | the same | `crowdlock`, `type`: `lock`, `owner_pubkey`, `cosigner_pubkey`, `locktime`, `address`, `owner_signature` |
-| A commitment | 3713 | the same, and `y` = the proposal's hash | `crowdlock`, `type`: `commitment`, `proposal`, `record` (`commitment-format.md`) |
+| A commitment | 3713 | the same, and `y` = the proposal's hash | `type`: `commitment`, `tx64`, and `remainder` if it has one. Or the long form: `crowdlock`, `type`: `commitment`, `proposal`, `record` (both in `commitment-format.md`, "Submission") |
 | A completed payment | 3713 | the same as a commitment | `crowdlock`, `type`: `completed`, `proposal`, `tx` |
 | A failure notice | 3713 | the same as a commitment | `crowdlock`, `type`: `notice`, `proposal`, `notice` (`address`, `signature`) |
 

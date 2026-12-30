@@ -12,7 +12,7 @@
 import { sha256 } from "./vendor/noble-hashes/sha256.js";
 import { verifyMembership, memberAddressForOwnerKey, canonicalAddress } from "./verify.mjs";
 import { versionOf } from "./crowdlock.mjs";
-import { lockIsGenuine, hrpFor, hasSignedVerified } from "./lockrecord.mjs";
+import { lockIsGenuine, hrpFor, hasSignedVerified, listedAt, lockAddress } from "./lockrecord.mjs";
 
 export const PROPOSALS_FORMAT = "crowdlock-proposals/1";
 
@@ -353,6 +353,61 @@ export function nextDestination(file, { address, text, now = new Date() }) {
 export const PROPOSAL_TAG = "y";
 const RECORD_KIND = 3713; // records.mjs
 
+// A commitment's payment already holds its lock's terms (they are in the script
+// it spends by), and its post's labels already name the Crowdlock and the
+// proposal. So a post need carry the payment and nothing else: under half the
+// size, which counts when a purchase has a hundred thousand of them.
+const TX64 = /^[A-Za-z0-9+/]+={0,2}$/;
+const toHex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+
+/** The script a payment's only input is spent by: the last thing in its witness. Null if it isn't laid out like a commitment. */
+function scriptSpent(b) {
+  let i = 0;
+  const count = () => { const n = b[i++]; if (n < 0xfd) return n; if (n !== 0xfd) throw new Error("too long"); i += 2; return b[i - 2] | (b[i - 1] << 8); };
+  const skip = (n) => { i += n; if (i > b.length) throw new Error("cut short"); };
+  try {
+    skip(4); if (b[i++] !== 0 || b[i++] !== 1 || count() !== 1) return null;
+    skip(36); skip(count()); skip(4);
+    for (let n = count(); n > 0; n--) { skip(8); skip(count()); }
+    let script = null;
+    for (let n = count(); n > 0; n--) { const size = count(); script = b.slice(i, i + size); skip(size); }
+    return script && i + 4 === b.length ? script : null;
+  } catch { return null; }
+}
+
+/** The lock a payment spends, read from its script (lockScript), or null if that isn't a lock's. */
+function lockSpent(bytes, hrp) {
+  const s = scriptSpent(bytes);
+  if (!s || s.length < 75) return null;
+  // <33: owner> CHECKSIGVERIFY IF <date> CLTV ELSE <33: co-signer> CHECKSIG ENDIF
+  const n = s[36], date = n > 0x50 && n <= 0x60 ? [n - 0x50] : n >= 1 && n <= 5 ? [...s.slice(37, 37 + n)] : null;
+  if (!date) return null;
+  const locktime = date.reduce((sum, x, k) => sum + x * 256 ** k, 0), at = s.length - 35;
+  const terms = { ownerPubkey: toHex(s.slice(1, 34)), cosignerPubkey: toHex(s.slice(at, at + 33)), locktime };
+  try {
+    // Built again from what was read: anything not exactly a lock's script comes
+    // out at another address, and is found out when its coin is looked for.
+    return { address: lockAddress(terms, hrp), owner_pubkey: terms.ownerPubkey, cosigner_pubkey: terms.cosignerPubkey, locktime };
+  } catch { return null; }
+}
+
+/** What a small post says, as the record it stands for, or null. */
+function fromSmall(c, proposal, hrp) {
+  if (typeof c.tx64 !== "string" || !TX64.test(c.tx64)) return null;
+  let bytes;
+  try { bytes = Uint8Array.from(atob(c.tx64), (x) => x.charCodeAt(0)); } catch { return null; }
+  const lock = lockSpent(bytes, hrp);
+  return lock && cleanRecord({ proposal, lock, tx: toHex(bytes), ...(c.remainder ? { remainder: c.remainder } : {}) });
+}
+/** A record as a small post says it, or null if it can't be said that way and read back the same. */
+function toSmall(record) {
+  const clean = cleanRecord(record);
+  if (!clean || !/^([0-9a-f]{2})+$/.test(clean.tx)) return null;
+  const small = { type: "commitment", tx64: btoa(clean.tx.match(/../g).map((x) => String.fromCharCode(parseInt(x, 16))).join("")), ...(clean.remainder ? { remainder: clean.remainder } : {}) };
+  const back = fromSmall(small, clean.proposal, clean.lock.address.slice(0, clean.lock.address.lastIndexOf("1")));
+  return JSON.stringify(back) === JSON.stringify(clean) ? small : null;
+}
+
 /** A commitment (the owner's half) or a completed one (the co-signer's), as a Nostr event template. */
 export function commitmentEventTemplate({ type, proposal, record, tx, notice }, fingerprint, createdAt) {
   if (type !== "commitment" && type !== "completed" && type !== "notice") throw new Error("type must be commitment, completed or notice");
@@ -360,19 +415,27 @@ export function commitmentEventTemplate({ type, proposal, record, tx, notice }, 
   return {
     kind: RECORD_KIND, created_at: createdAt,
     tags: [["x", fingerprint], [PROPOSAL_TAG, proposal], ["t", "crowdlock"]],
-    content: JSON.stringify(type === "commitment" ? { crowdlock: fingerprint, type, proposal, record }
+    content: JSON.stringify(type === "commitment" ? (record?.proposal === proposal ? toSmall(record) : null) ?? { crowdlock: fingerprint, type, proposal, record }
       : type === "completed" ? { crowdlock: fingerprint, type, proposal, tx }
       : { crowdlock: fingerprint, type, proposal, notice }),
   };
 }
 
-/** Read one back, or null. Says nothing about whether it is valid. */
-export function commitmentFromEvent(event, fingerprint, proposal) {
+/**
+ * Read one back, or null. Says nothing about whether it is valid. `hrp` is how
+ * the Crowdlock's network spells an address (hrpFor), for a small post, which
+ * leaves its lock's address to be worked out.
+ */
+export function commitmentFromEvent(event, fingerprint, proposal, hrp = "bc") {
   if (!event || event.kind !== RECORD_KIND || typeof event.content !== "string" || event.content.length > 8000) return null;
   const tags = Array.isArray(event.tags) ? event.tags : [];
   if (!tags.some((t) => t[0] === "x" && t[1] === fingerprint) || !tags.some((t) => t[0] === PROPOSAL_TAG && t[1] === proposal)) return null;
   let c;
   try { c = JSON.parse(event.content); } catch { return null; }
+  if (c?.type === "commitment" && c.tx64 !== undefined) {
+    const record = fromSmall(c, proposal, hrp);
+    return record && { type: "commitment", record, at: event.created_at };
+  }
   if (!c || c.crowdlock !== fingerprint || c.proposal !== proposal) return null;
   if (c.type === "commitment" && c.record?.proposal === proposal && typeof c.record?.tx === "string") return { type: "commitment", record: c.record, at: event.created_at };
   if (c.type === "completed" && typeof c.tx === "string" && /^[0-9a-f]+$/.test(c.tx)) return { type: "completed", tx: c.tx, at: event.created_at };
@@ -473,7 +536,7 @@ export function commitmentEligible(record, { crowdlock, register, proposal, hrp 
   const no = (reason) => ({ ok: false, reason });
   const L = record?.lock;
   if (!L || typeof L.address !== "string") return no("it names no lock");
-  const on = (register?.locks ?? []).find((l) => String(l.address).toLowerCase() === L.address.toLowerCase());
+  const on = listedAt(register?.locks, L.address);
   if (!on) return no("its lock is not on this Crowdlock's register");
   if (on.owner_pubkey !== L.owner_pubkey || on.cosigner_pubkey !== L.cosigner_pubkey || on.locktime !== L.locktime) return no("its lock's terms are not the register's");
   const g = lockIsGenuine(on, { crowdlock, register, hrp });
