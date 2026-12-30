@@ -104,6 +104,8 @@ const answer = {
     return "ok";
   },
   getmempoolinfo: () => ({ mempoolminfee: knobs.floor / 1e5, minrelaytxfee: 0.000001 }),
+  scantxoutset: (_s, all, _start, list) => ({ success: true, unspents: all.filter((t) => t.confirmed).flatMap((t) => t.tx.outs.map((o, vout) => ({ t, o, vout, desc: `addr(${spk(o.script).address})#x` })))
+    .filter((x) => list.includes(x.desc.slice(0, -2)) && !all.some((y) => y.confirmed && spends(y, x.t.id, x.vout))).map((x) => ({ txid: x.t.id, vout: x.vout, desc: x.desc, amount: Number(x.o.value) / 1e8, height: x.t.height })) }),
   verifytxoutproof: (_s, _a, proof) => [proof.slice(160)],
 };
 const core = http.createServer((req, res) => {
@@ -127,8 +129,8 @@ const NODE = `http://me:pass@127.0.0.1:${/** @type {any} */ (core.address()).por
 let store = 0, everything = "";
 const link = `https://crowdlock.org/open/#c=${fp}&k=${old.publicKey}`;
 /** Run it. `until`: stop it dead once it has printed this. `on`: do this then instead. */
-const run = (typed, { args = [], until = null, on = null, node = NODE, env = {} } = {}) => new Promise((resolve) => {
-  const p = spawn(process.execPath, ["--import", pathToFileURL(here("./fake-net.mjs")).href, here("../../get/tool/crowdlock.mjs"), "complete", link, "--node", node, "--explorer", "https://explorer.example/api", ...args],
+const run = (typed, { args = [], until = null, on = null, node = NODE, env = {}, job = "complete" } = {}) => new Promise((resolve) => {
+  const p = spawn(process.execPath, ["--import", pathToFileURL(here("./fake-net.mjs")).href, here("../../get/tool/crowdlock.mjs"), job, link, "--node", node, "--explorer", "https://explorer.example/api", ...args],
     { cwd: dir, env: { ...process.env, CROWDLOCK_STORE: join(dir, `store${store}.json`), FAKE_NET: NET, FAKE_MINUTE: "150", ...env } });
   let out = "", did = false;
   const more = (d) => { out += d; if (until && !did && until.test(out)) { did = true; if (on) on(); else p.kill("SIGKILL"); } };
@@ -220,6 +222,82 @@ startAgain();
 startAgain();
 r = await run(all, { until: /To complete/, on: () => { const s = read(); s.events.push(post(fileEventTemplate(signFileWith({ file: { ...first.file, about: "Changed." }, previous: first, anchor: old.publicKey, declarations: { [fp]: text }, words }), now))); write(s); } });
 check("Its rules changing meanwhile stops it before anything is sent", r.code === 1 && /its rules have changed/.test(r.out) && paid().length === 0, r.out.slice(-400));
+
+// --- The count, for phones ---------------------------------------------------------------------
+startAgain();
+r = await run(["yes", words], { job: "count" });
+check("Count adds up the whole Crowdlock, less the lock made under a retired key", /Locked and counted: 0\.02400000 BTC in 40 locks, by 1 members/.test(r.out) && /The big one: 0\.02378\d+ BTC of 0\.02100000 BTC, 40 commitments/.test(r.out), r.out.slice(-700));
+check("…and posts nothing for one small enough for a phone", r.code === 1 && /it needs no count until it has 2,000/.test(r.out) && read().events.length === START.events.length, r.out.slice(-300));
+r = await run([], { job: "dead" });
+check("Dead with a node reads it the same way: this one reached its target", r.code === 1 && /nothing to declare dead/.test(r.out), r.out.slice(-300));
+
+// A phone, given a count. The code is the app's own, the relays and explorer pretend.
+process.env.FAKE_NET = NET;
+await import("./fake-net.mjs");
+(await import("nostr-tools/relay")).useWebSocketImplementation(globalThis.WebSocket);
+const relays = await import("../src/relays.mjs"), app = await import("../src/crowdlocks.mjs"), { countedPile, pileOf, settleProposal } = await import("../src/cosigning.mjs");
+const { pagesOf } = await import("../../method/js/tally.mjs"), { signCount, signNoticeWith, commitmentTxid } = await import("../src/wallet/core.mjs"), { esploraChain, askAfresh } = await import("../src/wallet/esplora.mjs");
+const { noticeStatement } = await import("../../method/js/proposals.mjs");
+const ALL = ["wss://one.example"], stranger = "tb1q" + "z".repeat(38);
+let kept = null;
+app.connectSignedFiles({ load: async () => null, save: async () => {}, fingerprintFor: async () => fp, fetch: relays.fetchSignedFiles, records: relays.fetchRecords, counts: relays.fetchCounts, page: relays.fetchPage,
+  loadRegister: async () => kept, saveRegister: async (_fp, x) => { kept = x; }, loadAnchor: async () => old.publicKey });
+app.noteOwnAddress(owner.address);
+const held = coins.slice(0, 40), short = app.shortId;
+const real = held.map((x) => [owner.address, short(commitmentTxid(x.record)), Number(Transaction.fromHex(x.record.tx).outs[0].value)]), lockList = held.map((x) => [owner.address, short(x.record.lock.address), 60000]);
+const sum = (l) => l.reduce((n, x) => n + x[2], 0);
+/** Post a count claiming these, and open the Crowdlock on a phone. */
+async function given({ locks = lockList, piles = real, by = words, at = now, wreck = (x) => x, extra = {} } = {}) {
+  write({ ...START, events: [...START.events] }); kept = null; askAfresh?.();
+  const a = pagesOf(locks, 10), b = pagesOf(piles, 10);
+  const count = { at, members: 5000, locks: locks.length, lockers: 1, sats: sum(locks), root: a.root, proposals: [{ hash: p.hash, count: piles.length, sats: sum(piles), sent: 0, sentCount: 0, paid: 0, paidCount: 0, root: b.root }], ...extra };
+  const file = by === words ? first.file : { ...first.file, cosigner_keys: [cosignerKeyFromWords(by).publicKey] };
+  const x = await relays.postCount(fp, ALL, wreck([...a.pages, ...b.pages]), signCount({ words: by, crowdlock: file, count }), { between: 0 });
+  if (!x.ok) throw new Error("not posted");
+  const c = await app.loadCrowdlock(app.idFor(fp));
+  if (!c.ok) throw new Error(c.problems[0]);
+  return c;
+}
+const chain = esploraChain("https://explorer.example/api");
+const look = (c, more = {}) => countedPile({ loaded: c, proposal: p, chain, network: "testnet4", ownerPubkey: owner.publicKey, picks: 5, ...more });
+let c = await given();
+check("A phone in a very large Crowdlock reads only its own records, and gets the count", c.count?.members === 5000 && c.register.members.length === 1 && c.register.members[0].address === owner.address);
+let x = await look(c);
+check("It shows the count's figures, its own commitments, and picks at random that all check", x.sats === sum(real) && x.mine.length === 40 && x.counted.mine === 40 && x.counted.picked > 0 && x.counted.held === x.counted.picked && !x.counted.wrong, JSON.stringify(x.counted));
+let y = await app.sampleLocks(c, { picks: 5 });
+check("…and locks picked at random hold what it says", y.picked > 0 && y.held === y.picked && !y.wrong, JSON.stringify(y));
+check("The total is the count's, and says when it was made", await app.committedTotal(c).then((t) => t.sats === 2400000n && t.countedAt === now));
+check("Nothing can be completed from it: a phone's own adding up refuses", await pileOf({ loaded: c, proposal: p, chain, network: "testnet4" }).then(() => false, () => true)
+  && await settleProposal({ load: async () => c, proposal: p, take: [], words: async () => { throw new Error("asked for words"); }, chain, network: "testnet4" }).then((z) => !z.ok && /from a computer/.test(z.text)));
+c = await given({ piles: real.slice(0, 39) });
+check("A commitment left out of the count is noticed on its owner's phone", (await look(c)).counted.mine === 39);
+c = await given({ piles: [...real, [stranger, "ab".repeat(16), 1e9]], locks: [...lockList, [stranger, "tb1qnothing", 1e9]] });
+x = await look(c); y = await app.sampleLocks(c, { picks: 5 });
+check("Money that isn't there is hit by the picks, and can't be confirmed", x.counted.held < x.counted.picked && y.held < y.picked, JSON.stringify([x.counted, y]));
+c = await given({ piles: real.map((e, i) => (i === 7 ? [e[0], e[1], 5e8] : e)), locks: lockList.map((e, i) => (i === 7 ? [e[0], e[1], 5e8] : e)) });
+x = await look(c); y = await app.sampleLocks(c, { picks: 5 });
+check("So is a real one said to be larger than it is", x.counted.held < x.counted.picked && y.held < y.picked, JSON.stringify([x.counted, y]));
+c = await given({ piles: [...real, [owner.address, short(commitmentTxid(coins[40].record)), 5e8]] });
+check("…and a commitment that doesn't count", await look(c).then((z) => z.counted.held < z.counted.picked));
+c = await given({ wreck: (l) => l.map(([k, v]) => [k, v.replace("60000", "60001")]) });
+check("Pages that aren't what was signed are not taken", (await look(c)).counted.unread === false && (await app.sampleLocks(c)).picked === 0);
+c = await given({ extra: { proposals: [] } });
+check("A proposal not counted yet is said to be", await look(c).then((z) => z.counted.found === false && z.sats === 0 && z.mine.length === 40));
+c = await given({ by: newCosignerWords() });
+check("A count signed by anybody else is nothing, and the phone adds up for itself", !c.count && c.register.locks.length === 41 && (await pileOf({ loaded: c, proposal: p, chain, network: "testnet4" })).count === 40);
+c = await given({ by: oldWords });
+check("Nor does a retired co-signer key speak for it", !c.count);
+c = await given({ at: now + 86400 * 30 }).catch((e) => e);
+check("Nor one dated ahead, which would hide those after it", /did not check/.test(String(c.message)));
+c = await given();
+await relays.postCommitment(first.file, { type: "notice", proposal: p.hash, notice: signNoticeWith({ words, crowdlock: first.file, statement: noticeStatement(p.hash), network: "testnet4" }) });
+check("The co-signer's failure notice still reaches the phone", await look(c).then((z) => !!z.notice && z.noticeContradicted === true));
+{
+  // Once known to be large it stays so with no relay answering: the count was kept.
+  const s = read(); s.events = s.events.filter((e) => !e.tags.some((t) => t[0] === "c")); write(s);
+  const again = await app.loadCrowdlock(app.idFor(fp));
+  check("The last count is kept on the phone", again.ok && again.count?.members === 5000);
+}
 
 const secret = [words, oldWords].some((x) => { const w = x.split(" "); return w.slice(0, 10).some((_, i) => { const t = w.slice(i, i + 3).join(" "); return everything.includes(t) || readdirSync(dir, { recursive: true }).some((f) => { try { return readFileSync(join(dir, String(f)), "utf8").includes(t); } catch { return false; } }); }); });
 check("The words are never printed or kept", !secret);

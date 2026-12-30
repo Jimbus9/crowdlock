@@ -108,7 +108,7 @@ export async function readPile({ crowdlock, register, proposal: p, relayItems, s
       // A lookup that failed is not "unpaid": it stops the co-signer.
       if (pay?.unknown) { pile.uncertain++; pile.refused.push(`whether a commitment was paid couldn't be checked just now (${pay.reason})`); continue; }
       if (pay && pay.sats > 0) {
-        pile.keep.push({ id: it.id, record: it.record, event: it.event, paid: true });
+        pile.keep.push({ id: it.id, record: it.record, event: it.event, paid: true, sats: pay.sats });
         if (pay.confirmed) { pile.paid += pay.sats; pile.paidCount++; } else { pile.sent += pay.sats; pile.sentCount++; }
         if (ownerPubkey && it.record.lock?.owner_pubkey === ownerPubkey) pile.mine.push({ sats: pay.sats, record: it.record, paid: pay.confirmed, sent: !pay.confirmed });
         continue;
@@ -118,7 +118,7 @@ export async function readPile({ crowdlock, register, proposal: p, relayItems, s
     if (v.coin && counted.has(v.coin)) { pile.refused.push("an earlier commitment already spends the same coin, and only one can be paid"); continue; }
     if (v.coin) counted.add(v.coin);
     pile.count++; pile.sats += v.committedSats;
-    pile.keep.push({ id: it.id, record: it.record, event: it.event, paid: false });
+    pile.keep.push({ id: it.id, record: it.record, event: it.event, paid: false, sats: v.committedSats });
     pile.good.push({ record: it.record, at: it.at, sats: v.committedSats, rate: v.rate });
     if (ownerPubkey && v.ownerPubkey === ownerPubkey) pile.mine.push({ sats: v.committedSats, record: it.record });
   }

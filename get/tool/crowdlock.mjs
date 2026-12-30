@@ -7532,23 +7532,23 @@ var require_dist3 = __commonJS({
     }
     // @__NO_SIDE_EFFECTS__
     function _getCodePointCount(input) {
-      let count = input.length;
+      let count2 = input.length;
       const lengthMinus1 = input.length - 1;
       for (let i3 = 0; i3 < lengthMinus1; ) if (input.codePointAt(i3) <= 65535) i3++;
       else {
         i3 += 2;
-        count--;
+        count2--;
       }
-      return count;
+      return count2;
     }
     var segmenter;
     // @__NO_SIDE_EFFECTS__
     function _getGraphemeCount(input) {
       if (!segmenter) segmenter = new Intl.Segmenter();
       const segments = segmenter.segment(input);
-      let count = 0;
-      for (const _ of segments) count++;
-      return count;
+      let count2 = 0;
+      for (const _ of segments) count2++;
+      return count2;
     }
     // @__NO_SIDE_EFFECTS__
     function _getLastMetadata(schema, type) {
@@ -7576,9 +7576,9 @@ var require_dist3 = __commonJS({
         store2.set(key2, segmenter$1);
       }
       const segments = segmenter$1.segment(input);
-      let count = 0;
-      for (const segment of segments) if (segment.isWordLike) count++;
-      return count;
+      let count2 = 0;
+      for (const segment of segments) if (segment.isWordLike) count2++;
+      return count2;
     }
     var NON_DIGIT_REGEX = /\D/gu;
     // @__NO_SIDE_EFFECTS__
@@ -7929,8 +7929,8 @@ var require_dist3 = __commonJS({
         message: message$1,
         "~run"(dataset, config$1) {
           if (dataset.typed) {
-            const count = /* @__PURE__ */ _getCodePointCount(dataset.value);
-            if (count !== this.requirement) _addIssue2(this, "code points", dataset, config$1, { received: `${count}` });
+            const count2 = /* @__PURE__ */ _getCodePointCount(dataset.value);
+            if (count2 !== this.requirement) _addIssue2(this, "code points", dataset, config$1, { received: `${count2}` });
           }
           return dataset;
         }
@@ -8114,8 +8114,8 @@ var require_dist3 = __commonJS({
         message: message$1,
         "~run"(dataset, config$1) {
           if (!dataset.typed) return dataset;
-          const count = Object.keys(dataset.value).length;
-          if (dataset.typed && count !== this.requirement) _addIssue2(this, "entries", dataset, config$1, { received: `${count}` });
+          const count2 = Object.keys(dataset.value).length;
+          if (dataset.typed && count2 !== this.requirement) _addIssue2(this, "entries", dataset, config$1, { received: `${count2}` });
           return dataset;
         }
       };
@@ -8231,8 +8231,8 @@ var require_dist3 = __commonJS({
         message: message$1,
         "~run"(dataset, config$1) {
           if (dataset.typed) {
-            const count = /* @__PURE__ */ _getGraphemeCount(dataset.value);
-            if (count !== this.requirement) _addIssue2(this, "graphemes", dataset, config$1, { received: `${count}` });
+            const count2 = /* @__PURE__ */ _getGraphemeCount(dataset.value);
+            if (count2 !== this.requirement) _addIssue2(this, "graphemes", dataset, config$1, { received: `${count2}` });
           }
           return dataset;
         }
@@ -8756,8 +8756,8 @@ var require_dist3 = __commonJS({
         message: message$1,
         "~run"(dataset, config$1) {
           if (dataset.typed) {
-            const count = /* @__PURE__ */ _getCodePointCount(dataset.value);
-            if (count > this.requirement) _addIssue2(this, "code points", dataset, config$1, { received: `${count}` });
+            const count2 = /* @__PURE__ */ _getCodePointCount(dataset.value);
+            if (count2 > this.requirement) _addIssue2(this, "code points", dataset, config$1, { received: `${count2}` });
           }
           return dataset;
         }
@@ -8775,8 +8775,8 @@ var require_dist3 = __commonJS({
         message: message$1,
         "~run"(dataset, config$1) {
           if (!dataset.typed) return dataset;
-          const count = Object.keys(dataset.value).length;
-          if (dataset.typed && count > this.requirement) _addIssue2(this, "entries", dataset, config$1, { received: `${count}` });
+          const count2 = Object.keys(dataset.value).length;
+          if (dataset.typed && count2 > this.requirement) _addIssue2(this, "entries", dataset, config$1, { received: `${count2}` });
           return dataset;
         }
       };
@@ -8793,8 +8793,8 @@ var require_dist3 = __commonJS({
         message: message$1,
         "~run"(dataset, config$1) {
           if (dataset.typed) {
-            const count = /* @__PURE__ */ _getGraphemeCount(dataset.value);
-            if (count > this.requirement) _addIssue2(this, "graphemes", dataset, config$1, { received: `${count}` });
+            const count2 = /* @__PURE__ */ _getGraphemeCount(dataset.value);
+            if (count2 > this.requirement) _addIssue2(this, "graphemes", dataset, config$1, { received: `${count2}` });
           }
           return dataset;
         }
@@ -8861,8 +8861,8 @@ var require_dist3 = __commonJS({
         message: message$1,
         "~run"(dataset, config$1) {
           if (dataset.typed) {
-            const count = /* @__PURE__ */ _getWordCount(this.locales, dataset.value);
-            if (count > this.requirement) _addIssue2(this, "words", dataset, config$1, { received: `${count}` });
+            const count2 = /* @__PURE__ */ _getWordCount(this.locales, dataset.value);
+            if (count2 > this.requirement) _addIssue2(this, "words", dataset, config$1, { received: `${count2}` });
           }
           return dataset;
         }
@@ -8924,8 +8924,8 @@ var require_dist3 = __commonJS({
         message: message$1,
         "~run"(dataset, config$1) {
           if (dataset.typed) {
-            const count = /* @__PURE__ */ _getCodePointCount(dataset.value);
-            if (count < this.requirement) _addIssue2(this, "code points", dataset, config$1, { received: `${count}` });
+            const count2 = /* @__PURE__ */ _getCodePointCount(dataset.value);
+            if (count2 < this.requirement) _addIssue2(this, "code points", dataset, config$1, { received: `${count2}` });
           }
           return dataset;
         }
@@ -8943,8 +8943,8 @@ var require_dist3 = __commonJS({
         message: message$1,
         "~run"(dataset, config$1) {
           if (!dataset.typed) return dataset;
-          const count = Object.keys(dataset.value).length;
-          if (dataset.typed && count < this.requirement) _addIssue2(this, "entries", dataset, config$1, { received: `${count}` });
+          const count2 = Object.keys(dataset.value).length;
+          if (dataset.typed && count2 < this.requirement) _addIssue2(this, "entries", dataset, config$1, { received: `${count2}` });
           return dataset;
         }
       };
@@ -8961,8 +8961,8 @@ var require_dist3 = __commonJS({
         message: message$1,
         "~run"(dataset, config$1) {
           if (dataset.typed) {
-            const count = /* @__PURE__ */ _getGraphemeCount(dataset.value);
-            if (count < this.requirement) _addIssue2(this, "graphemes", dataset, config$1, { received: `${count}` });
+            const count2 = /* @__PURE__ */ _getGraphemeCount(dataset.value);
+            if (count2 < this.requirement) _addIssue2(this, "graphemes", dataset, config$1, { received: `${count2}` });
           }
           return dataset;
         }
@@ -9029,8 +9029,8 @@ var require_dist3 = __commonJS({
         message: message$1,
         "~run"(dataset, config$1) {
           if (dataset.typed) {
-            const count = /* @__PURE__ */ _getWordCount(this.locales, dataset.value);
-            if (count < this.requirement) _addIssue2(this, "words", dataset, config$1, { received: `${count}` });
+            const count2 = /* @__PURE__ */ _getWordCount(this.locales, dataset.value);
+            if (count2 < this.requirement) _addIssue2(this, "words", dataset, config$1, { received: `${count2}` });
           }
           return dataset;
         }
@@ -9128,8 +9128,8 @@ var require_dist3 = __commonJS({
         message: message$1,
         "~run"(dataset, config$1) {
           if (dataset.typed) {
-            const count = /* @__PURE__ */ _getCodePointCount(dataset.value);
-            if (count === this.requirement) _addIssue2(this, "code points", dataset, config$1, { received: `${count}` });
+            const count2 = /* @__PURE__ */ _getCodePointCount(dataset.value);
+            if (count2 === this.requirement) _addIssue2(this, "code points", dataset, config$1, { received: `${count2}` });
           }
           return dataset;
         }
@@ -9147,8 +9147,8 @@ var require_dist3 = __commonJS({
         message: message$1,
         "~run"(dataset, config$1) {
           if (!dataset.typed) return dataset;
-          const count = Object.keys(dataset.value).length;
-          if (dataset.typed && count === this.requirement) _addIssue2(this, "entries", dataset, config$1, { received: `${count}` });
+          const count2 = Object.keys(dataset.value).length;
+          if (dataset.typed && count2 === this.requirement) _addIssue2(this, "entries", dataset, config$1, { received: `${count2}` });
           return dataset;
         }
       };
@@ -9165,8 +9165,8 @@ var require_dist3 = __commonJS({
         message: message$1,
         "~run"(dataset, config$1) {
           if (dataset.typed) {
-            const count = /* @__PURE__ */ _getGraphemeCount(dataset.value);
-            if (count === this.requirement) _addIssue2(this, "graphemes", dataset, config$1, { received: `${count}` });
+            const count2 = /* @__PURE__ */ _getGraphemeCount(dataset.value);
+            if (count2 === this.requirement) _addIssue2(this, "graphemes", dataset, config$1, { received: `${count2}` });
           }
           return dataset;
         }
@@ -9249,8 +9249,8 @@ var require_dist3 = __commonJS({
         message: message$1,
         "~run"(dataset, config$1) {
           if (dataset.typed) {
-            const count = /* @__PURE__ */ _getWordCount(this.locales, dataset.value);
-            if (count === this.requirement) _addIssue2(this, "words", dataset, config$1, { received: `${count}` });
+            const count2 = /* @__PURE__ */ _getWordCount(this.locales, dataset.value);
+            if (count2 === this.requirement) _addIssue2(this, "words", dataset, config$1, { received: `${count2}` });
           }
           return dataset;
         }
@@ -10061,8 +10061,8 @@ var require_dist3 = __commonJS({
         message: message$1,
         "~run"(dataset, config$1) {
           if (dataset.typed) {
-            const count = /* @__PURE__ */ _getWordCount(this.locales, dataset.value);
-            if (count !== this.requirement) _addIssue2(this, "words", dataset, config$1, { received: `${count}` });
+            const count2 = /* @__PURE__ */ _getWordCount(this.locales, dataset.value);
+            if (count2 !== this.requirement) _addIssue2(this, "words", dataset, config$1, { received: `${count2}` });
           }
           return dataset;
         }
@@ -18767,9 +18767,9 @@ var require_bufferutils = __commonJS({
         return this.readSlice(this.readVarInt());
       }
       readVector() {
-        const count = this.readVarInt();
+        const count2 = this.readVarInt();
         const vector = [];
-        for (let i3 = 0; i3 < count; i3++) vector.push(this.readVarSlice());
+        for (let i3 = 0; i3 < count2; i3++) vector.push(this.readVarSlice());
         return vector;
       }
     };
@@ -22477,13 +22477,13 @@ var require_utils3 = __commonJS({
     }
     exports.checkHasKey = checkHasKey2;
     function getEnumLength2(myenum) {
-      let count = 0;
+      let count2 = 0;
       Object.keys(myenum).forEach((val) => {
         if (Number(isNaN(Number(val)))) {
-          count++;
+          count2++;
         }
       });
-      return count;
+      return count2;
     }
     exports.getEnumLength = getEnumLength2;
     function inputCheckUncleanFinalized2(inputIndex, input) {
@@ -24546,9 +24546,9 @@ var require_psbt3 = __commonJS({
         return readSlice(readVarInt());
       }
       function readVector() {
-        const count = readVarInt();
+        const count2 = readVarInt();
         const vector = [];
-        for (let i3 = 0; i3 < count; i3++) vector.push(readVarSlice());
+        for (let i3 = 0; i3 < count2; i3++) vector.push(readVarSlice());
         return vector;
       }
       return readVector();
@@ -30155,7 +30155,7 @@ function expand_message_xof(msg, DST, lenInBytes, k, H, allowEmptyDST = false) {
     throw new Error("expand_message_xof: invalid DST");
   return H.create({ dkLen: lenInBytes }).update(msg).update(i2osp(lenInBytes, 2)).update(DST).update(i2osp(DST.length, 1)).digest();
 }
-function hash_to_field(msg, count, options) {
+function hash_to_field(msg, count2, options) {
   validateObject2(options, {
     p: "bigint",
     m: "number",
@@ -30172,18 +30172,18 @@ function hash_to_field(msg, count, options) {
   const allowEmptyDST = _getOwnOption(o, "allowEmptyDST");
   asafenumber(hash.outputLen, "valid hash");
   abytes4(msg);
-  anumber4(count, "count");
+  anumber4(count2, "count");
   anumber4(m, "m");
   anumber4(k, "k");
   if (p <= BigInt(1))
     throw new Error("hash_to_field: expected valid field characteristic");
-  if (count < 1)
+  if (count2 < 1)
     throw new RangeError("hash_to_field: expected count >= 1");
   if (m < 1)
     throw new RangeError("hash_to_field: expected m >= 1");
   const log2p = p.toString(2).length;
   const L = Math.ceil((log2p + k) / 8);
-  const len_in_bytes = count * m * L;
+  const len_in_bytes = count2 * m * L;
   let prb;
   if (expand === "xmd") {
     prb = expand_message_xmd(msg, DST, len_in_bytes, hash, allowEmptyDST);
@@ -30194,8 +30194,8 @@ function hash_to_field(msg, count, options) {
   } else {
     throw new Error('expand must be "xmd" or "xof"');
   }
-  const u = new Array(count);
-  for (let i3 = 0; i3 < count; i3++) {
+  const u = new Array(count2);
+  for (let i3 = 0; i3 < count2; i3++) {
     const e = new Array(m);
     for (let j = 0; j < m; j++) {
       const elm_offset = L * (j + i3 * m);
@@ -36746,7 +36746,7 @@ var require_hash_to_curve = __commonJS({
         throw new Error("expand_message_xof: invalid lenInBytes");
       return H.create({ dkLen: lenInBytes }).update(msg).update(i2osp2(lenInBytes, 2)).update(DST).update(i2osp2(DST.length, 1)).digest();
     }
-    function hash_to_field2(msg, count, options) {
+    function hash_to_field2(msg, count2, options) {
       (0, utils_ts_1._validateObject)(options, {
         p: "bigint",
         m: "number",
@@ -36757,10 +36757,10 @@ var require_hash_to_curve = __commonJS({
       if (!(0, utils_ts_1.isHash)(options.hash))
         throw new Error("expected valid hash");
       (0, utils_ts_1.abytes)(msg);
-      anum(count);
+      anum(count2);
       const log2p = p.toString(2).length;
       const L = Math.ceil((log2p + k) / 8);
-      const len_in_bytes = count * m * L;
+      const len_in_bytes = count2 * m * L;
       let prb;
       if (expand === "xmd") {
         prb = expand_message_xmd2(msg, DST, len_in_bytes, hash);
@@ -36771,8 +36771,8 @@ var require_hash_to_curve = __commonJS({
       } else {
         throw new Error('expand must be "xmd" or "xof"');
       }
-      const u = new Array(count);
-      for (let i3 = 0; i3 < count; i3++) {
+      const u = new Array(count2);
+      for (let i3 = 0; i3 < count2; i3++) {
         const e = new Array(m);
         for (let j = 0; j < m; j++) {
           const elm_offset = L * (j + i3 * m);
@@ -37919,9 +37919,9 @@ var require_buffertools = __commonJS({
         return this.readSlice(n2);
       }
       readVector() {
-        const count = this.readVarInt();
+        const count2 = this.readVarInt();
         const vector = [];
-        for (let i3 = 0; i3 < count; i3++)
+        for (let i3 = 0; i3 < count2; i3++)
           vector.push(this.readVarSlice());
         return vector;
       }
@@ -51421,9 +51421,9 @@ var BufferReader = class {
     return this.readSlice(this.readVarInt());
   }
   readVector() {
-    const count = this.readVarInt();
+    const count2 = this.readVarInt();
     const vector = [];
-    for (let i3 = 0; i3 < count; i3++) vector.push(this.readVarSlice());
+    for (let i3 = 0; i3 < count2; i3++) vector.push(this.readVarSlice());
     return vector;
   }
 };
@@ -53840,7 +53840,7 @@ var TX64 = /^[A-Za-z0-9+/]+={0,2}$/;
 var toHex6 = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 function scriptSpent(b) {
   let i3 = 0;
-  const count = () => {
+  const count2 = () => {
     const n2 = b[i3++];
     if (n2 < 253) return n2;
     if (n2 !== 253) throw new Error("too long");
@@ -53853,17 +53853,17 @@ function scriptSpent(b) {
   };
   try {
     skip(4);
-    if (b[i3++] !== 0 || b[i3++] !== 1 || count() !== 1) return null;
+    if (b[i3++] !== 0 || b[i3++] !== 1 || count2() !== 1) return null;
     skip(36);
-    skip(count());
+    skip(count2());
     skip(4);
-    for (let n2 = count(); n2 > 0; n2--) {
+    for (let n2 = count2(); n2 > 0; n2--) {
       skip(8);
-      skip(count());
+      skip(count2());
     }
     let script = null;
-    for (let n2 = count(); n2 > 0; n2--) {
-      const size = count();
+    for (let n2 = count2(); n2 > 0; n2--) {
+      const size = count2();
       script = b.slice(i3, i3 + size);
       skip(size);
     }
@@ -53906,10 +53906,15 @@ function toSmall(record2) {
 function commitmentEventTemplate({ type, proposal, record: record2, tx, notice }, fingerprint, createdAt) {
   if (type !== "commitment" && type !== "completed" && type !== "notice") throw new Error("type must be commitment, completed or notice");
   if (!HEX64.test(proposal)) throw new Error("not a proposal's hash");
+  let member = null;
+  try {
+    member = type === "notice" ? notice.address : type === "commitment" ? memberAddressForOwnerKey(record2.lock.owner_pubkey, record2.lock.address.split("1")[0]) : null;
+  } catch {
+  }
   return {
     kind: RECORD_KIND,
     created_at: createdAt,
-    tags: [["x", fingerprint], [PROPOSAL_TAG, proposal], ["t", "crowdlock"]],
+    tags: [["x", fingerprint], [PROPOSAL_TAG, proposal], ["t", "crowdlock"], ...member ? [["m", member]] : []],
     content: JSON.stringify(type === "commitment" ? (record2?.proposal === proposal ? toSmall(record2) : null) ?? { crowdlock: fingerprint, type, proposal, record: record2 } : type === "completed" ? { crowdlock: fingerprint, type, proposal, tx } : { crowdlock: fingerprint, type, proposal, notice })
   };
 }
@@ -54372,6 +54377,103 @@ var import_descriptors5 = __toESM(require_dist7(), 1);
 var ecc5 = __toESM(require_dist5(), 1);
 var ledgerApi5 = __toESM(require_ledger2(), 1);
 
+// method/js/tally.mjs
+var COUNT_TAG = "c";
+var PAGE_TAG = "h";
+var LARGE = 2e3;
+var ON_A_PAGE = 300;
+var LARGEST = 2e5;
+var DEEPEST = 6;
+var HEX642 = /^[0-9a-f]{64}$/;
+var whole = (x) => Number.isSafeInteger(x) && x >= 0;
+var hashOf = (text) => Array.from(sha2562(new TextEncoder().encode(text)), (b) => b.toString(16).padStart(2, "0")).join("");
+var keyOf = (e) => `${e[0]} ${e[1]}`;
+function pagesOf(entries, size = ON_A_PAGE) {
+  const pages = /* @__PURE__ */ new Map();
+  const cut = (list, what, sizeOf) => {
+    const out = [];
+    for (let i3 = 0; i3 < list.length; i3 += size) {
+      const part = list.slice(i3, i3 + size), text = JSON.stringify({ [what]: part }), name = hashOf(text);
+      pages.set(name, text);
+      out.push([name, what === "list" ? keyOf(part[0]) : part[0][1], ...sizeOf(part)]);
+    }
+    return out;
+  };
+  const sum = (part, k) => part.reduce((n2, x) => n2 + x[k], 0);
+  let level = cut([...entries].sort((a, b) => keyOf(a) < keyOf(b) ? -1 : 1), "list", (part) => [part.length, sum(part, 2)]);
+  while (level.length > 1) level = cut(level, "pages", (part) => [sum(part, 2), sum(part, 3)]);
+  return { root: level[0] ?? null, pages };
+}
+var entryOk = (e) => Array.isArray(e) && e.length === 3 && typeof e[0] === "string" && typeof e[1] === "string" && e[0].length <= 100 && e[1].length <= 100 && whole(e[2]);
+var placeOk = (e) => Array.isArray(e) && e.length === 4 && HEX642.test(String(e[0])) && typeof e[1] === "string" && whole(e[2]) && whole(e[3]);
+var isPage = (text, name) => typeof text === "string" && text.length <= LARGEST && hashOf(text) === name;
+async function openPage(place, getPage, before) {
+  const text = await getPage(place[0]);
+  if (text === null || text === void 0) throw new Error("a page of the count couldn't be found just now");
+  if (!isPage(text, place[0])) throw new Error("a page of the count isn't what the co-signer signed");
+  const p = JSON.parse(text), list = p.list ?? null, rows = list ?? p.pages;
+  const bad = () => {
+    throw Object.assign(new Error("the co-signer's count doesn't add up"), { wrong: true });
+  };
+  if (!Array.isArray(rows) || !rows.length || !rows.every(list ? entryOk : placeOk)) bad();
+  const keys = rows.map(list ? keyOf : (x) => x[1]), n2 = list ? rows.length : rows.reduce((a, x) => a + x[2], 0), sats2 = rows.reduce((a, x) => a + x[list ? 2 : 3], 0);
+  if (n2 !== place[2] || sats2 !== place[3] || keys[0] !== place[1] || keys.some((k, i3) => k >= (keys[i3 + 1] ?? before ?? "~"))) bad();
+  return { list, places: list ? null : rows };
+}
+async function entriesOf(root, member, getPage, before = null, deep = 0) {
+  if (!root || deep > DEEPEST) return [];
+  const p = await openPage(root, getPage, before);
+  if (p.list) return p.list.filter((e) => e[0] === member);
+  const out = [];
+  for (const [i3, x] of p.places.entries()) {
+    const next = p.places[i3 + 1]?.[1] ?? before;
+    if (x[1] >= `${member}!` || next && next <= `${member} `) continue;
+    out.push(...await entriesOf(x, member, getPage, next, deep + 1));
+  }
+  return out;
+}
+async function entryAt(root, n2, getPage, before = null, deep = 0) {
+  if (!root || deep > DEEPEST || !(n2 >= 0 && n2 < root[3])) return null;
+  const p = await openPage(root, getPage, before), k = p.list ? 2 : 3, rows = p.list ?? p.places;
+  for (const [i3, x] of rows.entries()) {
+    if (n2 < x[k]) return p.list ? x : entryAt(x, n2, getPage, rows[i3 + 1]?.[1] ?? before, deep + 1);
+    n2 -= x[k];
+  }
+  return null;
+}
+var countLine = (fingerprint, body) => `${fingerprint}|count|${hashOf(body)}`;
+function readCount(content, crowdlock, now = Date.now() / 1e3) {
+  try {
+    if (typeof content !== "string" || content.length > LARGEST) return null;
+    const c = JSON.parse(content), key2 = crowdlock.cosigner_keys.at(-1), hrp = hrpFor(crowdlock.network);
+    if (c?.type !== "count" || typeof c.body !== "string" || c.address !== memberAddressForOwnerKey(key2, hrp)) return null;
+    const b = JSON.parse(c.body), rootOk = (r, sats2) => r === null ? sats2 === 0 : placeOk(r) && r[3] === sats2;
+    if (!whole(b.at) || b.at > now + 7200 || ![b.members, b.locks, b.lockers, b.sats].every(whole) || !rootOk(b.root, b.sats) || !Array.isArray(b.proposals)) return null;
+    if (!b.proposals.every((p) => HEX642.test(String(p?.hash)) && [p.count, p.sats, p.sent, p.sentCount, p.paid, p.paidCount].every(whole) && rootOk(p.root, p.sats + p.sent + p.paid))) return null;
+    if (!verifyMembership({ address: c.address, signature: c.signature, message: countLine(crowdlock.declaration.sha256, c.body), hrp }).valid) return null;
+    return b;
+  } catch {
+    return null;
+  }
+}
+function newestCount(contents, crowdlock, now = Date.now() / 1e3) {
+  const at = (x) => {
+    try {
+      const n2 = JSON.parse(JSON.parse(x).body).at;
+      return whole(n2) && n2 <= now + 7200 ? n2 : -1;
+    } catch {
+      return -1;
+    }
+  };
+  const list = [...new Set(contents)].map((content) => ({ content, at: at(content) })).filter((x) => x.at >= 0).sort((a, b) => b.at - a.at);
+  for (const { content } of list.slice(0, 200)) {
+    const count2 = readCount(content, crowdlock, now);
+    if (count2) return { count: count2, content };
+  }
+  return null;
+}
+var isLarge = (count2) => !!count2 && Math.max(count2.members, count2.locks) >= LARGE;
+
 // method/js/rulebook.mjs
 var HRP = { mainnet: "bc", testnet4: "tb", testnet: "tb", signet: "tb", regtest: "bcrt" };
 var PUBKEY4 = /^0[23][0-9a-f]{64}$/;
@@ -54732,12 +54834,12 @@ function commitmentVsize({ destinationScript, scriptLength, withRemainder }) {
 function splitCommitment({ value: value2, amount, feeRate, maxFee = 0.01, destinationScript, backScript, scriptLength }) {
   const feeFor = (withRemainder) => BigInt(Math.ceil(commitmentVsize({ destinationScript, scriptLength, withRemainder }) * feeRate));
   const leastCommitted = dustFor(destinationScript), leastBack = dustFor(backScript);
-  const whole = feeFor(false), part = feeFor(true);
+  const whole2 = feeFor(false), part = feeFor(true);
   const result = (problem, over = false, smallest = (
     /** @type {bigint | "all" | null} */
     null
   )) => ({ fee, committed, remainder, problem, over, smallest });
-  let committed = value2 - whole, remainder = 0n, fee = whole;
+  let committed = value2 - whole2, remainder = 0n, fee = whole2;
   if (amount !== "all") {
     committed = BigInt(amount);
     fee = part;
@@ -54745,7 +54847,7 @@ function splitCommitment({ value: value2, amount, feeRate, maxFee = 0.01, destin
     if (committed <= 0n) return result("commit an amount above nothing");
     if (remainder < 0n) return result("that is more than this coin holds, after the fee");
     if (remainder < leastBack) {
-      fee = whole;
+      fee = whole2;
       committed = value2 - fee;
       remainder = 0n;
     }
@@ -54754,7 +54856,7 @@ function splitCommitment({ value: value2, amount, feeRate, maxFee = 0.01, destin
   const tooBig = (f2, c) => Number(f2) > Number(c) * maxFee;
   if (tooBig(fee, committed)) {
     const least = BigInt(Math.ceil(Number(part) / maxFee / 100) * 100);
-    const smallest = value2 - least - part >= leastBack ? least : tooBig(whole, value2 - whole) ? null : "all";
+    const smallest = value2 - least - part >= leastBack ? least : tooBig(whole2, value2 - whole2) ? null : "all";
     const btc3 = (v) => (Number(v) / 1e8).toFixed(8).replace(/0+$/, "").replace(/\.$/, "");
     return result(`the fee (${fee} sats at ${feeRate} sat/vB) would be more than ${+(maxFee * 100).toFixed(4)}% of what is committed. ${smallest === null ? "At this fee rate this lock holds too little to commit any of it. Choose a slower fee, or wait for fees to fall" : smallest === "all" ? "At this fee rate only the whole of it can be committed. Commit all of it, or choose a slower fee" : `At this fee rate the smallest commitment is about ${btc3(smallest)} BTC. Commit at least that, or choose a slower fee`}`, true, smallest);
   }
@@ -55078,6 +55180,13 @@ function cosignerSigns(words, line) {
   out[0] = 39 + recoveryId;
   out.set(signature2, 1);
   return { key: toHex7(node.publicKey), signature: toBase646(out) };
+}
+function signCount({ words, crowdlock, count: count2 }) {
+  const body = JSON.stringify(count2), { key: key2, signature: signature2 } = cosignerSigns(words, countLine(crowdlock.declaration.sha256, body));
+  if (key2 !== signerOf(crowdlock)) throw new Error("those words don't make this Crowdlock's current co-signer key");
+  const content = JSON.stringify({ type: "count", body, address: memberAddressForOwnerKey(key2, NETWORKS2[crowdlock.network].network.bech32), signature: signature2 });
+  if (!readCount(content, crowdlock)) throw new Error("the count did not check \u2014 refusing");
+  return content;
 }
 function approveDestination({ words, crowdlock, entry, network = crowdlock.network }) {
   const { key: key2, signature: signature2 } = cosignerSigns(words, attestationStatement(entry));
@@ -55921,6 +56030,48 @@ async function startedInTime(lock2, { crowdlock, register, hrp = hrpFor(crowdloc
   return false;
 }
 
+// method/js/records.mjs
+var RECORD_KIND2 = 3713;
+var FINGERPRINT_TAG = "x";
+var MEMBER_TAG = "m";
+function memberOf(record2) {
+  try {
+    return record2.type === "join" ? String(record2.address).trim().toLowerCase() : memberAddressForOwnerKey(record2.owner_pubkey, String(record2.address).toLowerCase().split("1")[0]);
+  } catch {
+    return null;
+  }
+}
+function recordEventTemplate(record2, fingerprint, createdAt) {
+  const member = memberOf(record2);
+  return {
+    kind: RECORD_KIND2,
+    created_at: createdAt,
+    tags: [[FINGERPRINT_TAG, fingerprint], ["t", "crowdlock"], ...member ? [[MEMBER_TAG, member]] : []],
+    content: JSON.stringify({ crowdlock: fingerprint, ...record2 })
+  };
+}
+function recordFromEvent(event, fingerprint) {
+  if (!event || event.kind !== RECORD_KIND2 || typeof event.content !== "string") return null;
+  if (event.content.length > 2e3) return null;
+  if (!Array.isArray(event.tags) || !event.tags.some((t) => t[0] === FINGERPRINT_TAG && t[1] === fingerprint)) return null;
+  let c;
+  try {
+    c = JSON.parse(event.content);
+  } catch {
+    return null;
+  }
+  if (!c || c.crowdlock !== fingerprint) return null;
+  if (c.type === "join" && typeof c.address === "string" && typeof c.signature === "string") {
+    return { type: "join", address: c.address, signature: c.signature };
+  }
+  if (c.type === "lock" && typeof c.owner_pubkey === "string" && typeof c.cosigner_pubkey === "string" && Number.isInteger(c.locktime) && typeof c.address === "string") {
+    const r = { type: "lock", owner_pubkey: c.owner_pubkey, cosigner_pubkey: c.cosigner_pubkey, locktime: c.locktime, address: c.address };
+    if (c.owner_signature !== void 0) r.owner_signature = typeof c.owner_signature === "string" ? c.owner_signature.slice(0, 400) : String(c.owner_signature).slice(0, 400);
+    return r;
+  }
+  return null;
+}
+
 // app/src/build.mjs
 var MOVED_ADDRESSES = [
   // 13 November 2026: the method repository was renamed from fanfund.
@@ -56035,6 +56186,7 @@ async function newestSignedFile(fingerprint, relays, { anchor: forced = null, bu
   if (!pick.ok) return pick.conflict ? { conflict: pick.problems[0] } : null;
   return { ...pick.chosen, newer: pick.newer, byRelay: found.byRelay ?? [] };
 }
+var ours = /* @__PURE__ */ new Set();
 async function newestRevision(fingerprint) {
   const s = await newestSignedFile(fingerprint, null);
   return s && !s.conflict ? s.revision : null;
@@ -56098,9 +56250,13 @@ async function spareRecords(fileUrl, crowdlock, fetchImpl, waitMs) {
 async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = false, spareWaitMs = SPARE_WAIT_MS } = {}) {
   const fp = crowdlock.declaration.sha256;
   const relays = [.../* @__PURE__ */ new Set([...crowdlock.relays ?? [], ...crowdlock.spare_relays ?? []])];
-  const [saved, onRelays, spare, proven] = await Promise.all([
-    Promise.resolve(signedFiles?.loadRegister?.(fp)).catch(() => null),
-    Promise.resolve(signedFiles?.records?.(fp, relays)).then((x) => x ?? []).catch(() => []),
+  const saved = await Promise.resolve(signedFiles?.loadRegister?.(fp)).catch(() => null);
+  const read2 = (members2) => Promise.resolve(members2 && !members2.length ? [] : signedFiles?.records?.(fp, relays, void 0, members2 ? { members: members2 } : {})).then((x) => x ?? []).catch(() => []);
+  const found = signedFiles?.mostRecords || !signedFiles?.counts ? null : newestCount([...await Promise.resolve(signedFiles.counts(fp, relays)).catch(() => []), ...saved?.count ? [saved.count] : []], crowdlock);
+  const count2 = found && isLarge(found.count) ? found.count : null, members = count2 ? [...ours] : null;
+  const own = ({ record: record2 }) => !members || members.includes(memberOf(record2));
+  const [onRelays, spare, proven] = await Promise.all([
+    read2(members),
     peek ? [] : spareRecords(fileUrl, crowdlock, fetchImpl, spareWaitMs),
     // The locks this phone has seen holding bitcoin: junk can't crowd those out.
     Promise.resolve(signedFiles?.seenLocks?.(fileUrl)).catch(() => null)
@@ -56109,9 +56265,9 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
     ...saved?.registrations ? recordsFromRegister(saved.registrations) : [],
     ...spare,
     ...onRelays.map(({ record: record2, at }) => ({ record: record2, at }))
-  ];
+  ].filter(own);
   const destinations = crowdlock.destinations ?? emptyDestinations(crowdlock);
-  if (!items.length && !saved) {
+  if (!items.length && !saved && !count2) {
     const { answered = 0, asked = 0 } = onRelays;
     if (!asked || answered * 2 < asked) return null;
     return { registrations: rebuildRegister([], crowdlock).register, destinations };
@@ -56124,9 +56280,9 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
   }
   const { register, left } = rebuildRegister([...once.values()], crowdlock, { proven, most: signedFiles?.mostRecords });
   const incomplete = left > 0 ? "it has more members than can be read here, so some are missing" : null;
-  if (peek || !signedFiles?.saveRegister) return { registrations: register, destinations, incomplete };
+  if (peek || !signedFiles?.saveRegister) return { registrations: register, destinations, incomplete, count: count2 };
   try {
-    await signedFiles.saveRegister(fp, { registrations: register, destinations });
+    await signedFiles.saveRegister(fp, { registrations: register, destinations, ...count2 ? { count: found.content } : {} });
   } catch {
   }
   if (signedFiles.repost && signedFiles.lastRepost) {
@@ -56135,7 +56291,7 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
     const mine2 = recordsFromRegister(register).filter(({ record: record2 }) => worth(record2)).map((x) => ({ ...x, key: JSON.stringify(x.record), r: Math.random() })).sort((a, b) => a.r - b.r);
     keepAlive(fp, relays, onRelays.byRelay, mine2, (jobs, done) => signedFiles.repost(fp, jobs, done));
   }
-  return { registrations: register, destinations, incomplete };
+  return { registrations: register, destinations, incomplete, count: count2 };
 }
 function emptyDestinations(c) {
   return { format: 1, instance: c.declaration.sha256, updated: null, minimum_age_days: c.destination_wait_days, entries: [] };
@@ -56285,7 +56441,7 @@ async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { anchor = null,
   if (!xc.ok) return fail(...xc.problems);
   const rebuilt = await rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek, spareWaitMs });
   if (!rebuilt) return fail(`Its rules are confirmed (signed by its co-signer, revision ${signed.revision}), but no copy of its register could be found, on its relays or on this phone. Check your connection and try again.`);
-  const { registrations, destinations, incomplete = null } = rebuilt;
+  const { registrations, destinations, incomplete = null, count: count2 = null } = rebuilt;
   const agree = checkRegisterFiles(crowdlock, { registrations, destinations });
   if (!agree.ok) return fail(...agree.problems);
   let proposals = [], proposalProblems = [];
@@ -56310,6 +56466,9 @@ async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { anchor = null,
     register: registrations,
     // Why the register isn't whole, or null.
     incomplete,
+    // Set for one too large for a phone: the co-signer's signed count of it, and
+    // then `register` holds only this phone's own members and locks (tally.mjs).
+    count: count2,
     destinations,
     proposals,
     proposalProblems,
@@ -56390,9 +56549,13 @@ var chainFor = (crowdlock, fetchImpl) => {
   const api = explorerFor(crowdlock);
   return esploraChain(api, fetchImpl, void 0, { backup: BACKUP_EXPLORERS[api] ?? "" });
 };
-async function committedTotal(loaded, fetchImpl = globalThis.fetch, now = Math.floor(Date.now() / 1e3)) {
+async function committedTotal(loaded, fetchImpl = globalThis.fetch, now = Math.floor(Date.now() / 1e3), { chain: asked = (
+  /** @type {any} */
+  null
+), onLock = (_lock, _sats) => {
+} } = {}) {
   const { crowdlock, register } = loaded;
-  const chain = chainFor(crowdlock, fetchImpl);
+  const chain = asked ?? chainFor(crowdlock, fetchImpl);
   const seen = /* @__PURE__ */ new Set();
   const committed = /* @__PURE__ */ new Set();
   const tooShort = [], underOldKey = [];
@@ -56428,10 +56591,35 @@ async function committedTotal(loaded, fetchImpl = globalThis.fetch, now = Math.f
       }
       sats2 += total;
       counted++;
+      onLock(lock2, total);
       if (genuine.member) committed.add(genuine.owner);
     }
   }
+  if (loaded.count) return { sats: BigInt(loaded.count.sats), locks: loaded.count.locks, members: loaded.count.lockers, notLocks, tooShort, underOldKey, countedAt: loaded.count.at };
   return { sats: sats2, locks: counted, members: committed.size, notLocks, tooShort, underOldKey };
+}
+var shortId = (id) => String(id).toLowerCase().slice(0, 32);
+async function lookInCount(loaded, root, { member = (
+  /** @type {string | null} */
+  null
+), picks = 3, random = Math.random } = {}) {
+  const relays = [.../* @__PURE__ */ new Set([...loaded.crowdlock.relays ?? [], ...loaded.crowdlock.spare_relays ?? []])], had = /* @__PURE__ */ new Map();
+  const page = async (name) => {
+    if (!had.has(name)) had.set(name, Promise.resolve(signedFiles.page(name, relays)));
+    return had.get(name);
+  };
+  const mine2 = member && root ? await entriesOf(root, member, page) : [], picked = /* @__PURE__ */ new Map();
+  for (let i3 = 0; root && i3 < picks; i3++) {
+    const e = await entryAt(root, Math.floor(random() * root[3]), page);
+    if (e) picked.set(`${e[0]} ${e[1]}`, e);
+  }
+  return { mine: mine2, picked: [...picked.values()] };
+}
+async function registerOf(loaded, members) {
+  const { crowdlock } = loaded, relays = [.../* @__PURE__ */ new Set([...crowdlock.relays ?? [], ...crowdlock.spare_relays ?? []])];
+  const got = await signedFiles.records(crowdlock.declaration.sha256, relays, void 0, { members });
+  const items = [...recordsFromRegister(loaded.register), ...got].filter(({ record: record2 }) => members.includes(memberOf(record2)));
+  return rebuildRegister(items, crowdlock).register;
 }
 var CLOSED_AFTER = 3 * 3600;
 var closedRecords = /* @__PURE__ */ new Map();
@@ -56642,39 +56830,6 @@ var getPublicKey2 = i2.getPublicKey;
 var finalizeEvent2 = i2.finalizeEvent;
 var verifyEvent2 = i2.verifyEvent;
 
-// method/js/records.mjs
-var RECORD_KIND2 = 3713;
-var FINGERPRINT_TAG = "x";
-function recordEventTemplate(record2, fingerprint, createdAt) {
-  return {
-    kind: RECORD_KIND2,
-    created_at: createdAt,
-    tags: [[FINGERPRINT_TAG, fingerprint], ["t", "crowdlock"]],
-    content: JSON.stringify({ crowdlock: fingerprint, ...record2 })
-  };
-}
-function recordFromEvent(event, fingerprint) {
-  if (!event || event.kind !== RECORD_KIND2 || typeof event.content !== "string") return null;
-  if (event.content.length > 2e3) return null;
-  if (!Array.isArray(event.tags) || !event.tags.some((t) => t[0] === FINGERPRINT_TAG && t[1] === fingerprint)) return null;
-  let c;
-  try {
-    c = JSON.parse(event.content);
-  } catch {
-    return null;
-  }
-  if (!c || c.crowdlock !== fingerprint) return null;
-  if (c.type === "join" && typeof c.address === "string" && typeof c.signature === "string") {
-    return { type: "join", address: c.address, signature: c.signature };
-  }
-  if (c.type === "lock" && typeof c.owner_pubkey === "string" && typeof c.cosigner_pubkey === "string" && Number.isInteger(c.locktime) && typeof c.address === "string") {
-    const r = { type: "lock", owner_pubkey: c.owner_pubkey, cosigner_pubkey: c.cosigner_pubkey, locktime: c.locktime, address: c.address };
-    if (c.owner_signature !== void 0) r.owner_signature = typeof c.owner_signature === "string" ? c.owner_signature.slice(0, 400) : String(c.owner_signature).slice(0, 400);
-    return r;
-  }
-  return null;
-}
-
 // method/js/readback.mjs
 var PAGE2 = 500;
 var MAX_PAGES = 40;
@@ -56799,7 +56954,10 @@ var ownPosts = async (_proposal) => [];
 function connectOwnPosts(load) {
   ownPosts = load;
 }
-async function fetchCommitments(crowdlock, proposal, { deep = false } = {}) {
+async function fetchCommitments(crowdlock, proposal, { deep = false, members = (
+  /** @type {string[] | null} */
+  null
+) } = {}) {
   const fingerprint = crowdlock.declaration.sha256;
   const opens = Date.parse(proposal.opens) / 1e3;
   const found = [];
@@ -56812,7 +56970,7 @@ async function fetchCommitments(crowdlock, proposal, { deep = false } = {}) {
     let relay, cut = false;
     try {
       relay = await withTimeout2(Relay.connect(u), TIMEOUT);
-      const wanted = { kinds: [RECORD_KIND2], [`#${PROPOSAL_TAG}`]: [proposal.hash] };
+      const wanted = { kinds: [RECORD_KIND2], [`#${PROPOSAL_TAG}`]: [proposal.hash], ...members ? { [`#${MEMBER_TAG}`]: members } : {} };
       const ask2 = deep ? askDeep(relay, wanted) : (filter) => withTimeout2(new Promise((resolve) => {
         const events = [], started = Date.now();
         const sub = relay.subscribe([{ ...wanted, ...filter }], {
@@ -56915,7 +57073,10 @@ async function postSignedFile(bundle, relays, { only = false } = {}) {
 }
 var RECORD_WINDOW = 90 * 86400;
 var sinceSeconds = (d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? Date.parse(`${d}T00:00:00Z`) / 1e3 : null;
-async function fetchRecords(fingerprint, relays, ms = 8e3, { deep = false } = {}) {
+async function fetchRecords(fingerprint, relays, ms = 8e3, { deep = false, members = (
+  /** @type {string[] | null} */
+  null
+) } = {}) {
   const found = /* @__PURE__ */ new Map(), asked = plus(relays);
   let answered = 0;
   const since = Math.floor(Date.now() / 1e3) - RECORD_WINDOW;
@@ -56924,7 +57085,7 @@ async function fetchRecords(fingerprint, relays, ms = 8e3, { deep = false } = {}
     let relay, cut = false;
     try {
       relay = await withTimeout2(Relay.connect(u), ms);
-      const wanted = { kinds: [RECORD_KIND2], "#x": [fingerprint] };
+      const wanted = { kinds: [RECORD_KIND2], "#x": [fingerprint], ...members ? { [`#${MEMBER_TAG}`]: members } : {} };
       const ask2 = deep ? askDeep(relay, wanted) : (filter) => withTimeout2(new Promise((resolve) => {
         const events = [], started = Date.now();
         const sub = relay.subscribe([{ ...wanted, ...filter }], {
@@ -57029,6 +57190,85 @@ async function repostRecords(fingerprint, jobs, onRelay = async (_url, _took) =>
   };
   return sendSlowly(jobs, eventFor, lacking, onRelay, between);
 }
+async function fetchCounts(fingerprint, relays, ms = 8e3) {
+  const found = /* @__PURE__ */ new Set();
+  let first = () => {
+  };
+  const soon = new Promise((r) => {
+    first = () => setTimeout(r, 500);
+  });
+  await Promise.race([soon, Promise.all(plus(relays).map(async (u) => {
+    let relay;
+    try {
+      relay = await withTimeout2(Relay.connect(u), ms);
+      for (const e of await askRelay(relay, { kinds: [RECORD_KIND2], [`#${COUNT_TAG}`]: [fingerprint], limit: 200 })) found.add(e.content);
+      first();
+    } catch {
+    } finally {
+      try {
+        relay?.close();
+      } catch {
+      }
+    }
+  }))]);
+  return [...found];
+}
+async function postCount(fingerprint, relays, pages, content, { between = BETWEEN_POSTS, onProgress = (_n, _of) => {
+} } = {}) {
+  const now = Math.floor(Date.now() / 1e3), sign = (tags, text) => finalizeEvent2({ kind: RECORD_KIND2, created_at: now, tags: [...tags, ["t", "crowdlock-count"]], content: text }, generateSecretKey2());
+  const events = pages.map(([name, text]) => [name, sign([[PAGE_TAG, name]], text)]), held = /* @__PURE__ */ new Set();
+  let told = 0;
+  await Promise.all(plus(relays).map(async (u) => {
+    let relay, bad = 0;
+    const send = async (event) => {
+      for (let n3 = 1; ; n3++) {
+        try {
+          if (!relay?.connected) relay = await withTimeout2(Relay.connect(u), TIMEOUT);
+          await withTimeout2(relay.publish(event), TIMEOUT);
+          return true;
+        } catch {
+          if (n3 === 3) return false;
+          await wait(between * 10 * n3);
+        }
+      }
+    };
+    let n2 = 0;
+    for (const [name, event] of events) {
+      if (n2++) await wait(between);
+      if (await send(event)) {
+        held.add(name);
+        bad = 0;
+      } else if (++bad === 3) break;
+      if (n2 > told) {
+        told = n2;
+        onProgress(n2, events.length);
+      }
+    }
+    try {
+      relay?.close();
+    } catch {
+    }
+  }));
+  const missing = events.length - held.size;
+  if (missing) return { ok: false, took: 0, missing, held };
+  const last = sign([[COUNT_TAG, fingerprint]], content);
+  const took = (await Promise.all(plus(relays).map(async (u) => {
+    let relay;
+    try {
+      relay = await withTimeout2(Relay.connect(u), TIMEOUT);
+      await withTimeout2(relay.publish(last), TIMEOUT);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      try {
+        relay?.close();
+      } catch {
+      }
+    }
+  }))).filter(Boolean).length;
+  return { ok: took > 0, took, missing, held };
+}
 function bare({ id, pubkey, created_at, kind, tags, content, sig }) {
   return { id, pubkey, created_at, kind, tags, content, sig };
 }
@@ -57116,7 +57356,7 @@ async function readPile({ crowdlock, register, proposal: p, relayItems, screen, 
         continue;
       }
       if (pay && pay.sats > 0) {
-        pile.keep.push({ id: it.id, record: it.record, event: it.event, paid: true });
+        pile.keep.push({ id: it.id, record: it.record, event: it.event, paid: true, sats: pay.sats });
         if (pay.confirmed) {
           pile.paid += pay.sats;
           pile.paidCount++;
@@ -57137,7 +57377,7 @@ async function readPile({ crowdlock, register, proposal: p, relayItems, screen, 
     if (v.coin) counted.add(v.coin);
     pile.count++;
     pile.sats += v.committedSats;
-    pile.keep.push({ id: it.id, record: it.record, event: it.event, paid: false });
+    pile.keep.push({ id: it.id, record: it.record, event: it.event, paid: false, sats: v.committedSats });
     pile.good.push({ record: it.record, at: it.at, sats: v.committedSats, rate: v.rate });
     if (ownerPubkey && v.ownerPubkey === ownerPubkey) pile.mine.push({ sats: v.committedSats, record: it.record });
   }
@@ -57151,8 +57391,8 @@ function planFor(pile, target, { floor = pile.floor ?? null, keys = (
   null
 ) } = {}) {
   const settled = pile.paid + pile.sent;
-  const keyOf = (g) => String(g.record?.lock?.cosigner_pubkey ?? "").toLowerCase();
-  const able = keys === null ? pile.good : pile.good.filter((g) => keys.includes(keyOf(g)));
+  const keyOf2 = (g) => String(g.record?.lock?.cosigner_pubkey ?? "").toLowerCase();
+  const able = keys === null ? pile.good : pile.good.filter((g) => keys.includes(keyOf2(g)));
   const ready2 = floor === null ? able : able.filter((g) => g.rate >= floor);
   const take = [];
   let sum = settled;
@@ -57161,7 +57401,7 @@ function planFor(pile, target, { floor = pile.floor ?? null, keys = (
     take.push(g);
     sum += g.sats;
   }
-  return { settled, take, sum, ready: ready2, low: able.length - ready2.length, without: pile.good.length - able.length, needs: [...new Set(take.map(keyOf))] };
+  return { settled, take, sum, ready: ready2, low: able.length - ready2.length, without: pile.good.length - able.length, needs: [...new Set(take.map(keyOf2))] };
 }
 
 // app/src/cosigning.mjs
@@ -57235,6 +57475,7 @@ async function pileOf({ loaded, proposal, chain, network, ownerPubkey = (
   /** @type {any} */
   null
 ) }) {
+  if (loaded.count) throw new Error("this Crowdlock is too large to add up here");
   const { crowdlock, register, destinations } = loaded;
   let found = (
     /** @type {any} */
@@ -57255,6 +57496,52 @@ async function pileOf({ loaded, proposal, chain, network, ownerPubkey = (
   const met = pile.sats + pile.paid + pile.sent >= proposal.target.sats;
   return { ...pile, found, floor: met ? await chain.feeFloor().catch(() => null) : null };
 }
+async function countedPile({ loaded, proposal, chain, network, ownerPubkey = (
+  /** @type {any} */
+  null
+), fetch = fetchCommitments, picks = 3, random = Math.random }) {
+  const { crowdlock, count: count2 } = loaded, hrp = hrpFor(crowdlock.network);
+  const e = count2.proposals.find((x) => x.hash === proposal.hash) ?? null;
+  const member = ownerPubkey ? memberAddressForOwnerKey(ownerPubkey, hrp) : null;
+  let looked = { mine: (
+    /** @type {any[]} */
+    []
+  ), picked: (
+    /** @type {any[]} */
+    []
+  ) }, wrong = false, unread = false;
+  try {
+    looked = await lookInCount(loaded, e?.root ?? null, { member, picks, random });
+  } catch (x) {
+    wrong = x?.wrong === true;
+    unread = true;
+  }
+  const who = [.../* @__PURE__ */ new Set([...member ? [member] : [], ...looked.picked.map((x) => x[0])])];
+  const register = who.length ? await registerOf(loaded, who) : loaded.register;
+  const members = [...who, memberAddressForOwnerKey(crowdlock.cosigner_keys.at(-1), hrp)];
+  const pile = await pileOf({ loaded: { ...loaded, register, count: null }, proposal, chain, network, ownerPubkey, fetch: (c, p) => fetch(c, p, { members }) });
+  const passed = ([, id, sats2]) => pile.keep.some((k) => shortId(k.id) === id && k.sats === sats2);
+  const ids = new Set(looked.mine.map((x) => x[1]));
+  const own = pile.keep.filter((k) => ownerPubkey && k.record.lock.owner_pubkey === ownerPubkey);
+  const figures = e ?? { count: 0, sats: 0, sent: 0, sentCount: 0, paid: 0, paidCount: 0 };
+  return {
+    ...pile,
+    count: figures.count,
+    sats: figures.sats,
+    sent: figures.sent,
+    sentCount: figures.sentCount,
+    paid: figures.paid,
+    paidCount: figures.paidCount,
+    // Nothing is ever completed from this: the list isn't here.
+    good: [],
+    refused: [],
+    uncertain: 0,
+    floor: null,
+    unreadable: null,
+    noticeContradicted: !!pile.notice && figures.sats + figures.paid + figures.sent >= proposal.target.sats,
+    counted: { at: count2.at, found: !!e, picked: looked.picked.length, held: looked.picked.filter(passed).length, wrong, unread, mine: own.filter((k) => ids.has(shortId(k.id))).length }
+  };
+}
 function rulesWithDestination(previousFile, entry) {
   const hrp = hrpFor(previousFile.network), rules2 = approversOf(previousFile, hrp), list = destinationsOf(previousFile);
   const next = { ...list, updated: entry.added.slice(0, 10), entries: [...list.entries ?? [], entry] };
@@ -57270,7 +57557,7 @@ function versionProblem(versions, text, reason) {
 async function coinsToCommit({ loaded, proposal: p, account, chain, network }) {
   const committed = /* @__PURE__ */ new Set();
   try {
-    const pile = await pileOf({ loaded, proposal: p, chain, network, ownerPubkey: account.publicKey });
+    const pile = await (loaded.count ? countedPile : pileOf)({ loaded, proposal: p, chain, network, ownerPubkey: account.publicKey, picks: 0 });
     for (const m of pile.mine) {
       const k = commitmentCoin(m.record);
       if (k) committed.add(k);
@@ -57294,6 +57581,7 @@ async function coinsToCommit({ loaded, proposal: p, account, chain, network }) {
 }
 var btc = (sats2) => `${(Number(sats2) / 1e8).toFixed(8)} BTC`;
 var MOST_THIS_WAY = 500;
+var TOO_LARGE = 'Nothing was completed. This purchase is too large to complete this way. Do it from a computer with Bitcoin Core: get the tool at crowdlock.org/get/tool, and run its "complete" command with --node.';
 async function settleProposal({ load, proposal: p, take, keys = (
   /** @type {any} */
   null
@@ -57302,11 +57590,12 @@ async function settleProposal({ load, proposal: p, take, keys = (
   void 0
 ), options = {} }) {
   const stop = (text) => ({ ok: false, sent: 0, words: null, text });
-  if (take.length > MOST_THIS_WAY) return stop(`Nothing was completed. This purchase needs ${take.length.toLocaleString("en-GB")} commitments completed, and more than ${MOST_THIS_WAY} can't be relied on to finish this way. Do it from a computer with Bitcoin Core: get the tool at crowdlock.org/get, and run its "complete" command with --node.`);
+  if (take.length > MOST_THIS_WAY) return stop(TOO_LARGE);
   let fresh, fp, pile;
   try {
     fresh = await load();
     if (!fresh.ok) return stop(`Nothing was completed: this Crowdlock couldn't be read again just now (${fresh.problems?.[0] ?? "it didn't load"}).`);
+    if (fresh.count) return stop(TOO_LARGE);
     fp = (fresh.proposals ?? []).find((x) => x.hash === p.hash);
     if (!fp) return stop("Nothing was completed: this proposal is no longer published.");
     pile = await pileOf({ loaded: fresh, proposal: fp, chain, network, fetch });
@@ -57784,10 +58073,10 @@ Every signature and lock stands. New members sign this version, and only members
 }
 async function dead(t, link, _more, options) {
   const { c } = await t.open(link);
-  const network = c.crowdlock.network, chain = t.chainFor(network, options), short = [];
+  const network = c.crowdlock.network, chain = t.chainFor(network, options), big2 = options.node === null ? null : await t.bigOf(c, options), short = [];
   for (const p2 of c.proposals) {
     if (!["settling", "over"].includes(phaseOf(p2))) continue;
-    const pile2 = await pileOf({ loaded: c, proposal: p2, chain, network });
+    const pile2 = big2 ? await big2.pile(c, p2) : await pileOf({ loaded: c, proposal: p2, chain, network });
     if (pile2.unreadable || pile2.uncertain) {
       t.say(`  ${p2.title}: couldn't be checked in full just now, so it is left out.`);
       continue;
@@ -57824,7 +58113,7 @@ var FOLDERS = { mainnet: "", testnet4: "testnet4", signet: "signet", regtest: "r
 var CHAINS = { mainnet: "main", testnet4: "testnet4", signet: "signet", regtest: "regtest" };
 var AT_ONCE = 250;
 var LANES = 4;
-var HEX642 = /^[0-9a-f]{64}$/;
+var HEX643 = /^[0-9a-f]{64}$/;
 var SETTINGS2 = "server=1\nprune=20000\nblockfilterindex=1";
 function folders() {
   const home2 = homedir(), e = process.env;
@@ -57990,6 +58279,21 @@ async function gatherOnce(node, { list, keys, destination: destination2, from, s
   }
   return { tip, blocks, coins, spent, leaving, gone, stamps: {} };
 }
+async function coinsAt(node, addresses) {
+  const held = new Map(addresses.map((a) => [a, []]));
+  if (!addresses.length) return held;
+  const found = await node.call("scantxoutset", ["start", addresses.map((a) => `addr(${a})`)]);
+  if (!found?.success) throw new Error("Bitcoin Core stopped counting part way. Try again.");
+  const heights = [...new Set(found.unspents.map((u) => u.height))];
+  const hashes = await node.many("getblockhash", heights.map((h) => [h])), heads = await node.many("getblockheader", hashes.map((h) => [h.result]));
+  const at = new Map(heights.map((h, i3) => [h, heads[i3].result?.time ?? null]));
+  for (const u of found.unspents) {
+    const a = /^addr\(([^)]+)\)/.exec(u.desc)?.[1];
+    if (!held.has(a)) throw new Error("Bitcoin Core answered about an address it wasn't asked about");
+    held.get(a).push({ txid: u.txid, vout: u.vout, value: sats(u.amount), height: u.height, confirmed: true, at: at.get(u.height) });
+  }
+  return held;
+}
 function partOf(data, records) {
   const part = { tip: data.tip, coins: {}, spent: {}, leaving: {}, stamps: data.stamps };
   for (const r of records) {
@@ -58043,7 +58347,7 @@ function chainFrom(data) {
   };
 }
 async function stampFrom(node, txid, network, explorer, fetchImpl = globalThis.fetch) {
-  if (!HEX642.test(String(txid ?? ""))) return null;
+  if (!HEX643.test(String(txid ?? ""))) return null;
   const describe = (hex5, time) => {
     const tx = Transaction.fromHex(hex5);
     if (tx.getId() !== txid) return null;
@@ -58112,7 +58416,7 @@ if (isCore) parentPort.on("message", async ({ job, input }) => {
     parentPort.postMessage({ error: String(e?.message ?? e) });
   }
 });
-function startCores(file, count = Math.max(1, Math.min(16, availableParallelism() - 1))) {
+function startCores(file, count2 = Math.max(1, Math.min(16, availableParallelism() - 1))) {
   let workers = [];
   const run = (w, job, input) => new Promise((resolve, reject) => {
     const over = (f2, x) => {
@@ -58131,7 +58435,7 @@ function startCores(file, count = Math.max(1, Math.min(16, availableParallelism(
   return {
     async spread(job, list, inputFor, size = 200, onProgress = (_n, _of) => {
     }) {
-      if (!workers.length) workers = Array.from({ length: count }, () => new Worker(file, { workerData: "crowdlock-core" }));
+      if (!workers.length) workers = Array.from({ length: count2 }, () => new Worker(file, { workerData: "crowdlock-core" }));
       const out = new Array(list.length);
       let next = 0, done = 0;
       await Promise.all(workers.map(async (w) => {
@@ -58307,7 +58611,7 @@ async function bigPurchases(t, { crowdlock, options, cores: cores2, explorerChai
         }
       }
     });
-    const keyOf = new Map(records.map((r2) => [r2.lock.address, r2.lock.cosigner_pubkey]));
+    const keyOf2 = new Map(records.map((r2) => [r2.lock.address, r2.lock.cosigner_pubkey]));
     const r = await pileOf({
       loaded: c,
       proposal: p,
@@ -58316,7 +58620,7 @@ async function bigPurchases(t, { crowdlock, options, cores: cores2, explorerChai
       fetch: async () => found,
       ...checks,
       history: async (address) => {
-        const own = await chain.txs(address), by = retiredAt(c.crowdlock, keyOf.get(address));
+        const own = await chain.txs(address), by = retiredAt(c.crowdlock, keyOf2.get(address));
         if (own.some((x) => x.status.confirmed && Number.isFinite(x.status.block_time) && x.status.block_time <= by)) return { txs: own, complete: false };
         return readHistory(() => explorerChain.txs(address), (last) => explorerChain.txsAfter(address, last));
       }
@@ -58410,7 +58714,68 @@ All ${n(all.length)} payments have been sent. Keep Bitcoin Core running until th
     writeWhole(paths(p).payments, lines2(payments));
     await send(p, payments, payments);
   };
-  return { pile, waiting: waiting2, send, finish };
+  const count2 = async (c) => {
+    if (c.incomplete) throw new t.Stop(`It can't be counted: ${c.incomplete}.`);
+    const relays = [.../* @__PURE__ */ new Set([...c.crowdlock.relays ?? [], ...c.crowdlock.spare_relays ?? []])], hrp = hrpFor(network);
+    const before = newestCount(await fetchCounts(c.crowdlock.declaration.sha256, relays), c.crowdlock)?.count ?? null;
+    const pages = /* @__PURE__ */ new Map(), add2 = (entries) => {
+      const r2 = pagesOf(entries);
+      for (const [k, v] of r2.pages) pages.set(k, v);
+      return r2.root;
+    };
+    t.say(`Adding up ${n(c.register.locks.length)} locks. Bitcoin Core looks through every coin there is, which can take some minutes\u2026`);
+    await checkNode(node, { network, opens: (/* @__PURE__ */ new Date()).toISOString() });
+    const held = await coinsAt(node, [...new Set(c.register.locks.map((l) => lower2(l.address)))]), locked = [];
+    const chain = { ...explorerChain, utxos: async (a) => held.get(lower2(a)) ?? [] };
+    const total = await committedTotal(c, void 0, void 0, { chain, onLock: (l, sats2) => locked.push([memberAddressForOwnerKey(l.owner_pubkey, hrp), shortId(l.address), Number(sats2)]) });
+    const result = { at: Math.floor(Date.now() / 1e3), members: c.register.members.length, locks: total.locks, lockers: total.members, sats: Number(total.sats), root: add2(locked), proposals: (
+      /** @type {any[]} */
+      []
+    ) };
+    for (const p of c.proposals) {
+      if (phaseOf(p) === "soon") continue;
+      const old = before?.proposals.find((x2) => x2.hash === p.hash);
+      if (phaseOf(p) === "over" && Date.now() > Date.parse(p.settles_by) + 7 * 864e5) {
+        if (old) result.proposals.push(old);
+        continue;
+      }
+      const x = await pile(c, p);
+      if (x.unreadable || x.uncertain) throw new t.Stop(`${p.title} can't be counted just now: ${x.unreadable ?? "some commitments couldn't be checked"}. Nothing was posted. Try again in a few minutes.`);
+      const root = add2(x.keep.map((k) => [memberAddressForOwnerKey(k.record.lock.owner_pubkey, hrp), shortId(k.id), k.sats]));
+      result.proposals.push({ hash: p.hash, count: x.count, sats: x.sats, sent: x.sent, sentCount: x.sentCount, paid: x.paid, paidCount: x.paidCount, root });
+    }
+    t.say(`
+${c.crowdlock.name}
+  Members: ${n(result.members)}
+  Locked and counted: ${t.btc(result.sats)} in ${n(result.locks)} locks, by ${n(result.lockers)} members${result.proposals.map((r2) => {
+      const p = c.proposals.find((x) => x.hash === r2.hash);
+      return `
+  ${p.title}: ${t.btc(r2.sats + r2.sent + r2.paid)} of ${t.btc(p.target.sats)}, ${n(r2.count + r2.sentCount + r2.paidCount)} commitments`;
+    }).join("")}`);
+    if (!isLarge(result)) throw new t.Stop(`Phones add this up for themselves, so it needs no count until it has ${n(LARGE)} members or locks. Nothing was posted.`);
+    const file = join3(t.folder(), "pages-posted.json"), now = Date.now() / 1e3;
+    let up = {};
+    try {
+      up = JSON.parse(readFileSync3(file, "utf8"));
+    } catch {
+    }
+    const left = [...pages].filter(([k]) => !(up[k] > now - 14 * 86400));
+    await t.yes(`
+Sign this and post it to its relays, for members' phones to show? It goes in ${n(left.length + 1)} posts, about ${howLong(left.length / 3600)}.`);
+    const content = signCount({ words: await t.wordsFor([signerOf(c.crowdlock)]), crowdlock: c.crowdlock, count: result });
+    let told = Date.now();
+    const r = await postCount(c.crowdlock.declaration.sha256, relays, left, content, { onProgress: (i3, of) => {
+      if (Date.now() - told > MINUTE) {
+        told = Date.now();
+        t.say(`  Posted ${n(i3)} of ${n(of)}`);
+      }
+    } });
+    writeWhole(file, [JSON.stringify({ ...Object.fromEntries(Object.entries(up).filter(([k, at]) => pages.has(k) && at > now - 14 * 86400)), ...Object.fromEntries([...r.held].map((k) => [k, Math.floor(now)])) })]);
+    if (!r.ok) throw new t.Stop(r.missing ? `No relay took ${n(r.missing)} of the posts, so the count wasn't published. Run this again: it posts only what is missing.` : "No relay took the count itself. Run this again.");
+    t.say(`
+Posted. ${r.took} of ${relays.length} relays have it. Run this again whenever the figures should be brought up to date: once a day is plenty.`);
+  };
+  return { pile, waiting: waiting2, send, finish, count: count2 };
 }
 function howLong(hours) {
   return hours < 1.5 ? `${Math.max(1, Math.round(hours * 60))} minutes` : hours < 36 ? `${Math.round(hours)} hours` : `${(hours / 24).toFixed(1)} days`;
@@ -58443,6 +58808,7 @@ For founders and co-signers
   propose <link>               publish a proposal
   complete <link>              complete a funded proposal and send every payment
   dead <link>                  declare a proposal that fell short dead
+  count <link> --node          add up a very large Crowdlock (2,000 members or locks) and sign it, for phones
   cosigner <link>              change the co-signer key
   version <link> <file>        publish a new version of the declaration
 
@@ -58457,7 +58823,7 @@ Options:
   --explorer <address>   ask another block explorer (https://\u2026/api)
   --batch <n>            complete: payments sent at a time (25)
   --pause <seconds>      complete: wait between batches (15)
-  --node                 complete: ask Bitcoin Core on this computer, for a purchase of any size
+  --node                 complete, count, dead: ask Bitcoin Core on this computer, for any size
   --node <address>       the same, for a node elsewhere: http://name:password@address:port,
                          or the folder Bitcoin Core keeps its files in
   --per-hour <n>         with --node: payments sent an hour (spread over half the settling time)
@@ -58811,10 +59177,16 @@ ${p.text}
 Once published it can't be changed.`
   ));
 }
+var bigOf = (c, options) => bigPurchases(kit, { crowdlock: c.crowdlock, options, cores, explorerChain: chainFor2(c.crowdlock.network, options), explorer: options.explorer ?? EXPLORERS[c.crowdlock.network] });
+async function count(link, _changes, options) {
+  if (options.node === null) throw new Stop("Counting needs Bitcoin Core on this computer: add --node.");
+  const { c } = await open(link);
+  return (await bigOf(c, options)).count(c);
+}
 async function complete(link, _changes, options) {
   const { c, load } = await open(link);
   const network = c.crowdlock.network, chain = chainFor2(network, options);
-  const big2 = options.node === null ? null : await bigPurchases(kit, { crowdlock: c.crowdlock, options, cores, explorerChain: chain, explorer: options.explorer ?? EXPLORERS[network] });
+  const big2 = options.node === null ? null : await bigOf(c, options);
   for (const p2 of big2 ? c.proposals : []) {
     const w = phaseOf(p2) === "over" ? null : await big2.waiting(p2);
     if (!w?.left.length) continue;
@@ -58872,7 +59244,7 @@ ${p.title}
   if (!r.ok) throw new Stop(r.text);
   say(r.text);
 }
-var kit = { Stop, ask, btc: btc2, chainFor: chainFor2, choose, day: day2, folder: () => bigFolder(STORE), keep, open, say, signInto, store, wordsFor, yes };
+var kit = { bigOf, Stop, ask, btc: btc2, chainFor: chainFor2, choose, day: day2, folder: () => bigFolder(STORE), keep, open, say, signInto, store, wordsFor, yes };
 async function main(argv) {
   const options = { explorer: null, batch: 25, pause: 15, node: null, perHour: null }, rest = [];
   for (let i3 = 0; i3 < argv.length; i3++) {
@@ -58896,6 +59268,7 @@ async function main(argv) {
     rules: () => rules(link, changes),
     propose: () => propose(link, changes, options),
     complete: () => complete(link, changes, options),
+    count: () => count(link, changes, options),
     ...Object.fromEntries([...Object.entries(member_exports), ...Object.entries(founder_exports)].filter(([k]) => k !== "findLock").map(([k, f2]) => [k, () => f2(kit, link, changes, options)]))
   };
   if (!Object.hasOwn(jobs, job ?? "")) {
@@ -58904,7 +59277,7 @@ async function main(argv) {
     return;
   }
   if ([1, 2].some((n2) => wordsAreValid(tidyWords(rest.slice(n2).join(" "))))) throw new Stop("Never put the words after the command: your computer keeps a list of what you typed. Clear that list, and run it again with only the link.");
-  if (options.node !== null && job !== "complete") throw new Stop("--node is for complete.");
+  if (options.node !== null && !["complete", "count", "dead"].includes(job)) throw new Stop("--node is for complete, count and dead.");
   connect(options);
   try {
     await jobs[job]();

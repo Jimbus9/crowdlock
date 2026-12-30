@@ -207,6 +207,27 @@ async function gatherOnce(node, { list, keys, destination, from, seen, times, on
   return { tip, blocks, coins, spent, leaving, gone, stamps: {} };
 }
 
+/**
+ * What each of these addresses holds, in blocks, from the node's own list of every
+ * coin there is: Map(address -> [{ txid, vout, value, height, confirmed, at }]).
+ * One question, a few minutes long on the real network.
+ */
+export async function coinsAt(node, addresses) {
+  const held = new Map(addresses.map((a) => [a, []]));
+  if (!addresses.length) return held;
+  const found = await node.call("scantxoutset", ["start", addresses.map((a) => `addr(${a})`)]);
+  if (!found?.success) throw new Error("Bitcoin Core stopped counting part way. Try again.");
+  const heights = [...new Set(found.unspents.map((u) => u.height))];
+  const hashes = await node.many("getblockhash", heights.map((h) => [h])), heads = await node.many("getblockheader", hashes.map((h) => [h.result]));
+  const at = new Map(heights.map((h, i) => [h, heads[i].result?.time ?? null]));
+  for (const u of found.unspents) {
+    const a = /^addr\(([^)]+)\)/.exec(u.desc)?.[1];
+    if (!held.has(a)) throw new Error("Bitcoin Core answered about an address it wasn't asked about");
+    held.get(a).push({ txid: u.txid, vout: u.vout, value: sats(u.amount), height: u.height, confirmed: true, at: at.get(u.height) });
+  }
+  return held;
+}
+
 /** The part of what was gathered that these records need, to hand to another core. */
 export function partOf(data, records) {
   const part = { tip: data.tip, coins: {}, spent: {}, leaving: {}, stamps: data.stamps };

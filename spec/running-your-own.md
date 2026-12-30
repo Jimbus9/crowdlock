@@ -244,6 +244,12 @@ stamp of the destination, whose proof the node checks, and for the history of a
 lock that names a retired co-signer key. For a hundred thousand commitments the
 computer needs about 4 GB of memory free.
 
+4. **From 2,000 members or locks**, run `node crowdlock.mjs count "<its link>" --node`
+   too, about once a day. It adds up the whole Crowdlock and each proposal, and signs
+   what it found with the co-signer key. A phone can't add up that many, so members'
+   phones show this count, say whose it is, and check a few entries of it each time
+   (`counting-rule.md`, "A very large Crowdlock").
+
 ### Limits
 
 Two, said plainly. **Committing and taking a lock home need the wallet's
@@ -265,11 +271,17 @@ a throwaway. What counts is the signature inside, or the chain.
 | What | Kind | Tags | Content (JSON) |
 | --- | --- | --- | --- |
 | The signed rules | 3715 | `x` = declaration fingerprint, `t` = `crowdlock`, `revision` | The bundle (`signed-file.md`) |
-| A registration | 3713 | `x` = declaration fingerprint, `t` = `crowdlock` | `crowdlock` (the fingerprint), `type`: `join`, `address`, `signature` |
+| A registration | 3713 | `x` = declaration fingerprint, `t` = `crowdlock`, `m` = the member's address | `crowdlock` (the fingerprint), `type`: `join`, `address`, `signature` |
 | A lock | 3713 | the same | `crowdlock`, `type`: `lock`, `owner_pubkey`, `cosigner_pubkey`, `locktime`, `address`, `owner_signature` |
 | A commitment | 3713 | the same, and `y` = the proposal's hash | `type`: `commitment`, `tx64`, and `remainder` if it has one. Or the long form: `crowdlock`, `type`: `commitment`, `proposal`, `record` (both in `commitment-format.md`, "Submission") |
 | A completed payment | 3713 | the same as a commitment | `crowdlock`, `type`: `completed`, `proposal`, `tx` |
-| A failure notice | 3713 | the same as a commitment | `crowdlock`, `type`: `notice`, `proposal`, `notice` (`address`, `signature`) |
+| A failure notice | 3713 | the same as a commitment, `m` = the co-signer key's address | `crowdlock`, `type`: `notice`, `proposal`, `notice` (`address`, `signature`) |
+| A count of a very large Crowdlock | 3713 | `c` = declaration fingerprint, `t` = `crowdlock-count` | `type`: `count`, `body`, `address`, `signature` (`counting-rule.md`) |
+| A page of its list | 3713 | `h` = the page's sha256, `t` = `crowdlock-count` | The page |
+
+The `m` label, since 30 December 2026, says whose record it is, so that a phone in a very
+large Crowdlock can ask for its own. It is only a label: nothing is judged by it, and
+one posted without it counts the same.
 
 A registration or lock posted again carries `since`, the day it was first seen.
 

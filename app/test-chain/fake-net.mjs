@@ -19,7 +19,7 @@ globalThis.WebSocket = class {
     if (d[0] === "EVENT") { change((s) => { if (!s.events.some((e) => e.id === d[1].id)) s.events.push(d[1]); }); tell(["OK", d[1].id, true, ""]); }
     if (d[0] === "REQ") {
       const f = d[2], tagged = (e, k) => !f[`#${k}`] || e.tags.some((t) => t[0] === k && f[`#${k}`].includes(t[1]));
-      for (const e of read().events.filter((e) => f.kinds.includes(e.kind) && tagged(e, "x") && tagged(e, "y") && tagged(e, "t") && e.created_at >= (f.since ?? 0) && e.created_at <= (f.until ?? Infinity)).sort((a, b) => b.created_at - a.created_at).slice(0, f.limit ?? 500)) tell(["EVENT", d[1], e]);
+      for (const e of read().events.filter((e) => f.kinds.includes(e.kind) && ["x", "y", "t", "m", "c", "h"].every((k) => tagged(e, k)) && (!f.ids || f.ids.includes(e.id)) && e.created_at >= (f.since ?? 0) && e.created_at <= (f.until ?? Infinity)).sort((a, b) => b.created_at - a.created_at).slice(0, f.limit ?? 500)) tell(["EVENT", d[1], e]);
       tell(["EOSE", d[1]]);
     }
   }

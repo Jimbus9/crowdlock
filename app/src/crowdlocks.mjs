@@ -27,6 +27,8 @@ import { earlyReleases, readHistory, clocksFor, locksToWatch as watchLocks, lock
 import { checkCosignerXpubs, isPublicKey, NETWORKS } from "./wallet/core.mjs";
 import { lockIsGenuine, hrpFor } from "../../method/js/lockrecord.mjs";
 import { runsLongEnough, keyWasInUse } from "../../method/js/counted.mjs";
+import { newestCount, isLarge, entryAt, entriesOf } from "../../method/js/tally.mjs";
+import { memberOf } from "../../method/js/records.mjs";
 
 // The prefix a Crowdlock's addresses carry, as the wallet knows its network.
 const lockHrp = (crowdlock) => NETWORKS[crowdlock?.network]?.network?.bech32 ?? hrpFor(crowdlock?.network);
@@ -110,6 +112,7 @@ let signedFiles = null;
  * are read. { load(fp), save(fp, url, bundle), fingerprintFor(url), fetch(fp, relays),
  * records(fp, relays), mostRecords (how many of them to judge), repost(fp, jobs, onRelay), postFile(bundle, relays, options),
  * sendAgain(jobs, onRelay, options), keepOwnPost(proposal, event),
+ * counts(fp, relays), page(name, relays): the co-signer's count of a very large one,
  * loadRegister(fp), saveRegister(fp, r), lastRepost(what), setLastRepost(what, t), seenLocks(url): what locksSeen returned }.
  */
 export function connectSignedFiles(impl) { signedFiles = impl; }
@@ -143,6 +146,12 @@ async function newestSignedFile(fingerprint, relays, { anchor: forced = null, bu
   // byRelay: what each relay holds, to keep these rules there.
   return { ...pick.chosen, newer: pick.newer, byRelay: found.byRelay ?? [] };
 }
+
+// The addresses this phone's own wallets join with. In a very large Crowdlock
+// only their records are read, and the co-signer's count gives the totals.
+const ours = new Set();
+/** Note one of this phone's own addresses. */
+export function noteOwnAddress(address) { if (typeof address === "string" && address) ours.add(address.toLowerCase()); }
 
 /** The number of a Crowdlock's newest signed rules, from its relays and this phone, or null if they can't be read. */
 export async function newestRevision(fingerprint) {
@@ -290,9 +299,16 @@ async function spareRecords(fileUrl, crowdlock, fetchImpl, waitMs) {
 async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = false, spareWaitMs = SPARE_WAIT_MS } = {}) {
   const fp = crowdlock.declaration.sha256;
   const relays = [...new Set([...(crowdlock.relays ?? []), ...(crowdlock.spare_relays ?? [])])];
-  const [saved, onRelays, spare, proven] = await Promise.all([
-    Promise.resolve(signedFiles?.loadRegister?.(fp)).catch(() => null),
-    Promise.resolve(signedFiles?.records?.(fp, relays)).then((x) => x ?? []).catch(() => []),
+  const saved = await Promise.resolve(signedFiles?.loadRegister?.(fp)).catch(() => null);
+  // Too large for a phone to read whole? The co-signer's own count says, and then
+  // only this phone's records are asked for. A computer reads it all (mostRecords).
+  const read = (members) => Promise.resolve(members && !members.length ? [] : signedFiles?.records?.(fp, relays, undefined, members ? { members } : {})).then((x) => x ?? []).catch(() => []);
+  const found = signedFiles?.mostRecords || !signedFiles?.counts ? null
+    : newestCount([...await Promise.resolve(signedFiles.counts(fp, relays)).catch(() => []), ...(saved?.count ? [saved.count] : [])], crowdlock);
+  const count = found && isLarge(found.count) ? found.count : null, members = count ? [...ours] : null;
+  const own = ({ record }) => !members || members.includes(memberOf(record));
+  const [onRelays, spare, proven] = await Promise.all([
+    read(members),
     peek ? [] : spareRecords(fileUrl, crowdlock, fetchImpl, spareWaitMs),
     // The locks this phone has seen holding bitcoin: junk can't crowd those out.
     Promise.resolve(signedFiles?.seenLocks?.(fileUrl)).catch(() => null),
@@ -303,11 +319,11 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
     ...(saved?.registrations ? recordsFromRegister(saved.registrations) : []),
     ...spare,
     ...onRelays.map(({ record, at }) => ({ record, at })),
-  ];
+  ].filter(own);
   // The destinations list travels in the signed rules, each entry still
   // checked against the co-signer key and its stamp on the chain.
   const destinations = crowdlock.destinations ?? emptyDestinations(crowdlock);
-  if (!items.length && !saved) {
+  if (!items.length && !saved && !count) {
     // Nobody has joined yet, if enough of its relays answered and none holds a
     // record: a Crowdlock just started, which has to open for its first member.
     // Fewer than half answering proves nothing. Not kept, either way.
@@ -327,8 +343,8 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
   // Nobody is dropped without a word: every total and every purchase says so,
   // and nothing is completed from a register that isn't whole.
   const incomplete = left > 0 ? "it has more members than can be read here, so some are missing" : null;
-  if (peek || !signedFiles?.saveRegister) return { registrations: register, destinations, incomplete };
-  try { await signedFiles.saveRegister(fp, { registrations: register, destinations }); } catch {}
+  if (peek || !signedFiles?.saveRegister) return { registrations: register, destinations, incomplete, count };
+  try { await signedFiles.saveRegister(fp, { registrations: register, destinations, ...(count ? { count: found.content } : {}) }); } catch {}
 
   // Keep them alive. A lock nobody signed and never seen holding bitcoin may be
   // junk: it is left to whoever posted it.
@@ -340,7 +356,7 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
       .map((x) => ({ ...x, key: JSON.stringify(x.record), r: Math.random() })).sort((a, b) => a.r - b.r);
     keepAlive(fp, relays, onRelays.byRelay, mine, (jobs, done) => signedFiles.repost(fp, jobs, done));
   }
-  return { registrations: register, destinations, incomplete };
+  return { registrations: register, destinations, incomplete, count };
 }
 
 /** An empty destinations list for a Crowdlock, as its file describes it. */
@@ -553,7 +569,7 @@ function sameLink(a, b) {
  * (`anchor`, `bundles`, `peek`: Find looking at one candidate, with the key and
  * copies it found. Nothing on this phone is used or changed.)
  *
- * @returns {Promise<{ ok: true, url: string, crowdlock: any, declarationText: string, versions: any[], statement: string, register: any, incomplete: string | null, destinations: any, proposals: any[], proposalProblems: string[], signed: { revision: number, signer: string } }
+ * @returns {Promise<{ ok: true, url: string, crowdlock: any, declarationText: string, versions: any[], statement: string, register: any, incomplete: string | null, count: any, destinations: any, proposals: any[], proposalProblems: string[], signed: { revision: number, signer: string } }
  *                 | { ok: false, url: string, problems: string[] }>}
  */
 export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { anchor = null, bundles = null, peek = false, spareWaitMs = SPARE_WAIT_MS } = {}) {
@@ -591,7 +607,7 @@ export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { anchor 
   // them agree and none depends on any one place.
   const rebuilt = await rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek, spareWaitMs });
   if (!rebuilt) return fail(`Its rules are confirmed (signed by its co-signer, revision ${signed.revision}), but no copy of its register could be found, on its relays or on this phone. Check your connection and try again.`);
-  const { registrations, destinations, incomplete = null } = rebuilt;
+  const { registrations, destinations, incomplete = null, count = null } = rebuilt;
   const agree = checkRegisterFiles(crowdlock, { registrations, destinations });
   if (!agree.ok) return fail(...agree.problems);
 
@@ -618,6 +634,9 @@ export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { anchor 
     register: registrations,
     // Why the register isn't whole, or null.
     incomplete,
+    // Set for one too large for a phone: the co-signer's signed count of it, and
+    // then `register` holds only this phone's own members and locks (tally.mjs).
+    count,
     destinations,
     proposals,
     proposalProblems,
@@ -776,9 +795,9 @@ const chainFor = (crowdlock, fetchImpl) => {
  * `tooShort` lists the locks left out only because they run too short, and
  * `underOldKey` those made with a co-signer key already retired.
  */
-export async function committedTotal(loaded, fetchImpl = globalThis.fetch, now = Math.floor(Date.now() / 1000)) {
+export async function committedTotal(loaded, fetchImpl = globalThis.fetch, now = Math.floor(Date.now() / 1000), { chain: asked = /** @type {any} */ (null), onLock = (_lock, _sats) => {} } = {}) {
   const { crowdlock, register } = loaded;
-  const chain = chainFor(crowdlock, fetchImpl);
+  const chain = asked ?? chainFor(crowdlock, fetchImpl);
   const seen = new Set();
   const committed = new Set();
   const tooShort = [], underOldKey = [];
@@ -803,13 +822,53 @@ export async function committedTotal(loaded, fetchImpl = globalThis.fetch, now =
       };
       if (!(await runsLongEnough(lock, context))) { tooShort.push(address); continue; }
       if (!(await keyWasInUse(lock, context))) { underOldKey.push(address); continue; }
-      sats += total; counted++;
+      sats += total; counted++; onLock(lock, total);
       // Its owner, worked out from the lock's own key and not read from the
       // record's label, is a committed member if they are a member at all.
       if (genuine.member) committed.add(genuine.owner);
     }
   }
+  // Too large to add up here: this was only about our own locks.
+  if (loaded.count) return { sats: BigInt(loaded.count.sats), locks: loaded.count.locks, members: loaded.count.lockers, notLocks, tooShort, underOldKey, countedAt: loaded.count.at };
   return { sats, locks: counted, members: committed.size, notLocks, tooShort, underOldKey };
+}
+
+/** The start of an id, as a count's list gives it. */
+export const shortId = (id) => String(id).toLowerCase().slice(0, 32);
+
+/** Entries from a count's list: this member's own, and `picks` at random, each as likely as its share of the money. { mine, picked } */
+export async function lookInCount(loaded, root, { member = /** @type {string | null} */ (null), picks = 3, random = Math.random } = {}) {
+  const relays = [...new Set([...(loaded.crowdlock.relays ?? []), ...(loaded.crowdlock.spare_relays ?? [])])], had = new Map();
+  const page = async (name) => { if (!had.has(name)) had.set(name, Promise.resolve(signedFiles.page(name, relays))); return had.get(name); };
+  const mine = member && root ? await entriesOf(root, member, page) : [], picked = new Map();
+  for (let i = 0; root && i < picks; i++) { const e = await entryAt(root, Math.floor(random() * root[3]), page); if (e) picked.set(`${e[0]} ${e[1]}`, e); }
+  return { mine, picked: [...picked.values()] };
+}
+
+/** A register of these members alone, from their records on the relays. */
+export async function registerOf(loaded, members) {
+  const { crowdlock } = loaded, relays = [...new Set([...(crowdlock.relays ?? []), ...(crowdlock.spare_relays ?? [])])];
+  const got = await signedFiles.records(crowdlock.declaration.sha256, relays, undefined, { members });
+  const items = [...recordsFromRegister(loaded.register), ...got].filter(({ record }) => members.includes(memberOf(record)));
+  return rebuildRegister(items, crowdlock).register;
+}
+
+/**
+ * In a very large Crowdlock: a few of the locks the co-signer counted, picked at
+ * random, looked up here. { picked, held, wrong }: `held` how many hold at least
+ * what the count says, `wrong` whether the list itself doesn't fit what was signed.
+ */
+export async function sampleLocks(loaded, { picks = 3, random = Math.random, fetchImpl = globalThis.fetch, now = Math.floor(Date.now() / 1000) } = {}) {
+  let picked;
+  try { ({ picked } = await lookInCount(loaded, loaded.count.root, { picks, random })); } catch (e) { return { picked: 0, held: 0, wrong: e?.wrong === true }; }
+  const register = await registerOf(loaded, [...new Set(picked.map((e) => e[0]))]).catch(() => ({ locks: [] }));
+  let held = 0;
+  for (const [, id, sats] of picked) {
+    const lock = register.locks.find((l) => shortId(l.address) === id);
+    // One whose date has come since the count is no evidence either way.
+    try { if (lock && (lock.locktime <= now || (await committedTotal({ ...loaded, count: null, register: { ...register, locks: [lock] } }, fetchImpl, now)).sats >= BigInt(sats))) held++; } catch {}
+  }
+  return { picked: picked.length, held, wrong: false };
 }
 
 const CLOSED_AFTER = 3 * 3600;

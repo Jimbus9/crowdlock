@@ -25,12 +25,12 @@ import { takeHome } from "./src/wallet/core.mjs";
 // @ts-ignore — plain module shared with the chain tests
 import { STARTING_LIST, MOVED_ADDRESSES, fileUrlFromOpenLink, connectSignedFiles, signedTargetOf } from "./src/crowdlocks.mjs";
 import { loadFeeSpeed, loadLook, moveSavedRecords, loadSignedFile, saveSignedFile, fingerprintForLink, loadSavedRegister, saveRegisterCopy, lastRepostOf, setLastRepostOf, saveLinkedAnchor, loadLinkedAnchor, loadSeenLocks, loadOwnPosts, keepOwnPost } from "./src/storage";
-import { fetchSignedFiles, fetchRecords, repostRecords, postSignedFile, sendAgain, connectOwnPosts } from "./src/relays.mjs";
+import { fetchSignedFiles, fetchRecords, repostRecords, postSignedFile, sendAgain, connectOwnPosts, fetchCounts, fetchPage } from "./src/relays.mjs";
 
 // Signed Crowdlock files: kept on this phone, read from relays (spec/signed-file.md).
 connectSignedFiles({
   load: loadSignedFile, save: saveSignedFile, fingerprintFor: fingerprintForLink, fetch: fetchSignedFiles,
-  records: fetchRecords, repost: repostRecords, postFile: postSignedFile, sendAgain, keepOwnPost,
+  records: fetchRecords, repost: repostRecords, postFile: postSignedFile, sendAgain, keepOwnPost, counts: fetchCounts, page: fetchPage,
   loadRegister: loadSavedRegister, saveRegister: saveRegisterCopy,
   lastRepost: lastRepostOf, setLastRepost: setLastRepostOf,
   loadAnchor: loadLinkedAnchor, seenLocks: loadSeenLocks,

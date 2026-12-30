@@ -85,10 +85,10 @@ export async function version(t, link, [path]) {
 
 export async function dead(t, link, _more, options) {
   const { c } = await t.open(link);
-  const network = c.crowdlock.network, chain = t.chainFor(network, options), short = [];
+  const network = c.crowdlock.network, chain = t.chainFor(network, options), big = options.node === null ? null : await t.bigOf(c, options), short = [];
   for (const p of c.proposals) {
     if (!["settling", "over"].includes(phaseOf(p))) continue;
-    const pile = await pileOf({ loaded: c, proposal: p, chain, network });
+    const pile = big ? await big.pile(c, p) : await pileOf({ loaded: c, proposal: p, chain, network });
     if (pile.unreadable || pile.uncertain) { t.say(`  ${p.title}: couldn't be checked in full just now, so it is left out.`); continue; }
     if (!pile.notice && pile.sats + pile.paid + pile.sent < p.target.sats) short.push({ p, pile });
   }

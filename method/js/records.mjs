@@ -10,11 +10,24 @@
 //
 // This file is pure: no network, no clock.
 
+import { memberAddressForOwnerKey } from "./verify.mjs";
+
 /** The Nostr event kind a Crowdlock record is posted as (a "regular" kind relays store). */
 export const RECORD_KIND = 3713;
 
 /** The tag that labels a record with its Crowdlock: the declaration's sha256. */
 export const FINGERPRINT_TAG = "x";
+
+/**
+ * The tag that says which member a record is about, by address, so that a phone
+ * can ask a relay for its own and not for a hundred thousand (tally.mjs). Only a
+ * label: anybody can write any address there, and nothing is judged by it.
+ */
+export const MEMBER_TAG = "m";
+/** The member a record is about, or null if it won't say. */
+export function memberOf(record) {
+  try { return record.type === "join" ? String(record.address).trim().toLowerCase() : memberAddressForOwnerKey(record.owner_pubkey, String(record.address).toLowerCase().split("1")[0]); } catch { return null; }
+}
 
 /**
  * The content and tags of a Nostr event carrying one record. The caller wraps
@@ -23,10 +36,11 @@ export const FINGERPRINT_TAG = "x";
  *        or { type: "lock", owner_pubkey, cosigner_pubkey, locktime, address }
  */
 export function recordEventTemplate(record, fingerprint, createdAt) {
+  const member = memberOf(record);
   return {
     kind: RECORD_KIND,
     created_at: createdAt,
-    tags: [[FINGERPRINT_TAG, fingerprint], ["t", "crowdlock"]],
+    tags: [[FINGERPRINT_TAG, fingerprint], ["t", "crowdlock"], ...(member ? [[MEMBER_TAG, member]] : [])],
     content: JSON.stringify({ crowdlock: fingerprint, ...record }),
   };
 }

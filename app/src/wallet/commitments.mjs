@@ -14,6 +14,7 @@ import { messageHash, verifyMembership, memberAddressForOwnerKey, canonicalAddre
 // The lock's script and address, and the destinations list's rules, are the
 // register's own browser-safe code (held to the reference code by its tests).
 import { lockScript as lockScriptOf, lockAddress as lockAddressOf, lockLine } from "../../../method/js/lockrecord.mjs";
+import { countLine, readCount } from "../../../method/js/tally.mjs";
 import { attestationStatement, destinationIsPermitted, approversOf, stampsFor, SETTLE_MARGIN, commitmentEligible } from "../../../method/js/proposals.mjs";
 import { isCosignerOf } from "../../../method/js/crowdlock.mjs";
 import { fileHash, fileLine, handoverLine, checkSigned, signerOf } from "../../../method/js/rulebook.mjs";
@@ -481,6 +482,15 @@ function cosignerSigns(words, line) {
   out[0] = 39 + recoveryId; // a native segwit address's signature
   out.set(signature, 1);
   return { key: toHex(node.publicKey), signature: toBase64(out) };
+}
+
+/** A count of a very large Crowdlock (method/js/tally.mjs), signed by its newest co-signer key: the text to post. */
+export function signCount({ words, crowdlock, count }) {
+  const body = JSON.stringify(count), { key, signature } = cosignerSigns(words, countLine(crowdlock.declaration.sha256, body));
+  if (key !== signerOf(crowdlock)) throw new Error("those words don't make this Crowdlock's current co-signer key");
+  const content = JSON.stringify({ type: "count", body, address: memberAddressForOwnerKey(key, NETWORKS[crowdlock.network].network.bech32), signature });
+  if (!readCount(content, crowdlock)) throw new Error("the count did not check — refusing");
+  return content;
 }
 
 /**

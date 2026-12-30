@@ -8,12 +8,12 @@ import {
 } from "./wallet/core.mjs";
 import { readPile, planFor } from "../../method/js/pile.mjs";
 import { readHistory } from "../../method/js/release.mjs";
-import { canonicalAddress } from "../../method/js/verify.mjs";
+import { canonicalAddress, memberAddressForOwnerKey } from "../../method/js/verify.mjs";
 import { currentVersion, declarationHash, canonicalise } from "../../method/js/crowdlock.mjs";
 import { proposalHash, fieldsOf, destinationIsPermitted, approversOf, chainIsIntact, approvalIsValid, settleMargin } from "../../method/js/proposals.mjs";
 import { hrpFor } from "../../method/js/lockrecord.mjs";
 import { fetchCommitments, postCommitment } from "./relays.mjs";
-import { destinationsOf, rulesWithDestinations, locksOnRegister } from "./crowdlocks.mjs";
+import { destinationsOf, rulesWithDestinations, locksOnRegister, lookInCount, registerOf, shortId } from "./crowdlocks.mjs";
 import { NO_RETURNS } from "./start.mjs";
 
 /** How many decimal places a currency is written with. */
@@ -85,6 +85,7 @@ export function draftProposal(crowdlock, { title, text, destination, price, curr
  * its own, which ask the same functions on several cores (method/tool/big.mjs).
  */
 export async function pileOf({ loaded, proposal, chain, network, ownerPubkey = /** @type {any} */ (null), fetch = fetchCommitments, screen = /** @type {any} */ (null), check = /** @type {any} */ (null), history = /** @type {any} */ (null) }) {
+  if (loaded.count) throw new Error("this Crowdlock is too large to add up here"); // countedPile, or a computer
   const { crowdlock, register, destinations } = loaded;
   let found = /** @type {any} */ (null);
   const pile = await readPile({
@@ -101,6 +102,37 @@ export async function pileOf({ loaded, proposal, chain, network, ownerPubkey = /
   // What the network takes today matters only once there is enough to send.
   const met = pile.sats + pile.paid + pile.sent >= proposal.target.sats;
   return { ...pile, found, floor: met ? await chain.feeFloor().catch(() => null) : null };
+}
+
+/**
+ * A proposal's pile in a very large Crowdlock (`loaded.count`), where a phone
+ * can't read a hundred thousand commitments. The figures are the co-signer's
+ * signed count's. Checked here, in full: this member's own commitments, and a few
+ * of the counted ones picked at random. As pileOf gives it, and also `counted`:
+ *   { at, found (is this proposal in the count?), picked, held, wrong, mine }
+ * `held`: how many of those picked passed. `wrong`: the list doesn't fit what was
+ * signed. `mine`: how many of our own commitments the count has.
+ */
+export async function countedPile({ loaded, proposal, chain, network, ownerPubkey = /** @type {any} */ (null), fetch = fetchCommitments, picks = 3, random = Math.random }) {
+  const { crowdlock, count } = loaded, hrp = hrpFor(crowdlock.network);
+  const e = count.proposals.find((x) => x.hash === proposal.hash) ?? null;
+  const member = ownerPubkey ? memberAddressForOwnerKey(ownerPubkey, hrp) : null;
+  let looked = { mine: /** @type {any[]} */ ([]), picked: /** @type {any[]} */ ([]) }, wrong = false, unread = false;
+  try { looked = await lookInCount(loaded, e?.root ?? null, { member, picks, random }); } catch (x) { wrong = x?.wrong === true; unread = true; }
+  const who = [...new Set([...(member ? [member] : []), ...looked.picked.map((x) => x[0])])];
+  const register = who.length ? await registerOf(loaded, who) : loaded.register;
+  // The co-signer's own label too: that is where a failure notice is.
+  const members = [...who, memberAddressForOwnerKey(crowdlock.cosigner_keys.at(-1), hrp)];
+  const pile = await pileOf({ loaded: { ...loaded, register, count: null }, proposal, chain, network, ownerPubkey, fetch: (c, p) => fetch(c, p, { members }) });
+  const passed = ([, id, sats]) => pile.keep.some((k) => shortId(k.id) === id && k.sats === sats);
+  const ids = new Set(looked.mine.map((x) => x[1]));
+  const own = pile.keep.filter((k) => ownerPubkey && k.record.lock.owner_pubkey === ownerPubkey);
+  const figures = e ?? { count: 0, sats: 0, sent: 0, sentCount: 0, paid: 0, paidCount: 0 };
+  return { ...pile, count: figures.count, sats: figures.sats, sent: figures.sent, sentCount: figures.sentCount, paid: figures.paid, paidCount: figures.paidCount,
+    // Nothing is ever completed from this: the list isn't here.
+    good: [], refused: [], uncertain: 0, floor: null, unreadable: null,
+    noticeContradicted: !!pile.notice && figures.sats + figures.paid + figures.sent >= proposal.target.sats,
+    counted: { at: count.at, found: !!e, picked: looked.picked.length, held: looked.picked.filter(passed).length, wrong, unread, mine: own.filter((k) => ids.has(shortId(k.id))).length } };
 }
 
 /**
@@ -166,7 +198,7 @@ export function versionProblem(versions, text, reason) {
 export async function coinsToCommit({ loaded, proposal: p, account, chain, network }) {
   const committed = new Set();
   try {
-    const pile = await pileOf({ loaded, proposal: p, chain, network, ownerPubkey: account.publicKey });
+    const pile = await (loaded.count ? countedPile : pileOf)({ loaded, proposal: p, chain, network, ownerPubkey: account.publicKey, picks: 0 });
     for (const m of pile.mine) { const k = commitmentCoin(m.record); if (k) committed.add(k); }
   } catch {}
   const coins = [], now = Math.floor(Date.now() / 1000);
@@ -186,6 +218,7 @@ const btc = (sats) => `${(Number(sats) / 1e8).toFixed(8)} BTC`;
 
 /** The most payments sent through a website's block explorer: past this it takes hours, and one refused question stops it part way. */
 export const MOST_THIS_WAY = 500;
+export const TOO_LARGE = "Nothing was completed. This purchase is too large to complete this way. Do it from a computer with Bitcoin Core: get the tool at crowdlock.org/get/tool, and run its \"complete\" command with --node.";
 
 /**
  * Complete a funded proposal and send every payment, once somebody has seen the
@@ -207,11 +240,12 @@ export const MOST_THIS_WAY = 500;
  */
 export async function settleProposal({ load, proposal: p, take, keys = /** @type {any} */ (null), words: askWords, chain, network, fetch = fetchCommitments, post = postCommitment, onProgress = /** @type {any} */ (undefined), options = {} }) {
   const stop = (text) => ({ ok: false, sent: 0, words: null, text });
-  if (take.length > MOST_THIS_WAY) return stop(`Nothing was completed. This purchase needs ${take.length.toLocaleString("en-GB")} commitments completed, and more than ${MOST_THIS_WAY} can't be relied on to finish this way. Do it from a computer with Bitcoin Core: get the tool at crowdlock.org/get, and run its "complete" command with --node.`);
+  if (take.length > MOST_THIS_WAY) return stop(TOO_LARGE);
   let fresh, fp, pile;
   try {
     fresh = await load();
     if (!fresh.ok) return stop(`Nothing was completed: this Crowdlock couldn't be read again just now (${fresh.problems?.[0] ?? "it didn't load"}).`);
+    if (fresh.count) return stop(TOO_LARGE);
     fp = (fresh.proposals ?? []).find((x) => x.hash === p.hash);
     if (!fp) return stop("Nothing was completed: this proposal is no longer published.");
     pile = await pileOf({ loaded: fresh, proposal: fp, chain, network, fetch });

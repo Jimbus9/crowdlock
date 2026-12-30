@@ -6,11 +6,12 @@
 
 import { finalizeEvent, generateSecretKey } from "nostr-tools/pure";
 import { Relay } from "nostr-tools/relay";
-import { recordEventTemplate, recordFromEvent, RECORD_KIND } from "../../method/js/records.mjs";
+import { recordEventTemplate, recordFromEvent, RECORD_KIND, MEMBER_TAG } from "../../method/js/records.mjs";
 import { FILE_KIND, fileEventTemplate, bundleFromEvent } from "../../method/js/rulebook.mjs";
 import { commitmentEventTemplate, commitmentFromEvent, oncePerRecord, PROPOSAL_TAG } from "../../method/js/proposals.mjs";
 
 import { hrpFor } from "../../method/js/lockrecord.mjs";
+import { COUNT_TAG, PAGE_TAG, isPage } from "../../method/js/tally.mjs";
 import { readBack } from "../../method/js/readback.mjs";
 
 const TIMEOUT = 12000;
@@ -113,8 +114,9 @@ export function connectOwnPosts(load) { ownPosts = load; }
  * `complete` is false when no relay could be read to the end. Each item carries
  * its `event`, and `byRelay` says which posts each relay has (as fetchRecords).
  * `deep`: read every relay to its end, however long it takes (askDeep).
+ * `members`: only what is labelled as these addresses'.
  */
-export async function fetchCommitments(crowdlock, proposal, { deep = false } = {}) {
+export async function fetchCommitments(crowdlock, proposal, { deep = false, members = /** @type {string[] | null} */ (null) } = {}) {
   const fingerprint = crowdlock.declaration.sha256;
   const opens = Date.parse(proposal.opens) / 1000;
   const found = [];
@@ -124,7 +126,7 @@ export async function fetchCommitments(crowdlock, proposal, { deep = false } = {
     let relay, cut = false;
     try {
       relay = await withTimeout(Relay.connect(u), TIMEOUT);
-      const wanted = { kinds: [RECORD_KIND], [`#${PROPOSAL_TAG}`]: [proposal.hash] };
+      const wanted = { kinds: [RECORD_KIND], [`#${PROPOSAL_TAG}`]: [proposal.hash], ...(members ? { [`#${MEMBER_TAG}`]: members } : {}) };
       const ask = deep ? askDeep(relay, wanted) : (filter) => withTimeout(new Promise((resolve) => {
         const events = [], started = Date.now();
         const sub = relay.subscribe([{ ...wanted, ...filter }], {
@@ -260,7 +262,7 @@ const sinceSeconds = (d) => (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test
  * key to when its newest copy there was posted, and `complete` is false when
  * a record not in it may be there all the same.
  */
-export async function fetchRecords(fingerprint, relays, ms = 8000, { deep = false } = {}) {
+export async function fetchRecords(fingerprint, relays, ms = 8000, { deep = false, members = /** @type {string[] | null} */ (null) } = {}) {
   const found = new Map(), asked = plus(relays);
   let answered = 0;
   const since = Math.floor(Date.now() / 1000) - RECORD_WINDOW;
@@ -269,7 +271,7 @@ export async function fetchRecords(fingerprint, relays, ms = 8000, { deep = fals
     let relay, cut = false;
     try {
       relay = await withTimeout(Relay.connect(u), ms);
-      const wanted = { kinds: [RECORD_KIND], "#x": [fingerprint] };
+      const wanted = { kinds: [RECORD_KIND], "#x": [fingerprint], ...(members ? { [`#${MEMBER_TAG}`]: members } : {}) };
       const ask = deep ? askDeep(relay, wanted) : (filter) => withTimeout(new Promise((resolve) => {
         const events = [], started = Date.now();
         const sub = relay.subscribe([{ ...wanted, ...filter }], {
@@ -383,6 +385,82 @@ export async function sendAgain(jobs, onRelay = async (_url, _took) => {}, { bet
     return items.filter((x) => !has.has(x.event.id));
   };
   return sendSlowly(jobs, (x) => bare(x.event), lacking, onRelay, between, until);
+}
+
+// ---------------------------------------------------------------------------
+// The co-signer's count of a very large Crowdlock (method/js/tally.mjs)
+// ---------------------------------------------------------------------------
+
+/**
+ * Everything posted as a count of this Crowdlock, the newest few hundred from each
+ * relay. Says nothing about whether any is genuine. Opening a Crowdlock waits for
+ * this, so once one relay has answered the others have half a second more.
+ */
+export async function fetchCounts(fingerprint, relays, ms = 8000) {
+  const found = new Set();
+  let first = () => {};
+  const soon = new Promise((r) => { first = () => setTimeout(r, 500); });
+  await Promise.race([soon, Promise.all(plus(relays).map(async (u) => {
+    let relay;
+    try {
+      relay = await withTimeout(Relay.connect(u), ms);
+      for (const e of await askRelay(relay, { kinds: [RECORD_KIND], [`#${COUNT_TAG}`]: [fingerprint], limit: 200 })) found.add(e.content);
+      first();
+    } catch {}
+    finally { try { relay?.close(); } catch {} }
+  }))]);
+  return [...found];
+}
+
+/** One page of a count, from whichever relay has it first, or null. A page is known by its hash, so no relay is believed. */
+export async function fetchPage(name, relays, ms = 8000) {
+  const one = async (u) => {
+    let relay;
+    try {
+      relay = await withTimeout(Relay.connect(u), ms);
+      const e = (await askRelay(relay, { kinds: [RECORD_KIND], [`#${PAGE_TAG}`]: [name], limit: 20 })).find((x) => isPage(x.content, name));
+      if (!e) throw new Error("not here");
+      return e.content;
+    } finally { try { relay?.close(); } catch {} }
+  };
+  return new Promise((done) => { Promise.all(plus(relays).map((u) => one(u).then(done, () => {}))).then(() => done(null)); });
+}
+
+/**
+ * Post a count: its pages, then, once every page is on some relay, the count
+ * itself. `pages` is [[name, text]]. One post at a time to each relay, waiting
+ * when it says to slow down. Returns { ok, took, missing, held }: `took` how many
+ * relays have the count, `missing` how many pages no relay took, and `held` the
+ * names of those that are up.
+ */
+export async function postCount(fingerprint, relays, pages, content, { between = BETWEEN_POSTS, onProgress = (_n, _of) => {} } = {}) {
+  const now = Math.floor(Date.now() / 1000), sign = (tags, text) => finalizeEvent({ kind: RECORD_KIND, created_at: now, tags: [...tags, ["t", "crowdlock-count"]], content: text }, generateSecretKey());
+  const events = pages.map(([name, text]) => [name, sign([[PAGE_TAG, name]], text)]), held = new Set();
+  let told = 0;
+  await Promise.all(plus(relays).map(async (u) => {
+    let relay, bad = 0;
+    const send = async (event) => {
+      for (let n = 1; ; n++) {
+        try { if (!relay?.connected) relay = await withTimeout(Relay.connect(u), TIMEOUT); await withTimeout(relay.publish(event), TIMEOUT); return true; }
+        catch { if (n === 3) return false; await wait(between * 10 * n); }
+      }
+    };
+    let n = 0;
+    for (const [name, event] of events) {
+      if (n++) await wait(between);
+      if (await send(event)) { held.add(name); bad = 0; } else if (++bad === 3) break;
+      if (n > told) { told = n; onProgress(n, events.length); }
+    }
+    try { relay?.close(); } catch {}
+  }));
+  const missing = events.length - held.size;
+  if (missing) return { ok: false, took: 0, missing, held };
+  const last = sign([[COUNT_TAG, fingerprint]], content);
+  const took = (await Promise.all(plus(relays).map(async (u) => {
+    let relay;
+    try { relay = await withTimeout(Relay.connect(u), TIMEOUT); await withTimeout(relay.publish(last), TIMEOUT); return true; } catch { return false; } finally { try { relay?.close(); } catch {} }
+  }))).filter(Boolean).length;
+  return { ok: took > 0, took, missing, held };
 }
 
 /** A post as Nostr defines it, and nothing a relay or this app added. */

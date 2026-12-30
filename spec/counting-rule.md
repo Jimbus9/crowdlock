@@ -8,6 +8,8 @@
 
 **22 December 2026:** a lock counts only if it was made to run for at least the shortest length its Crowdlock offers ("The shortest lock that counts"), and not if it was made with a co-signer key already retired ("Locks under a retired key").
 
+**30 December 2026:** how the figures of a very large Crowdlock reach a phone ("A very large Crowdlock"). What counts is unchanged.
+
 How every number this movement publishes is computed. Two people applying this
 document to the same public data must reach the same answer. If they do not,
 this document is at fault and should be corrected.
@@ -196,6 +198,54 @@ figure that matters; silently discarding it would understate the total.
 
 Where only one figure is given, it must be the committed one, and it must be
 labelled.
+
+## A very large Crowdlock
+
+A phone works out every figure for itself, from the relays and the chain. With a
+hundred thousand members it can't: that is days of questions. So from **2,000
+members or locks** the co-signer's computer applies this document, with its own
+Bitcoin node, and signs what it found: **the count**. A phone shows the count's
+figures, and says that they are the co-signer's and when they were made.
+
+This means taking the co-signer's word for more than before, so the count is
+made to be checked (`method/js/tally.mjs`):
+
+- **It is tied to its whole list**: every lock that counts and every commitment, whose
+  it is and how much. The list is cut into pages, each named by the hash of what it
+  says. A page of pages gives, for each, its name, its first entry, how many entries it
+  has and what they come to. The count signs the top one. No entry can be changed, and
+  no page can claim more than its entries hold.
+- **Each member's phone looks up its own commitments** and says if they are missing.
+- **Each phone picks a few entries at random and checks them in full**, against the
+  relays and the chain. An entry is picked as often as its share of the money. If a
+  tenth of a count were invented, a phone picking three would hit it about one time in
+  four, and a hundred phones would be all but certain to. A phone that can't confirm one
+  it picked says so.
+- **Anybody with a computer can count it all again**, from the same records and the
+  chain, and nothing about the count is needed for that.
+
+What it can't show a phone: every early release by the co-signer. A phone in a
+Crowdlock this size checks its own locks for those, and says so.
+
+**The co-signer's count decides nothing.** What makes a lock or a commitment count is
+the same, and before a purchase is completed every commitment is checked again.
+
+The count is a Nostr event of kind 3713 labelled `c` with the Crowdlock's fingerprint.
+Its content is `type` (`count`), `body`, `address` and `signature`. `body` is JSON in a
+string, so that the exact words signed are there: `at` (seconds), `members`, `locks`,
+`lockers`, `sats`, `root`, and for each proposal its `hash`, `count`, `sats`, `sent`,
+`sentCount`, `paid`, `paidCount` and `root`. The signature is a Bitcoin signed message
+by the newest co-signer key, over
+
+```
+<declaration fingerprint>|count|<sha256 of body>
+```
+
+A `root` is `[name, first entry, entries, sats]`, or `null` for an empty list. A page is an
+event of kind 3713 labelled `h` with its name, whose content is `{"list": [[member's
+address, id, sats], …]}` or `{"pages": [[name, first entry, entries, sats], …]}`. An id is
+the first 32 characters of a lock's address or a payment's id. Entries are in order of
+`address id`, and none comes twice.
 
 ## There are no vote tallies
 
