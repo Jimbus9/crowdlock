@@ -12,16 +12,18 @@ import { existsSync, mkdirSync, readFileSync, renameSync, createReadStream, open
 import { createInterface } from "node:readline";
 import { join } from "node:path";
 import { pileOf } from "../../app/src/cosigning.mjs";
-import { completerFor, commitmentTxid } from "../../app/src/wallet/core.mjs";
-import { fetchCommitments, fetchRecords, connectOwnPosts } from "../../app/src/relays.mjs";
+import { completerFor, commitmentTxid, signCount } from "../../app/src/wallet/core.mjs";
+import { fetchCommitments, fetchCounts, fetchRecords, connectOwnPosts, postCount } from "../../app/src/relays.mjs";
 import { membershipStatement, versionsOf } from "../js/crowdlock.mjs";
 import { keepVerified, isVerified, canonicalAddress, memberAddressForOwnerKey, verifyMembership } from "../js/verify.mjs";
 import { hrpFor, lockLine } from "../js/lockrecord.mjs";
 import { retiredAt } from "../js/counted.mjs";
+import { signerOf } from "../js/rulebook.mjs";
 import { readHistory } from "../js/release.mjs";
-import { plausibleCommitments, stampsFor } from "../js/proposals.mjs";
-import { newestRevision } from "../../app/src/crowdlocks.mjs";
-import { findNode, nodeClient, checkNode, gather, chainFrom, readRecord, stampFrom, sendAll, feeFloor } from "./node.mjs";
+import { plausibleCommitments, stampsFor, phaseOf } from "../js/proposals.mjs";
+import { newestRevision, committedTotal, shortId } from "../../app/src/crowdlocks.mjs";
+import { pagesOf, newestCount, isLarge, LARGE } from "../js/tally.mjs";
+import { findNode, nodeClient, checkNode, gather, chainFrom, readRecord, stampFrom, sendAll, feeFloor, coinsAt } from "./node.mjs";
 import { startCores, verifyAll, checksOnCores } from "./cores.mjs";
 
 const LEAST_AN_HOUR = 1500;   // payments, when nobody says otherwise
@@ -205,7 +207,49 @@ export async function bigPurchases(t, { crowdlock, options, cores, explorerChain
     await send(p, payments, payments);
   };
 
-  return { pile, waiting, send, finish };
+  /**
+   * Count the whole Crowdlock, sign what was found and post it, for members'
+   * phones to go by (method/js/tally.mjs). A phone checks its own entries in it and
+   * picks others at random, so it can't quietly be wrong.
+   */
+  const count = async (c) => {
+    if (c.incomplete) throw new t.Stop(`It can't be counted: ${c.incomplete}.`);
+    const relays = [...new Set([...(c.crowdlock.relays ?? []), ...(c.crowdlock.spare_relays ?? [])])], hrp = hrpFor(network);
+    const before = newestCount(await fetchCounts(c.crowdlock.declaration.sha256, relays), c.crowdlock)?.count ?? null;
+    const pages = new Map(), add = (entries) => { const r = pagesOf(entries); for (const [k, v] of r.pages) pages.set(k, v); return r.root; };
+    t.say(`Adding up ${n(c.register.locks.length)} locks. Bitcoin Core looks through every coin there is, which can take some minutes…`);
+    await checkNode(node, { network, opens: new Date().toISOString() });
+    const held = await coinsAt(node, [...new Set(c.register.locks.map((l) => lower(l.address)))]), locked = [];
+    const chain = { ...explorerChain, utxos: async (a) => held.get(lower(a)) ?? [] };
+    const total = await committedTotal(c, undefined, undefined, { chain, onLock: (l, sats) => locked.push([memberAddressForOwnerKey(l.owner_pubkey, hrp), shortId(l.address), Number(sats)]) });
+    const result = { at: Math.floor(Date.now() / 1000), members: c.register.members.length, locks: total.locks, lockers: total.members, sats: Number(total.sats), root: add(locked), proposals: /** @type {any[]} */ ([]) };
+    for (const p of c.proposals) {
+      if (phaseOf(p) === "soon") continue;
+      const old = before?.proposals.find((x) => x.hash === p.hash);
+      // One long over is as it was last counted: the node has thrown its blocks away.
+      if (phaseOf(p) === "over" && Date.now() > Date.parse(p.settles_by) + 7 * 86400000) { if (old) result.proposals.push(old); continue; }
+      const x = await pile(c, p);
+      if (x.unreadable || x.uncertain) throw new t.Stop(`${p.title} can't be counted just now: ${x.unreadable ?? "some commitments couldn't be checked"}. Nothing was posted. Try again in a few minutes.`);
+      const root = add(x.keep.map((k) => [memberAddressForOwnerKey(k.record.lock.owner_pubkey, hrp), shortId(k.id), k.sats]));
+      result.proposals.push({ hash: p.hash, count: x.count, sats: x.sats, sent: x.sent, sentCount: x.sentCount, paid: x.paid, paidCount: x.paidCount, root });
+    }
+    t.say(`\n${c.crowdlock.name}\n  Members: ${n(result.members)}\n  Locked and counted: ${t.btc(result.sats)} in ${n(result.locks)} locks, by ${n(result.lockers)} members${result.proposals.map((r) => { const p = c.proposals.find((x) => x.hash === r.hash); return `\n  ${p.title}: ${t.btc(r.sats + r.sent + r.paid)} of ${t.btc(p.target.sats)}, ${n(r.count + r.sentCount + r.paidCount)} commitments`; }).join("")}`);
+    if (!isLarge(result)) throw new t.Stop(`Phones add this up for themselves, so it needs no count until it has ${n(LARGE)} members or locks. Nothing was posted.`);
+    // Pages posted lately are still up, and are the same until what they say changes.
+    const file = join(t.folder(), "pages-posted.json"), now = Date.now() / 1000;
+    let up = {};
+    try { up = JSON.parse(readFileSync(file, "utf8")); } catch {}
+    const left = [...pages].filter(([k]) => !(up[k] > now - 14 * 86400));
+    await t.yes(`\nSign this and post it to its relays, for members' phones to show? It goes in ${n(left.length + 1)} posts, about ${howLong(left.length / 3600)}.`);
+    const content = signCount({ words: await t.wordsFor([signerOf(c.crowdlock)]), crowdlock: c.crowdlock, count: result });
+    let told = Date.now();
+    const r = await postCount(c.crowdlock.declaration.sha256, relays, left, content, { onProgress: (i, of) => { if (Date.now() - told > MINUTE) { told = Date.now(); t.say(`  Posted ${n(i)} of ${n(of)}`); } } });
+    writeWhole(file, [JSON.stringify({ ...Object.fromEntries(Object.entries(up).filter(([k, at]) => pages.has(k) && at > now - 14 * 86400)), ...Object.fromEntries([...r.held].map((k) => [k, Math.floor(now)])) })]);
+    if (!r.ok) throw new t.Stop(r.missing ? `No relay took ${n(r.missing)} of the posts, so the count wasn't published. Run this again: it posts only what is missing.` : "No relay took the count itself. Run this again.");
+    t.say(`\nPosted. ${r.took} of ${relays.length} relays have it. Run this again whenever the figures should be brought up to date: once a day is plenty.`);
+  };
+
+  return { pile, waiting, send, finish, count };
 }
 
 function howLong(hours) {

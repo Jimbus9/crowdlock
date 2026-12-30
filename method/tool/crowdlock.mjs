@@ -55,6 +55,7 @@ For founders and co-signers
   propose <link>               publish a proposal
   complete <link>              complete a funded proposal and send every payment
   dead <link>                  declare a proposal that fell short dead
+  count <link> --node          add up a very large Crowdlock (2,000 members or locks) and sign it, for phones
   cosigner <link>              change the co-signer key
   version <link> <file>        publish a new version of the declaration
 
@@ -69,7 +70,7 @@ Options:
   --explorer <address>   ask another block explorer (https://…/api)
   --batch <n>            complete: payments sent at a time (25)
   --pause <seconds>      complete: wait between batches (15)
-  --node                 complete: ask Bitcoin Core on this computer, for a purchase of any size
+  --node                 complete, count, dead: ask Bitcoin Core on this computer, for any size
   --node <address>       the same, for a node elsewhere: http://name:password@address:port,
                          or the folder Bitcoin Core keeps its files in
   --per-hour <n>         with --node: payments sent an hour (spread over half the settling time)
@@ -359,10 +360,19 @@ async function propose(link, _changes, options) {
     `\n${p.title}\n\n${p.text}\n\n  Pays: ${to.text}\n        ${p.destination}\n  Price: ${money(p.requires, p.currency)}\n  Target: ${btc(p.target.sats)} (${p.target.rate})\n  Gathers until ${day(p.closes)}, settles by ${day(p.settles_by)}\n\nOnce published it can't be changed.`));
 }
 
+/** What works with Bitcoin Core on this computer, for a Crowdlock of any size. */
+const bigOf = (c, options) => bigPurchases(kit, { crowdlock: c.crowdlock, options, cores, explorerChain: chainFor(c.crowdlock.network, options), explorer: options.explorer ?? EXPLORERS[c.crowdlock.network] });
+
+async function count(link, _changes, options) {
+  if (options.node === null) throw new Stop("Counting needs Bitcoin Core on this computer: add --node.");
+  const { c } = await open(link);
+  return (await bigOf(c, options)).count(c);
+}
+
 async function complete(link, _changes, options) {
   const { c, load } = await open(link);
   const network = c.crowdlock.network, chain = chainFor(network, options);
-  const big = options.node === null ? null : await bigPurchases(kit, { crowdlock: c.crowdlock, options, cores, explorerChain: chain, explorer: options.explorer ?? EXPLORERS[network] });
+  const big = options.node === null ? null : await bigOf(c, options);
   for (const p of big ? c.proposals : []) {
     const w = phaseOf(p) === "over" ? null : await big.waiting(p);
     if (!w?.left.length) continue;
@@ -402,7 +412,7 @@ async function complete(link, _changes, options) {
 }
 
 // What the jobs in member.mjs and founder.mjs work with.
-const kit = { Stop, ask, btc, chainFor, choose, day, folder: () => bigFolder(STORE), keep, open, say, signInto, store, wordsFor, yes };
+const kit = { bigOf, Stop, ask, btc, chainFor, choose, day, folder: () => bigFolder(STORE), keep, open, say, signInto, store, wordsFor, yes };
 
 // ---- Starting up --------------------------------------------------------------------
 
@@ -423,12 +433,12 @@ async function main(argv) {
     else rest.push(a);
   }
   const [job, link, ...changes] = rest;
-  const jobs = { show: () => show(link, options), start, rules: () => rules(link, changes), propose: () => propose(link, changes, options), complete: () => complete(link, changes, options),
+  const jobs = { show: () => show(link, options), start, rules: () => rules(link, changes), propose: () => propose(link, changes, options), complete: () => complete(link, changes, options), count: () => count(link, changes, options),
     ...Object.fromEntries([...Object.entries(member), ...Object.entries(founder)].filter(([k]) => k !== "findLock").map(([k, f]) => [k, () => f(kit, link, changes, options)])) };
   if (!Object.hasOwn(jobs, job ?? "")) { say(HELP); if (job && job !== "--help" && job !== "help") process.exitCode = 1; return; }
   // Words typed after a command would stay in the computer's history.
   if ([1, 2].some((n) => wordsAreValid(tidyWords(rest.slice(n).join(" "))))) throw new Stop("Never put the words after the command: your computer keeps a list of what you typed. Clear that list, and run it again with only the link.");
-  if (options.node !== null && job !== "complete") throw new Stop("--node is for complete.");
+  if (options.node !== null && !["complete", "count", "dead"].includes(job)) throw new Stop("--node is for complete, count and dead.");
   connect(options);
   try { await jobs[job](); } finally { await cores?.stop(); }
 }

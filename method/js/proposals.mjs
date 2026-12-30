@@ -412,9 +412,12 @@ function toSmall(record) {
 export function commitmentEventTemplate({ type, proposal, record, tx, notice }, fingerprint, createdAt) {
   if (type !== "commitment" && type !== "completed" && type !== "notice") throw new Error("type must be commitment, completed or notice");
   if (!HEX64.test(proposal)) throw new Error("not a proposal's hash");
+  // Whose it is (records.mjs, MEMBER_TAG): the lock's owner, or for a notice the co-signer.
+  let member = null;
+  try { member = type === "notice" ? notice.address : type === "commitment" ? memberAddressForOwnerKey(record.lock.owner_pubkey, record.lock.address.split("1")[0]) : null; } catch {}
   return {
     kind: RECORD_KIND, created_at: createdAt,
-    tags: [["x", fingerprint], [PROPOSAL_TAG, proposal], ["t", "crowdlock"]],
+    tags: [["x", fingerprint], [PROPOSAL_TAG, proposal], ["t", "crowdlock"], ...(member ? [["m", member]] : [])],
     content: JSON.stringify(type === "commitment" ? (record?.proposal === proposal ? toSmall(record) : null) ?? { crowdlock: fingerprint, type, proposal, record }
       : type === "completed" ? { crowdlock: fingerprint, type, proposal, tx }
       : { crowdlock: fingerprint, type, proposal, notice }),

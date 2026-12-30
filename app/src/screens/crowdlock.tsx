@@ -11,7 +11,7 @@ import { waitingBalance, lockState, xpubForKey, lockRecordFor, signedLockRecord 
 import { DEFAULT_RELAYS } from "../start.mjs";
 // @ts-ignore — plain module shared with the chain tests
 import {
-  STARTING_LIST, loadCrowdlock, membershipOf, committedTotal, COUNTING_RULE_URL, poundsPerBtc, shortBtc, locksOnRegister, newestCosigner, keyChanges,
+  STARTING_LIST, loadCrowdlock, membershipOf, committedTotal, sampleLocks, COUNTING_RULE_URL, poundsPerBtc, shortBtc, locksOnRegister, newestCosigner, keyChanges,
   coSignerRecord, nameFor, signedTargetOf, fileUrlFromOpenLink, signedLinksFor, rankFound, matchesSearch, newVersionToSign, versionSignedBy, rulesOf, rulesChanges, rulesKept, locksSeen, markCopies,
   DEFAULT_RELAYS as RULES_RELAYS, ANCHORS, signedCandidates, originOf, idFor,
 } from "../crowdlocks.mjs";
@@ -64,7 +64,7 @@ export function CrowdlockList({ words, address, go }: { words: string; address: 
           <Pressable key={c.url} style={s.card} onPress={() => go({ name: "crowdlock", words, url: c.url })}>
             <Text style={s.cardTitle}>{c.crowdlock.name}</Text>
             <Text style={s.note}>{totals[c.url]
-              ? `${btc(totals[c.url].sats)} locked · ${totals[c.url].members} member${totals[c.url].members === 1 ? "" : "s"} with a lock that counts`
+              ? `${btc(totals[c.url].sats)} locked · ${totals[c.url].members} member${totals[c.url].members === 1 ? "" : "s"} with a lock that counts${c.count ? ", by the co-signer's count" : ""}`
               : "Counting what is locked…"}</Text>
             {m ? <Text style={s.good}>You're a member</Text> : <CardLink>Read the declaration and join →</CardLink>}
           </Pressable>
@@ -83,7 +83,9 @@ export function CrowdlockList({ words, address, go }: { words: string; address: 
 export function CrowdlockScreen({ words, url, go }: { words: string; url: string; go: Go }) {
   const account = useMemo(() => walletAccount(words), [words]);
   const [c, setC] = useState<Loaded | null>(null);
-  const [total, setTotal] = useState<{ sats: bigint; locks: number; members: number; tooShort: string[]; underOldKey: string[] } | null>(null);
+  const [total, setTotal] = useState<{ sats: bigint; locks: number; members: number; tooShort: string[]; underOldKey: string[]; countedAt?: number } | null>(null);
+  // In a very large Crowdlock, a few of the co-signer's counted locks looked up here.
+  const [sample, setSample] = useState<{ picked: number; held: number; wrong: boolean } | null>(null);
   const [showText, setShowText] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [gbp, setGbp] = useState<number | null>(null);
@@ -125,6 +127,7 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
       const remembered = await loadSeenLocks(url);
       committedTotal(loaded).then(setTotal).catch(() => setTotal(null))
         .then(() => coSignerRecord(loaded, globalThis.fetch, Math.floor(Date.now() / 1000), { remembered })).then((r: any) => { setRecord(r); return saveSeenLocks(url, locksSeen(loaded, remembered, r.held)).catch(() => {}); }).catch(() => setRecord(null));
+      if (loaded.count) sampleLocks(loaded).then(setSample).catch(() => setSample(null));
       poundsPerBtc(loaded.crowdlock).then(setGbp);
     }
   }, [url]);
@@ -200,6 +203,8 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
       <View style={s.panel}>
         <Text style={s.big}>{total ? btc(total.sats) : "…"}</Text>
         <Text style={s.note}>locked and counted{total ? ` · ${total.members} member${total.members === 1 ? "" : "s"} with a lock that counts` : ""}</Text>
+        {total?.countedAt ? <Text style={s.note}>{`Too large for a phone to add up, so this is the co-signer's signed count from ${new Date(total.countedAt * 1000).toISOString().slice(0, 10)}.${sample && sample.picked > 0 && sample.held === sample.picked ? ` This phone picked ${sample.picked} of the locks at random, and ${sample.picked === 1 ? "it holds" : "they hold"} what the count says.` : ""}`}</Text> : null}
+        {total?.countedAt && sample && (sample.wrong || sample.held < sample.picked) ? <Text style={s.error}>{sample.wrong ? "The co-signer's count doesn't add up: the list behind it isn't the one it signed for. Don't go by this total." : `This phone picked ${sample.picked} of the locks at random and couldn't confirm ${sample.picked - sample.held}. It may be a poor connection: pull down to try again. If it keeps happening, don't go by this total.`}</Text> : null}
       </View>
 
       {me && <Text style={[s.good, { fontSize: 18, marginTop: 8 }]}>You're a member. {since ?? ""}</Text>}
@@ -240,6 +245,7 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
             <Text style={s.note}>{!record ? "Not checked yet."
               : record.releases.length > 0 ? "It has released locks early: see the notice at the top of this page."
               : record.unreadable ? `Couldn't check every lock. ${record.unreadable} lock${record.unreadable === 1 ? "" : "s"} couldn't be read in full, so this phone can't say there were no early releases.`
+              : c.count ? "No early releases of the locks this phone has looked at: yours. This Crowdlock is too large for a phone to check them all."
               : (c.register.locks ?? []).length === 0 ? "No locks yet, so nothing to check." : "No early releases."}</Text>
             <Text style={s.label}>What counts</Text>
             <Text style={s.note}>A lock counts from {shortBtc(c.crowdlock.minimum_counted_lock_sats)}{gbp ? ` (about £${Math.round(Number(c.crowdlock.minimum_counted_lock_sats) / 1e8 * gbp)} today)` : ""}. It must also be made for at least the shortest length on offer here. Any other lock is still yours and still locked. It just isn't added to the total.</Text>
@@ -530,6 +536,9 @@ export function FindCrowdlocks({ words, go }: { words: string; go: Go }) {
       const results: Found[] = [];
       const totalOf = async (c: any) => {
         // A total that couldn't be read is said, not shown as nothing.
+        // One that gives only its co-signer's word for its total is believed only if
+        // locks picked from it at random are there: anybody can claim a million.
+        if (c.count) { const x = await sampleLocks(c, { picks: 5 }).catch(() => null); if (!x || x.wrong || !x.picked || x.held < x.picked) return { sats: 0n, members: 0, unread: true }; }
         try { return { ...(await committedTotal(c)), unread: false }; } catch { return { sats: 0n, members: 0, unread: true }; }
       };
       // Looked at only: nothing is kept on this phone until one is opened.

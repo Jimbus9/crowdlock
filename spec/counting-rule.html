@@ -38,6 +38,7 @@
 <p><strong>11 November 2026:</strong> no total of lapsed money is published (it was to be published separately). The counted total is unchanged.</p>
 <p><strong>17 November 2026:</strong> says what had been assumed: a record on the register is counted only if it really is a lock of this Crowdlock, and a lock&#39;s member is worked out from its owner key, never read from the record.</p>
 <p><strong>22 December 2026:</strong> a lock counts only if it was made to run for at least the shortest length its Crowdlock offers (&quot;The shortest lock that counts&quot;), and not if it was made with a co-signer key already retired (&quot;Locks under a retired key&quot;).</p>
+<p><strong>30 December 2026:</strong> how the figures of a very large Crowdlock reach a phone (&quot;A very large Crowdlock&quot;). What counts is unchanged.</p>
 <p>How every number this movement publishes is computed. Two people applying this
 document to the same public data must reach the same answer. If they do not,
 this document is at fault and should be corrected.</p>
@@ -192,6 +193,45 @@ not in the members. It is somebody&#39;s lock either way, and the money is the
 figure that matters; silently discarding it would understate the total.</p>
 <p>Where only one figure is given, it must be the committed one, and it must be
 labelled.</p>
+<h2 id="a-very-large-crowdlock">A very large Crowdlock</h2>
+<p>A phone works out every figure for itself, from the relays and the chain. With a
+hundred thousand members it can&#39;t: that is days of questions. So from <strong>2,000
+members or locks</strong> the co-signer&#39;s computer applies this document, with its own
+Bitcoin node, and signs what it found: <strong>the count</strong>. A phone shows the count&#39;s
+figures, and says that they are the co-signer&#39;s and when they were made.</p>
+<p>This means taking the co-signer&#39;s word for more than before, so the count is
+made to be checked (<code>method/js/tally.mjs</code>):</p>
+<ul>
+<li><strong>It is tied to its whole list</strong>: every lock that counts and every commitment, whose
+it is and how much. The list is cut into pages, each named by the hash of what it
+says. A page of pages gives, for each, its name, its first entry, how many entries it
+has and what they come to. The count signs the top one. No entry can be changed, and
+no page can claim more than its entries hold.</li>
+<li><strong>Each member&#39;s phone looks up its own commitments</strong> and says if they are missing.</li>
+<li><strong>Each phone picks a few entries at random and checks them in full</strong>, against the
+relays and the chain. An entry is picked as often as its share of the money. If a
+tenth of a count were invented, a phone picking three would hit it about one time in
+four, and a hundred phones would be all but certain to. A phone that can&#39;t confirm one
+it picked says so.</li>
+<li><strong>Anybody with a computer can count it all again</strong>, from the same records and the
+chain, and nothing about the count is needed for that.</li>
+</ul>
+<p>What it can&#39;t show a phone: every early release by the co-signer. A phone in a
+Crowdlock this size checks its own locks for those, and says so.</p>
+<p><strong>The co-signer&#39;s count decides nothing.</strong> What makes a lock or a commitment count is
+the same, and before a purchase is completed every commitment is checked again.</p>
+<p>The count is a Nostr event of kind 3713 labelled <code>c</code> with the Crowdlock&#39;s fingerprint.
+Its content is <code>type</code> (<code>count</code>), <code>body</code>, <code>address</code> and <code>signature</code>. <code>body</code> is JSON in a
+string, so that the exact words signed are there: <code>at</code> (seconds), <code>members</code>, <code>locks</code>,
+<code>lockers</code>, <code>sats</code>, <code>root</code>, and for each proposal its <code>hash</code>, <code>count</code>, <code>sats</code>, <code>sent</code>,
+<code>sentCount</code>, <code>paid</code>, <code>paidCount</code> and <code>root</code>. The signature is a Bitcoin signed message
+by the newest co-signer key, over</p>
+<pre><code>&lt;declaration fingerprint&gt;|count|&lt;sha256 of body&gt;
+</code></pre>
+<p>A <code>root</code> is <code>[name, first entry, entries, sats]</code>, or <code>null</code> for an empty list. A page is an
+event of kind 3713 labelled <code>h</code> with its name, whose content is <code>{&quot;list&quot;: [[member&#39;s address, id, sats], …]}</code> or <code>{&quot;pages&quot;: [[name, first entry, entries, sats], …]}</code>. An id is
+the first 32 characters of a lock&#39;s address or a payment&#39;s id. Entries are in order of
+<code>address id</code>, and none comes twice.</p>
 <h2 id="there-are-no-vote-tallies">There are no vote tallies</h2>
 <p>Spending is not decided by a vote, so there is nothing to tally. A supporter who
 wants a purchase signs their own coins into it; one who does not, does nothing.

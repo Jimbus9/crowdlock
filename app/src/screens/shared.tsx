@@ -13,7 +13,7 @@ export { minorDigits, parseBtc };
 import { accountFromWords, ledgerAccountFrom } from "../wallet/core.mjs";
 import { isLedgerWallet, readLedgerWallet, ledgerUser, ledgerAppFor } from "../ledgerDevice";
 // @ts-ignore — plain module shared with the chain tests
-import { STARTING_LIST, memberSince, memberSinceText } from "../crowdlocks.mjs";
+import { STARTING_LIST, memberSince, memberSinceText, noteOwnAddress } from "../crowdlocks.mjs";
 import { loadAddedCrowdlocks, loadFeeSpeed, saveFeeSpeed, loadWalletText, loadOldEntry, saveWordsWallet, saveLedgerWallet, readWords, saveSentSignature, sentLately } from "../storage";
 import type { FeeSpeed } from "../storage";
 import { NETWORK, chain } from "../config";
@@ -60,7 +60,7 @@ export type Screen =
 
 export type Go = (s: Screen) => void;
 
-export type Loaded = { ok: true; url: string; crowdlock: any; declarationText: string; versions: any[]; statement: string; register: any; destinations: any; proposals: any[]; proposalProblems: string[]; signed: { revision: number; signer: string } }
+export type Loaded = { ok: true; url: string; crowdlock: any; declarationText: string; versions: any[]; statement: string; register: any; count: any; destinations: any; proposals: any[]; proposalProblems: string[]; signed: { revision: number; signer: string } }
   | { ok: false; url: string; problems: string[] };
 
 export type LockTerms = { address: string; locktime: number; cosignerPubkey: string; cosignerXpub?: string; name?: string; recordSigned?: boolean };
@@ -233,6 +233,11 @@ const WATCH = "watch:";
 const watchText = (keyExpression: string, locked: boolean) => WATCH + JSON.stringify({ keyExpression, locked });
 
 export function walletAccount(text: string): any {
+  const account = accountOf(text);
+  noteOwnAddress(account.address);
+  return account;
+}
+function accountOf(text: string): any {
   if (isLedgerWallet(text)) {
     const w = readLedgerWallet(text);
     return { ...ledgerAccountFrom({ keyExpression: w.keyExpression, network: NETWORK, useLedger: ledgerUser(w, NETWORK) }), ledgerName: w.name, ledgerVia: w.via };

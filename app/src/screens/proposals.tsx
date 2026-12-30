@@ -18,7 +18,7 @@ import { keepOwnPost, loadSeenRules, saveSeenRules } from "../storage";
 // @ts-ignore — plain module
 import { postCommitment } from "../relays.mjs";
 // @ts-ignore — plain module shared with the command-line tool
-import { pileOf, postsToKeep, settleProposal, coinsToCommit } from "../cosigning.mjs";
+import { pileOf, countedPile, postsToKeep, settleProposal, coinsToCommit, TOO_LARGE } from "../cosigning.mjs";
 import { NETWORK, chain } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
 import { Btn, CardLink, NavRow, Warning } from "../ui/parts";
@@ -53,12 +53,14 @@ const PHASE_TEXT: Record<string, string> = {
 type Pile = { sent: number; sentCount: number; count: number; sats: number; mine: { sats: number; record: any; paid?: boolean; sent?: boolean }[]; good: { record: any; at: number; sats: number }[]; completed: number; refused: string[]; paid: number; paidCount: number; notice: any | null; noticeContradicted?: boolean;
   // What couldn't be read: commitments or payments whose state is unknown, and
   // whether the relays held more than could be read. Either stops the co-signer.
-  uncertain: number; unreadable: string | null };
+  uncertain: number; unreadable: string | null;
+  // In a very large Crowdlock the figures are the co-signer's count, and this is what was checked here (countedPile).
+  counted?: { at: number; found: boolean; picked: number; held: number; wrong: boolean; unread: boolean; mine: number } };
 
 /** A proposal's pile, added up the same way everywhere (src/cosigning.mjs, method/js/pile.mjs). */
-async function readPile(c: Extract<Loaded, { ok: true }>, p: any, account: any): Promise<Pile> {
+async function readPile(c: Extract<Loaded, { ok: true }>, p: any, account: any, picks = 0): Promise<Pile> {
   const ownerPubkey = account?.publicKey ?? null;
-  const pile: any = await pileOf({ loaded: c, proposal: p, chain, network: NETWORK, ownerPubkey });
+  const pile: any = await (c.count ? countedPile : pileOf)({ loaded: c, proposal: p, chain, network: NETWORK, ownerPubkey, ...(c.count ? { picks } : {}) });
   // Not waited for: what relays have dropped is given back while the page is read.
   keepPileAlive(c.crowdlock, p, pile.found, () => postsToKeep({ pile, proposal: p, chain, ownerPubkey })).catch(() => {});
   return pile;
@@ -117,11 +119,26 @@ function ProposalStatus({ c, p, account }: { c: Extract<Loaded, { ok: true }>; p
   return <Text style={s.note}>{PHASE_TEXT[phaseOf(p)]} · needs {money(p.requires, p.currency)} · target about {shortBtc(p.target.sats)}{paid ? ` · ${btc(BigInt(paid))} paid so far` : ""}</Text>;
 }
 
+/** In a very large Crowdlock: whose figures these are, and what this phone checked of them. */
+function CountNote({ pile }: { pile: Pile }) {
+  const k = pile.counted!, when = atUtc(new Date(k.at * 1000).toISOString());
+  const missed = k.picked - k.held, mine = pile.mine.length;
+  return <>
+    {!k.found
+      ? <Text style={s.note}>{`The co-signer hasn't counted this proposal yet. The last count was ${when}.`}</Text>
+      : <Text style={s.note}>{`This Crowdlock is too large for a phone to add up, so this is the co-signer's signed count from ${when}.${k.picked && !missed ? ` This phone picked ${k.picked} of its commitments at random and checked them in full: ${k.picked === 1 ? "it is" : "all are"} real.` : ""}`}</Text>}
+    {k.wrong && <Text style={s.error}>The co-signer's count doesn't add up: the list behind it isn't the one it signed for. Don't go by these figures.</Text>}
+    {k.unread && !k.wrong && <Text style={s.note}>The list behind the count couldn't be read just now, so nothing in it was checked. Pull down to try again.</Text>}
+    {missed > 0 && <Text style={s.error}>{`This phone picked ${k.picked} commitments at random and couldn't confirm ${missed}. It may be a poor connection: pull down to try again. If it keeps happening, don't go by these figures.`}</Text>}
+    {mine > 0 && k.found && !k.unread && <Text style={k.mine >= mine ? s.good : s.note}>{k.mine >= mine ? "Yours is in the count." : `${k.mine ? "Not all of yours is" : "Yours isn't"} in the count yet. If you committed after ${when}, it should be in the next one.`}</Text>}
+  </>;
+}
+
 function ProposalDetail({ c, p, account, member, onCommit, paused = false }: { c: Extract<Loaded, { ok: true }>; p: any; account: any; member: boolean; onCommit: () => void; paused?: boolean }) {
   const [pile, setPile] = useState<Pile | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const timePhase = phaseOf(p);
-  const refresh = useCallback(() => { setErr(null); readPile(c, p, account).then(setPile).catch((e) => setErr(String(e?.message ?? e))); }, [c, p]);
+  const refresh = useCallback(() => { setErr(null); readPile(c, p, account, 3).then(setPile).catch((e) => setErr(String(e?.message ?? e))); }, [c, p]);
   useEffect(() => { refresh(); }, [refresh]);
   // Once the co-signer has paid out the target, the proposal is finished:
   // nothing more can be committed or completed, whatever its dates say.
@@ -157,9 +174,10 @@ function ProposalDetail({ c, p, account, member, onCommit, paused = false }: { c
         </> : <>
           <Text style={s.big}>{btc(BigInt(pile.sats + pile.paid + pile.sent))}</Text>
           <Text style={[s.p, { marginBottom: 0 }]}>of the {btc(BigInt(p.target.sats))} target ({money(p.requires, p.currency)})</Text>
-          <Text style={s.note}>{pile.count === 0 && !pile.sentCount && !pile.paidCount ? "No commitments yet" : `${pile.count} waiting`}{pile.sentCount ? ` · ${pile.sentCount} sent by the co-signer and waiting for a block (${btc(BigInt(pile.sent))})` : ""}{pile.paidCount ? ` · ${pile.paidCount} paid (${btc(BigInt(pile.paid))})` : ""}{pile.count || pile.sentCount || pile.paidCount ? ", each checked on this phone" : ""}{pile.refused.length ? ` · ${pile.refused.length} refused` : ""}.{met ? "" : ` ${btc(BigInt(Math.max(0, p.target.sats - pile.sats - pile.paid)))} to go.`}</Text>
+          <Text style={s.note}>{pile.count === 0 && !pile.sentCount && !pile.paidCount ? "No commitments yet" : `${pile.count} waiting`}{pile.sentCount ? ` · ${pile.sentCount} sent by the co-signer and waiting for a block (${btc(BigInt(pile.sent))})` : ""}{pile.paidCount ? ` · ${pile.paidCount} paid (${btc(BigInt(pile.paid))})` : ""}{pile.count || pile.sentCount || pile.paidCount ? (pile.counted ? ", counted by the co-signer" : ", each checked on this phone") : ""}{pile.refused.length ? ` · ${pile.refused.length} refused` : ""}.{met ? "" : ` ${btc(BigInt(Math.max(0, p.target.sats - pile.sats - pile.paid)))} to go.`}</Text>
           {met && !funded ? <Text style={s.good}>Target met. Nothing more is needed.</Text> : null}
         </>}
+        {pile.counted && <CountNote pile={pile} />}
         {(pile.unreadable || pile.uncertain > 0) && <Text style={s.error}>{pile.unreadable ? `These figures may be incomplete: ${pile.unreadable}.` : `These figures may be incomplete: ${pile.uncertain} commitment${pile.uncertain === 1 ? "" : "s"} or payment${pile.uncertain === 1 ? "" : "s"} couldn't be checked just now.`} Pull down to try again.</Text>}
         {pile.refused.slice(0, 3).map((r, i) => <Text key={i} style={s.note}>Refused: {r}</Text>)}
         {pile.mine.length > 0 && <Text style={s.good}>{pile.mine.some((m) => m.paid) ? "Your commitment was paid: " : pile.mine.some((m) => m.sent) ? "Your commitment was completed and sent, and is waiting for a block: " : "You've committed "}{btc(BigInt(pile.mine.reduce((n, m) => n + m.sats, 0)))}.</Text>}
@@ -186,7 +204,8 @@ function ProposalDetail({ c, p, account, member, onCommit, paused = false }: { c
       <Text style={s.note}>Gathers from {atUtc(p.opens)} to {atUtc(p.closes)}. Settles by {atUtc(p.settles_by)}.</Text>
 
       {(canSign || canDeclare) && keeps === false && !asCosigner && <Btn kind="link" label="I'm the co-signer" onPress={() => setAsCosigner(true)} />}
-      {canSign && showCosigner && <CoSign key={(c.crowdlock.cosigner_keys ?? []).join()} c={c} p={p} pile={pile!} onDone={() => setTimeout(refresh, 3000)} />}
+      {c.count && canSign && showCosigner && <Text style={s.note}>{TOO_LARGE.replace("Nothing was completed. ", "")}</Text>}
+      {!c.count && canSign && showCosigner && <CoSign key={(c.crowdlock.cosigner_keys ?? []).join()} c={c} p={p} pile={pile!} onDone={() => setTimeout(refresh, 3000)} />}
       {canDeclare && showCosigner && <DeclareDead c={c} p={p} onDone={() => setTimeout(refresh, 3000)} />}
     </View>
   );

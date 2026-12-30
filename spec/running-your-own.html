@@ -243,6 +243,13 @@ the same command again: it carries on, and pays nothing twice.</p>
 stamp of the destination, whose proof the node checks, and for the history of a
 lock that names a retired co-signer key. For a hundred thousand commitments the
 computer needs about 4 GB of memory free.</p>
+<ol start="4">
+<li><strong>From 2,000 members or locks</strong>, run <code>node crowdlock.mjs count &quot;&lt;its link&gt;&quot; --node</code>
+too, about once a day. It adds up the whole Crowdlock and each proposal, and signs
+what it found with the co-signer key. A phone can&#39;t add up that many, so members&#39;
+phones show this count, say whose it is, and check a few entries of it each time
+(<code>counting-rule.md</code>, &quot;A very large Crowdlock&quot;).</li>
+</ol>
 <h3 id="limits">Limits</h3>
 <p>Two, said plainly. <strong>Committing and taking a lock home need the wallet&#39;s
 backup words typed into the computer</strong>, because an ordinary wallet can&#39;t open a
@@ -260,12 +267,17 @@ a throwaway. What counts is the signature inside, or the chain.</p>
 <thead><tr><th>What</th><th>Kind</th><th>Tags</th><th>Content (JSON)</th></tr></thead>
 <tbody>
 <tr><td>The signed rules</td><td>3715</td><td><code>x</code> = declaration fingerprint, <code>t</code> = <code>crowdlock</code>, <code>revision</code></td><td>The bundle (<code>signed-file.md</code>)</td></tr>
-<tr><td>A registration</td><td>3713</td><td><code>x</code> = declaration fingerprint, <code>t</code> = <code>crowdlock</code></td><td><code>crowdlock</code> (the fingerprint), <code>type</code>: <code>join</code>, <code>address</code>, <code>signature</code></td></tr>
+<tr><td>A registration</td><td>3713</td><td><code>x</code> = declaration fingerprint, <code>t</code> = <code>crowdlock</code>, <code>m</code> = the member&#39;s address</td><td><code>crowdlock</code> (the fingerprint), <code>type</code>: <code>join</code>, <code>address</code>, <code>signature</code></td></tr>
 <tr><td>A lock</td><td>3713</td><td>the same</td><td><code>crowdlock</code>, <code>type</code>: <code>lock</code>, <code>owner_pubkey</code>, <code>cosigner_pubkey</code>, <code>locktime</code>, <code>address</code>, <code>owner_signature</code></td></tr>
 <tr><td>A commitment</td><td>3713</td><td>the same, and <code>y</code> = the proposal&#39;s hash</td><td><code>type</code>: <code>commitment</code>, <code>tx64</code>, and <code>remainder</code> if it has one. Or the long form: <code>crowdlock</code>, <code>type</code>: <code>commitment</code>, <code>proposal</code>, <code>record</code> (both in <code>commitment-format.md</code>, &quot;Submission&quot;)</td></tr>
 <tr><td>A completed payment</td><td>3713</td><td>the same as a commitment</td><td><code>crowdlock</code>, <code>type</code>: <code>completed</code>, <code>proposal</code>, <code>tx</code></td></tr>
-<tr><td>A failure notice</td><td>3713</td><td>the same as a commitment</td><td><code>crowdlock</code>, <code>type</code>: <code>notice</code>, <code>proposal</code>, <code>notice</code> (<code>address</code>, <code>signature</code>)</td></tr>
+<tr><td>A failure notice</td><td>3713</td><td>the same as a commitment, <code>m</code> = the co-signer key&#39;s address</td><td><code>crowdlock</code>, <code>type</code>: <code>notice</code>, <code>proposal</code>, <code>notice</code> (<code>address</code>, <code>signature</code>)</td></tr>
+<tr><td>A count of a very large Crowdlock</td><td>3713</td><td><code>c</code> = declaration fingerprint, <code>t</code> = <code>crowdlock-count</code></td><td><code>type</code>: <code>count</code>, <code>body</code>, <code>address</code>, <code>signature</code> (<code>counting-rule.md</code>)</td></tr>
+<tr><td>A page of its list</td><td>3713</td><td><code>h</code> = the page&#39;s sha256, <code>t</code> = <code>crowdlock-count</code></td><td>The page</td></tr>
 </tbody></table></div>
+<p>The <code>m</code> label, since 30 December 2026, says whose record it is, so that a phone in a very
+large Crowdlock can ask for its own. It is only a label: nothing is judged by it, and
+one posted without it counts the same.</p>
 <p>A registration or lock posted again carries <code>since</code>, the day it was first seen.</p>
 <h2 id="the-co-signers-record">The co-signer&#39;s record</h2>
 <p>A lock opens two ways: by its owner alone once its date has passed, or by its
