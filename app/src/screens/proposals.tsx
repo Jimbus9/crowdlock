@@ -7,7 +7,7 @@ import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import {
   cosignerKeyFromWords, buildCommitment, commitmentCost, checkCommitment, signNoticeWith, SEND_BATCH,
 } from "../wallet/core.mjs";
-import { phaseOf, noticeStatement, proposalVersion } from "../../../method/js/proposals.mjs";
+import { phaseOf, noticeStatement, proposalVersion, cancellationOf } from "../../../method/js/proposals.mjs";
 // @ts-ignore — plain module shared with the website
 import { planFor } from "../../../method/js/pile.mjs";
 // @ts-ignore — plain module shared with the chain tests
@@ -23,11 +23,12 @@ import { NETWORK, chain } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
 import { Btn, CardLink, NavRow, Warning } from "../ui/parts";
 import {
-  whileOpen, useBack, useRefresh, CheckedLine, Input, walletAccount, LedgerHint, btc, when, money, parseBtc, atUtc, VB_COMMIT, VB_COMMIT_PART, useFeeRate, aboutFee, SPEED_LABEL,
+  whileOpen, useBack, useRefresh, CheckedLine, Input, walletAccount, LedgerHint, btc, when, parseBtc, atUtc, VB_COMMIT, VB_COMMIT_PART, useFeeRate, aboutFee, SPEED_LABEL,
   FeeChoice, SumRow, Confirm, s, signingAccount,
 } from "./shared";
 import type { Go, Loaded } from "./shared";
 import { useCosignerWords, useKeepsCosigner } from "./cosigner";
+import { CancelPurchase } from "./founders";
 
 // ---------------------------------------------------------------------------
 // Reading proposals and their commitments
@@ -50,7 +51,7 @@ const PHASE_TEXT: Record<string, string> = {
 // `sent`: completed by the co-signer and on the network, waiting for a block.
 // It counts toward the target, with what is waiting and what is paid, so a
 // payment in flight is never added up as missing.
-type Pile = { sent: number; sentCount: number; count: number; sats: number; mine: { sats: number; record: any; paid?: boolean; sent?: boolean }[]; good: { record: any; at: number; sats: number }[]; completed: number; refused: string[]; paid: number; paidCount: number; notice: any | null; noticeContradicted?: boolean;
+type Pile = { sent: number; sentCount: number; count: number; sats: number; mine: { sats: number; record: any; paid?: boolean; sent?: boolean }[]; good: { record: any; at: number; sats: number }[]; completed: number; refused: string[]; paid: number; paidCount: number; notice: any | null; cancelled: any | null; noticeContradicted?: boolean;
   // What couldn't be read: commitments or payments whose state is unknown, and
   // whether the relays held more than could be read. Either stops the co-signer.
   uncertain: number; unreadable: string | null;
@@ -79,7 +80,7 @@ export function Proposals({ c, account, onOpen, onAll, all = false }: { c: Extra
     let live = true;
     for (const p of list) {
       readPile(c, p, account).then((x) => {
-        if (live && (x.paid >= p.target.sats || !!x.notice)) setEnded((old) => ({ ...old, [p.hash]: true }));
+        if (live && (x.paid >= p.target_sats || !!x.notice || !!x.cancelled)) setEnded((old) => ({ ...old, [p.hash]: true }));
       }).catch(() => {});
     }
     return () => { live = false; };
@@ -101,22 +102,25 @@ export function Proposals({ c, account, onOpen, onAll, all = false }: { c: Extra
           <CardLink>Read it and see who's committed →</CardLink>
         </Pressable>
       ))}
-      {!all && onAll && past > 0 && <NavRow title="Past proposals" sub={`${past} finished: paid, declared dead, or over`} onPress={onAll} />}
+      {!all && onAll && past > 0 && <NavRow title="Past proposals" sub={`${past} finished: paid, cancelled, declared dead, or over`} onPress={onAll} />}
     </View>
   );
 }
 
-/** The one line under a proposal's title: its phase, or that it has been paid, or declared dead. */
+/** The one line under a proposal's title: its phase, or that it has been paid, cancelled or declared dead. */
 function ProposalStatus({ c, p, account }: { c: Extract<Loaded, { ok: true }>; p: any; account: any }) {
   const [paid, setPaid] = useState<number | null>(null);
   const [moved, setMoved] = useState(0);
   const [dead, setDead] = useState(false);
-  useEffect(() => { readPile(c, p, account).then((x) => { setPaid(x.paid); setMoved(x.paid + x.sent); setDead(!!x.notice); }).catch(() => setPaid(null)); }, [c, p]);
-  if (paid !== null && paid >= p.target.sats) return <Text style={s.good}>Funded and paid · {btc(BigInt(paid))} sent to the seller · closed</Text>;
+  const [cancelled, setCancelled] = useState(false);
+  useEffect(() => { readPile(c, p, account).then((x) => { setPaid(x.paid); setMoved(x.paid + x.sent); setDead(!!x.notice); setCancelled(!!x.cancelled); }).catch(() => setPaid(null)); }, [c, p]);
+  if (paid !== null && paid >= p.target_sats) return <Text style={s.good}>Funded and paid · {btc(BigInt(paid))} sent to the seller · closed</Text>;
+  if (cancelled && moved > 0) return <Text style={s.error}>Cancelled, yet {btc(BigInt(moved))} of its commitments has been sent · the co-signer broke its word</Text>;
+  if (cancelled) return <Text style={s.note}>Cancelled by the co-signer · closed · the co-signer will not send it</Text>;
   // Money that moved after the co-signer declared it dead is a broken promise, and says so.
   if (dead && moved > 0) return <Text style={s.error}>Declared dead, yet {btc(BigInt(moved))} of its commitments has been sent · the co-signer broke its notice</Text>;
   if (dead) return <Text style={s.note}>Declared dead · didn't reach its target · closed · nothing will move</Text>;
-  return <Text style={s.note}>{PHASE_TEXT[phaseOf(p)]} · needs {money(p.requires, p.currency)} · target about {shortBtc(p.target.sats)}{paid ? ` · ${btc(BigInt(paid))} paid so far` : ""}</Text>;
+  return <Text style={s.note}>{PHASE_TEXT[phaseOf(p)]} · target {shortBtc(p.target_sats)}{paid ? ` · ${btc(BigInt(paid))} paid so far` : ""}</Text>;
 }
 
 /** In a very large Crowdlock: whose figures these are, and what this phone checked of them. */
@@ -134,7 +138,7 @@ function CountNote({ pile }: { pile: Pile }) {
   </>;
 }
 
-function ProposalDetail({ c, p, account, member, onCommit, paused = false }: { c: Extract<Loaded, { ok: true }>; p: any; account: any; member: boolean; onCommit: () => void; paused?: boolean }) {
+function ProposalDetail({ c, p, account, member, onCommit, onRules, paused = false }: { onRules: () => void; c: Extract<Loaded, { ok: true }>; p: any; account: any; member: boolean; onCommit: () => void; paused?: boolean }) {
   const [pile, setPile] = useState<Pile | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const timePhase = phaseOf(p);
@@ -143,10 +147,11 @@ function ProposalDetail({ c, p, account, member, onCommit, paused = false }: { c
   // Once the co-signer has paid out the target, the proposal is finished:
   // nothing more can be committed or completed, whatever its dates say.
   // Paid, or sent and waiting for a block: either way nothing more is needed.
-  const funded = !!pile && pile.paid + pile.sent >= p.target.sats;
-  const dead = !!pile?.notice && !funded;
-  const phase = funded ? "funded" : dead ? "dead" : timePhase;
-  const met = pile ? pile.paid + pile.sent + pile.sats >= p.target.sats : false;
+  const funded = !!pile && pile.paid + pile.sent >= p.target_sats;
+  const cancelled = !!pile?.cancelled && !funded;
+  const dead = !!pile?.notice && !funded && !cancelled;
+  const phase = funded ? "funded" : cancelled ? "cancelled" : dead ? "dead" : timePhase;
+  const met = pile ? pile.paid + pile.sent + pile.sats >= p.target_sats : false;
   // The co-signer's part shows on a phone that keeps the co-signer key. A
   // co-signer who types the words each time says so first.
   const keeps = useKeepsCosigner(c.crowdlock.cosigner_keys ?? []);
@@ -159,7 +164,12 @@ function ProposalDetail({ c, p, account, member, onCommit, paused = false }: { c
       <View style={s.panel}>
       <Text style={s.label}>Committed so far</Text>
       {err ? <Text style={s.error}>{err}</Text> : !pile ? <ActivityIndicator /> : <>
-        {dead && pile.paid + pile.sent > 0 ? <>
+        {cancelled && pile.paid + pile.sent > 0 ? <>
+          <Text style={s.error}>{`Cancelled by the co-signer on ${String(pile.cancelled.added).slice(0, 10)}, yet ${btc(BigInt(pile.paid + pile.sent))} of its commitments has been sent to the seller. The co-signer said it would send none of them, and it has broken its word. Any commitment not yet sent stays locked and comes home on its date.`}</Text>
+        </> : cancelled ? <>
+          <Text style={s.error}>{`Cancelled by the co-signer on ${String(pile.cancelled.added).slice(0, 10)}. The co-signer will not send this. Your money stays locked and comes home on its date as usual.`}</Text>
+          <Text style={s.note}>A signature already given can't be undone, so until your lock opens a dishonest co-signer could still send it, but only to that seller and only the amount you signed. If that happened, it would show here.</Text>
+        </> : dead && pile.paid + pile.sent > 0 ? <>
           <Text style={s.error}>{`Declared dead by the co-signer${pile.notice.published ? ` on ${String(pile.notice.published).slice(0, 10)}` : ""}, yet ${btc(BigInt(pile.paid + pile.sent))} of its commitments has been sent to the seller (${pile.paidCount} paid${pile.sentCount ? `, ${pile.sentCount} waiting for a block` : ""}). The co-signer said it would complete none of them: this breaks that notice. Any commitment not yet sent stays locked and comes home on its date.`}</Text>
           <Text style={s.note}>The notice is signed by the co-signer's key, and the payments are read from the chain, both on this phone. Together they are the evidence.</Text>
         </> : dead ? <>
@@ -173,13 +183,13 @@ function ProposalDetail({ c, p, account, member, onCommit, paused = false }: { c
             : `Funded and paid. ${btc(BigInt(pile.paid))} went to the seller in ${pile.paidCount} payment${pile.paidCount === 1 ? "" : "s"}, completed by the co-signer and sent. This proposal is closed.`}</Text>
         </> : <>
           <Text style={s.big}>{btc(BigInt(pile.sats + pile.paid + pile.sent))}</Text>
-          <Text style={[s.p, { marginBottom: 0 }]}>of the {btc(BigInt(p.target.sats))} target ({money(p.requires, p.currency)})</Text>
-          <Text style={s.note}>{pile.count === 0 && !pile.sentCount && !pile.paidCount ? "No commitments yet" : `${pile.count} waiting`}{pile.sentCount ? ` · ${pile.sentCount} sent by the co-signer and waiting for a block (${btc(BigInt(pile.sent))})` : ""}{pile.paidCount ? ` · ${pile.paidCount} paid (${btc(BigInt(pile.paid))})` : ""}{pile.count || pile.sentCount || pile.paidCount ? (pile.counted ? ", counted by the co-signer" : ", each checked on this phone") : ""}{pile.refused.length ? ` · ${pile.refused.length} refused` : ""}.{met ? "" : ` ${btc(BigInt(Math.max(0, p.target.sats - pile.sats - pile.paid)))} to go.`}</Text>
+          <Text style={[s.p, { marginBottom: 0 }]}>of the {btc(BigInt(p.target_sats))} target</Text>
+          <Text style={s.note}>{pile.count === 0 && !pile.sentCount && !pile.paidCount ? "No commitments yet" : `${pile.count} waiting`}{pile.sentCount ? ` · ${pile.sentCount} sent by the co-signer and waiting for a block (${btc(BigInt(pile.sent))})` : ""}{pile.paidCount ? ` · ${pile.paidCount} paid (${btc(BigInt(pile.paid))})` : ""}{pile.count || pile.sentCount || pile.paidCount ? (pile.counted ? ", counted by the co-signer" : ", each checked on this phone") : ""}{pile.refused.length ? ` · ${pile.refused.length} refused` : ""}.{met ? "" : ` ${btc(BigInt(Math.max(0, p.target_sats - pile.sats - pile.paid)))} to go.`}</Text>
           {met && !funded ? <Text style={s.good}>Target met. Nothing more is needed.</Text> : null}
         </>}
         {pile.counted && <CountNote pile={pile} />}
         {(pile.unreadable || pile.uncertain > 0) && <Text style={s.error}>{pile.unreadable ? `These figures may be incomplete: ${pile.unreadable}.` : `These figures may be incomplete: ${pile.uncertain} commitment${pile.uncertain === 1 ? "" : "s"} or payment${pile.uncertain === 1 ? "" : "s"} couldn't be checked just now.`} Pull down to try again.</Text>}
-        {pile.refused.slice(0, 3).map((r, i) => <Text key={i} style={s.note}>Refused: {r}</Text>)}
+        {!cancelled && pile.refused.slice(0, 3).map((r, i) => <Text key={i} style={s.note}>Refused: {r}</Text>)}
         {pile.mine.length > 0 && <Text style={s.good}>{pile.mine.some((m) => m.paid) ? "Your commitment was paid: " : pile.mine.some((m) => m.sent) ? "Your commitment was completed and sent, and is waiting for a block: " : "You've committed "}{btc(BigInt(pile.mine.reduce((n, m) => n + m.sats, 0)))}.</Text>}
       </>}
       {phase === "soon" && <Text style={[s.p, { marginBottom: 0 }]}>Opens {atUtc(p.opens)}.</Text>}
@@ -190,7 +200,7 @@ function ProposalDetail({ c, p, account, member, onCommit, paused = false }: { c
       {/* The target met, nothing more is asked of anybody: a backup is a link, not the page's main button. */}
       {member && phase === "gathering" && !paused && met && <>
         <Btn kind="link" label="Add a backup commitment" onPress={onCommit} />
-        <Text style={s.note}>A backup is used only if the price moves or an earlier commitment stops counting. Otherwise its bitcoin just stays locked.</Text>
+        <Text style={s.note}>A backup is used only if an earlier commitment stops counting or can't be sent. Otherwise its bitcoin just stays locked.</Text>
       </>}
       {member && phase === "gathering" && !paused && !met && <Btn label={pile && pile.mine.length > 0 ? "Commit more to this purchase" : "Commit to this purchase"} onPress={onCommit} />}
       {!member && phase === "gathering" && <Text style={s.note}>Only members can commit. Join this Crowdlock and lock bitcoin first.</Text>}
@@ -200,12 +210,13 @@ function ProposalDetail({ c, p, account, member, onCommit, paused = false }: { c
       <Text style={s.declaration}>{p.text}</Text>
       <Text style={s.label}>Pays this address</Text>
       <Text style={s.mono} selectable>{p.destination}</Text>
-      <Text style={s.note}>Needs {money(p.requires, p.currency)}. Target {btc(BigInt(p.target.sats))} at {p.target.rate} ({p.target.at.slice(0, 10)}); the target is restated as the price moves.</Text>
+      <Text style={s.note}>Target {btc(BigInt(p.target_sats))}. It can't be changed.</Text>
       <Text style={s.note}>Gathers from {atUtc(p.opens)} to {atUtc(p.closes)}. Settles by {atUtc(p.settles_by)}.</Text>
 
       {(canSign || canDeclare) && keeps === false && !asCosigner && <Btn kind="link" label="I'm the co-signer" onPress={() => setAsCosigner(true)} />}
       {c.count && canSign && showCosigner && <Text style={s.note}>{TOO_LARGE.replace("Nothing was completed. ", "")}</Text>}
       {!c.count && canSign && showCosigner && <CoSign key={(c.crowdlock.cosigner_keys ?? []).join()} c={c} p={p} pile={pile!} onDone={() => setTimeout(refresh, 3000)} />}
+      {!c.count && canSign && showCosigner && pile!.paid + pile!.sent === 0 && <CancelPurchase c={c} p={p} account={account} onDone={() => setTimeout(onRules, 3000)} />}
       {canDeclare && showCosigner && <DeclareDead c={c} p={p} onDone={() => setTimeout(refresh, 3000)} />}
     </View>
   );
@@ -264,7 +275,7 @@ export function ProposalScreen({ words, url, hash, go }: { words: string; url: s
       <Text style={s.kick}>A proposal in {c.crowdlock.name}</Text>
       <Text style={s.h1}>{p.title}</Text>
       {rulesMoved && <Text style={s.error}>Where {c.crowdlock.name}'s money may go has changed since you last looked. Committing and co-signing are paused on this phone until you've checked it on {c.crowdlock.name}'s page.</Text>}
-      <ProposalDetail c={c} p={p} account={account} member={member} paused={rulesMoved} onCommit={() => go({ name: "commit", words, url, hash })} />
+      <ProposalDetail c={c} p={p} account={account} member={member} onRules={load} paused={rulesMoved} onCommit={() => go({ name: "commit", words, url, hash })} />
       <CheckedLine />
     </View>
   );
@@ -324,6 +335,7 @@ export function CommitFlow({ words, url, hash, go }: { words: string; url: strin
     !meNow ? `You haven't joined ${c.crowdlock.name}, so you can't commit to its proposals.`
     : rulesMoved ? `Where ${c.crowdlock.name}'s money may go has changed since you last looked. Check it on ${c.crowdlock.name}'s page first.`
     : !mayCommitTo(c, meNow, p) ? `This proposal was published under version ${proposalVersion(p, c.crowdlock)} of the declaration, and you haven't signed that version. Sign it from ${c.crowdlock.name}'s page first; it can take a few minutes to reach the register.`
+    : cancellationOf(p, c.destinations) ? "The co-signer has cancelled this purchase, so it takes no more commitments."
     : phaseOf(p) !== "gathering" ? "This proposal isn't gathering commitments just now."
     : coins && coins.length === 0 && already > 0 ? "Everything you could commit to this proposal is already committed to it. A coin counts once for a proposal, so there is nothing more to commit unless you lock more."
     : coins && coins.length === 0 ? `You have no locked bitcoin on this Crowdlock's register that stays locked until this proposal finishes settling (${atUtc(p.settles_by)}). Lock some for longer first.`
@@ -505,11 +517,11 @@ function CoSign({ c, p, pile, onDone }: { c: Extract<Loaded, { ok: true }>; p: a
   // What is already paid, or sent and waiting for a block, counts first; then
   // commitments oldest first, until the target is met and no further. The
   // rest are the reserve.
-  const { settled: settledSoFar, take, sum, low, without, needs } = planFor(pile, p.target.sats, { keys: using });
+  const { settled: settledSoFar, take, sum, low, without, needs } = planFor(pile, p.target_sats, { keys: using });
   const wordsReady = needs.every((k: string) => cos[keys.indexOf(k)]?.ready);
-  const met = pile.sats + settledSoFar >= p.target.sats;
+  const met = pile.sats + settledSoFar >= p.target_sats;
   // Enough of it would be passed on at the fees the network takes today.
-  const enough = sum >= p.target.sats;
+  const enough = sum >= p.target_sats;
   // Nothing is completed while anything about the pile is unknown: a payment
   // that may already have gone, or more on the relays than could be read.
   const blocked = pile.unreadable ? `Nothing can be completed: ${pile.unreadable}.`
@@ -548,10 +560,10 @@ function CoSign({ c, p, pile, onDone }: { c: Extract<Loaded, { ok: true }>; p: a
       {!open ? <Btn label="For the co-signer" kind="second" onPress={() => setOpen(true)} /> : <View style={s.panel}>
         <Text style={s.label}>Co-sign this proposal</Text>
         <Text style={s.note}>Only once the target is met, and only if the proposal and its destination are genuine. It's signed with the co-signer key.</Text>
-        {!met && <Text style={s.error}>The target isn't met yet: {btc(BigInt(pile.sats))} of {btc(BigInt(p.target.sats))}. Nothing should be completed.</Text>}
+        {!met && <Text style={s.error}>The target isn't met yet: {btc(BigInt(pile.sats))} of {btc(BigInt(p.target_sats))}. Nothing should be completed.</Text>}
         {blocked && <Text style={s.error}>{blocked}</Text>}
         {low > 0 && <Text style={s.note}>{low} commitment{low === 1 ? " pays" : "s pay"} a lower fee than the network takes today, so {low === 1 ? "it is" : "they are"} left out for now.{enough ? "" : " Without them the target isn't reached, so nothing can be sent. Fees may fall before settling ends."}</Text>}
-        {met && enough && take.length > 0 && <Text style={s.note}>The plan: {take.length} commitment{take.length === 1 ? "" : "s"}, oldest first, coming to {btc(BigInt(sum - settledSoFar))}{sum > p.target.sats ? `, ${btc(BigInt(sum - p.target.sats))} over the target because the last can't be split` : ""}.{pile.good.length - low - without - take.length > 0 ? ` ${pile.good.length - low - without - take.length} more held as backup.` : ""}</Text>}
+        {met && enough && take.length > 0 && <Text style={s.note}>The plan: {take.length} commitment{take.length === 1 ? "" : "s"}, oldest first, coming to {btc(BigInt(sum - settledSoFar))}{sum > p.target_sats ? `, ${btc(BigInt(sum - p.target_sats))} over the target because the last can't be split` : ""}.{pile.good.length - low - without - take.length > 0 ? ` ${pile.good.length - low - without - take.length} more held as backup.` : ""}</Text>}
         {needs.length > 1 && <Text style={s.note}>These locks name {needs.length} different co-signer keys, because the key has been changed since some were made. It needs the words of each.</Text>}
         {(needs.length ? needs : [keys[keys.length - 1]]).filter(Boolean).map((k: string) => <View key={k}>
           {several && <Text style={s.label}>Co-signer key {nameOf(k)}</Text>}

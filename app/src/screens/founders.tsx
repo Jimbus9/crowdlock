@@ -23,7 +23,7 @@ import { canonicalise, declarationHash } from "../../../method/js/crowdlock.mjs"
 import { signerOf } from "../../../method/js/rulebook.mjs";
 // @ts-ignore — plain module shared with the chain tests
 import {
-  loadCrowdlock, lineChanges, ANCHORS, DEFAULT_RELAYS as FILE_RELAYS, rulesWithProposal, destinationsOf, idFor, signedLinksFor, rulesWithCosignerKey, rulesWithDeclarationVersion, rulesWithSettings, rulesOf, rulesChanges, rulesKept,
+  loadCrowdlock, lineChanges, ANCHORS, DEFAULT_RELAYS as FILE_RELAYS, rulesWithProposal, destinationsOf, idFor, signedLinksFor, rulesWithCosignerKey, rulesWithDeclarationVersion, rulesWithSettings, rulesOf, rulesChanges,
 } from "../crowdlocks.mjs";
 // @ts-ignore — plain module
 import { postSignedFile } from "../relays.mjs";
@@ -32,8 +32,8 @@ import { NETWORK, IS_TEST_MONEY, chain } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
 import { Btn, NavRow, NoScreenshots, Warning } from "../ui/parts";
 // @ts-ignore — plain module shared with the command-line tool
-import { draftProposal, usableDestinations, rulesWithDestination, versionProblem } from "../cosigning.mjs";
-import { whileOpen, allLinks, useBack, Input, walletAccount, money, btc, parseBtc, SumRow, Confirm, Changes, s, signingAccount } from "./shared";
+import { draftProposal, usableDestinations, rulesWithDestination, versionProblem, cancelPlan, pileOf } from "../cosigning.mjs";
+import { whileOpen, allLinks, useBack, Input, walletAccount, btc, parseBtc, SumRow, Confirm, Changes, s, signingAccount } from "./shared";
 import type { Go, Loaded } from "./shared";
 import { CheckEveryWord, WordsInput } from "./wallet";
 import { useCosignerWords } from "./cosigner";
@@ -521,10 +521,8 @@ function useStamps(entries: any[]) {
   const key = entries.map((e: any) => e.stamp ?? "").join(",");
   useEffect(() => {
     let live = true;
-    const adds = entries.filter((e: any) => e.op === "add");
-    // Every add entry's own stamp, not only the newest for each address.
-    Promise.all(adds.map((e: any) => stampsFor([e], [e.address], (id: string) => chain.tx(id))))
-      .then((all) => { if (live) setStamps(Object.assign({}, ...all)); })
+    stampsFor(entries, entries.map((e: any) => e.address), (id: string) => chain.tx(id))
+      .then((all: any) => { if (live) setStamps(all); })
       .catch(() => { if (live) setStamps({}); });
     return () => { live = false; };
   }, [key]);
@@ -715,7 +713,7 @@ function Destinations({ c, account, onChange }: { c: Extract<Loaded, { ok: true 
       const r = await sign.signInto((prev: any) => rulesWithDestination(prev, { ...approved, stamp: tx.txid }), {}, w);
       // This phone added it, so it needn't warn about it. Any other change still does.
       const seen = await loadSeenRules(c.url), asRead = (file: any) => rulesOf({ crowdlock: file, destinations: file.destinations, proposals: file.proposals?.proposals });
-      if (seen && !rulesChanges(seen, asRead(prev0)).changed) await saveSeenRules(c.url, rulesKept(seen, asRead(r.file))).catch(() => {});
+      if (seen && !rulesChanges(seen, asRead(prev0)).changed) await saveSeenRules(c.url, asRead(r.file)).catch(() => {});
       setAddress(""); setText("");
       setMsg({ ok: true, text: `Added, approved and stamped. ${sign.posting(r)} ${c.crowdlock.destination_wait_days ? `A proposal can use it ${c.crowdlock.destination_wait_days} days after the stamp is in a block.` : "A proposal can use it once the stamp is in a block, usually within half an hour."}` });
       onChange();
@@ -738,9 +736,73 @@ function Destinations({ c, account, onChange }: { c: Extract<Loaded, { ok: true 
   </>;
 }
 
+/**
+ * Cancelling a purchase before anything is sent: the co-signer key withdraws
+ * the address it pays (cancelPlan). For the co-signer, on the proposal's page.
+ */
+export function CancelPurchase({ c, p, account, onDone }: { c: Extract<Loaded, { ok: true }>; p: any; account: any; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [plan, setPlan] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const { ready, readyView } = useLedgerReady(account);
+  const sign = useSignInto(c);
+  // Everything is read again, not taken from what the page was showing.
+  const look = async () => {
+    const loaded: Loaded = await loadCrowdlock(c.url);
+    if (!loaded.ok) throw new Error(`Nothing was cancelled: this Crowdlock couldn't be read again just now (${loaded.problems[0]}).`);
+    const r = await cancelPlan({ loaded, proposal: p, chain, pileFor: (x: any) => pileOf({ loaded, proposal: x, chain, network: NETWORK }) });
+    if (r.problem) throw new Error(r.problem);
+    return r;
+  };
+  const doing = (f: () => Promise<void>) => async () => {
+    setBusy(true); setMsg(null);
+    try { await f(); } catch (e: any) { setPlan(null); setMsg({ ok: false, text: String(e.message ?? e) }); }
+    setBusy(false); setStep("");
+  };
+  const ask = doing(async () => { setStep("Checking that nothing has been sent…"); setPlan(await look()); });
+  const go = doing(async () => {
+    setStep("Checking once more that nothing has been sent…");
+    const r: any = await look();
+    if (r.titles.join("\n") !== plan.titles.join("\n")) throw new Error("Nothing was cancelled: what it would stop has changed since you looked. Try again.");
+    const w = await sign.words("Confirm it's you, to cancel this purchase");
+    let entry = approveDestination({ words: w, crowdlock: c.crowdlock, entry: r.entry });
+    rulesWithDestination(c.crowdlock, entry); // checked before any bitcoin is spent on the stamp
+    if (r.stamp) {
+      await ready();
+      setStep(account.kind === "ledger" ? "Stamping it on the chain. Approve the payment on your Ledger." : "Stamping it on the chain…");
+      const tx = await buildStamp({ account: await signingAccount(account), chain, script: stampScript(entry), feeRate: await chain.feeRate(whileOpen.feeSpeed) });
+      await chain.broadcast(tx.hex);
+      entry = { ...entry, stamp: tx.txid };
+    }
+    setStep("Signing it into its rules…");
+    const done = await sign.signInto((prev: any) => rulesWithDestination(prev, entry), {}, w);
+    setPlan(null);
+    setMsg({ ok: done.posted.ok, text: `Cancelled. ${sign.posting(done)}` });
+    onDone();
+  });
+  if (!open) return <Btn kind="link" label="Cancel this purchase" onPress={() => setOpen(true)} />;
+  return (
+    <View style={s.panel}>
+      <Text style={s.label}>Cancel this purchase</Text>
+      <Text style={s.note}>Only possible before anything has been sent. It takes the seller's address off the list a purchase may pay, and tells every member that you will not send their commitments. It can't undo the signatures they gave: their bitcoin stays in their own locks and comes home on its date.</Text>
+      <Text style={s.note}>To try again, the seller needs an address on the list again{c.crowdlock.destination_wait_days ? `, which waits ${c.crowdlock.destination_wait_days} day${c.crowdlock.destination_wait_days === 1 ? "" : "s"},` : ""} and a new proposal, and members commit again.</Text>
+      {sign.view}
+      {plan?.stamp && <Text style={s.note}>This address has been paid before, so the cancellation is stamped on the chain to date it. That needs a little bitcoin in this wallet for the network fee.</Text>}
+      {readyView}
+      {busy && !!step && <Text style={s.note}>{step}</Text>}
+      {msg && <Text style={msg.ok ? s.good : s.error}>{msg.text}</Text>}
+      {plan && !busy
+        ? <Confirm title="Cancel for good?" text={`This can't be undone. It stops: ${plan.titles.map((x: string) => `"${x}"`).join(", ")}.`} yes="Cancel the purchase" onYes={go} onCancel={() => setPlan(null)} />
+        : <Btn kind="danger" label={busy ? "Working…" : "Cancel this purchase"} disabled={busy || !!msg?.ok || !sign.signed || !sign.wordsReady} onPress={ask} />}
+    </View>
+  );
+}
+
 // Writing a proposal, one question to a page: what, where it pays, how much,
 // how long, then a check page with the one button.
-const PROPOSAL_PAGES = ["what", "pays", "price", "time", "check"] as const;
+const PROPOSAL_PAGES = ["what", "pays", "target", "time", "check"] as const;
 
 function WriteProposal({ c, onChange }: { c: Extract<Loaded, { ok: true }>; onChange: () => void }) {
   const [at, setAt] = useState(0);
@@ -748,8 +810,6 @@ function WriteProposal({ c, onChange }: { c: Extract<Loaded, { ok: true }>; onCh
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const [dest, setDest] = useState<string>("");
-  const [price, setPrice] = useState("");
-  const [currency, setCurrency] = useState("");
   const [days, setDays] = useState(String(Math.min(14, c.crowdlock.gathering_window_max_days)));
   const [settle, setSettle] = useState(String(Math.min(7, c.crowdlock.settlement_window_max_days)));
   const [target, setTarget] = useState("");
@@ -758,7 +818,7 @@ function WriteProposal({ c, onChange }: { c: Extract<Loaded, { ok: true }>; onCh
   const d = c.destinations ?? { entries: [] };
   const stamps = useStamps(d.entries ?? []);
   const usable = usableDestinations(c, stamps);
-  const draft = () => draftProposal(c.crowdlock, { title, text, destination: dest, price, currency, target, gatherDays: days, settleDays: settle });
+  const draft = () => draftProposal(c.crowdlock, { title, text, destination: dest, target, gatherDays: days, settleDays: settle });
   const { p: preview, problem, page: problemPage } = draft();
   const [asking, setAsking] = useState(false);
   const sign = useSignInto(c);
@@ -768,7 +828,7 @@ function WriteProposal({ c, onChange }: { c: Extract<Loaded, { ok: true }>; onCh
     setAsking(false); setBusy(true); setMsg(null);
     try {
       const r = await sign.signInto((prev: any) => rulesWithProposal(prev, now.p));
-      setTitle(""); setText(""); setPrice(""); setTarget(""); setDest(""); setAt(0);
+      setTitle(""); setText(""); setTarget(""); setDest(""); setAt(0);
       setMsg({ ok: true, text: `Published. ${sign.posting(r)}` });
       onChange();
     } catch (e: any) { setMsg({ ok: false, text: String(e.message ?? e) }); }
@@ -799,21 +859,11 @@ function WriteProposal({ c, onChange }: { c: Extract<Loaded, { ok: true }>; onCh
       <Text style={s.p}>Only an approved destination can be paid. Check the address with the seller, not from a message.</Text>
       {usable.map((e: any) => <Pressable key={e.index} accessibilityRole="radio" accessibilityState={{ selected: dest === e.address }} onPress={() => setDest(e.address)} style={[s.btn, dest !== e.address && s.btnPlain, { alignItems: "flex-start" }]}><Text style={[s.btnText, dest !== e.address && s.btnTextPlain, { fontSize: 15, textAlign: "left" }]}>{dest === e.address ? "✓ " : ""}{e.text}{"\n"}{e.address.slice(0, 14)}…{e.address.slice(-6)}</Text></Pressable>)}
     </>}
-    {here === "price" && <>
+    {here === "target" && <>
       <Text style={s.h1}>How much?</Text>
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        <View style={{ flex: 2 }}>
-          <Text style={s.label}>Price</Text>
-          <Input style={s.input} keyboardType="decimal-pad" value={price} onChangeText={setPrice} placeholder="250000" />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={s.label}>Currency</Text>
-          <Input style={s.input} autoCapitalize="characters" value={currency} onChangeText={(t) => setCurrency(t.toUpperCase())} placeholder="GBP" maxLength={3} />
-        </View>
-      </View>
       <Text style={s.label}>Target in BTC</Text>
-      <Input style={s.input} keyboardType="decimal-pad" value={target} onChangeText={setTarget} placeholder="What the price is in bitcoin today" />
-      {preview && <Text style={s.note}>That makes {preview.target.rate}. If it looks wrong, one of the figures is.</Text>}
+      <Input style={s.input} keyboardType="decimal-pad" value={target} onChangeText={setTarget} placeholder="5" />
+      <Text style={s.note}>The target can't be changed once published. If the seller wants another currency, set it a bit above the price today, in case bitcoin falls before the purchase settles. You can say the seller's own price in the description.</Text>
     </>}
     {here === "time" && <>
       <Text style={s.h1}>How long does it run?</Text>
@@ -826,8 +876,7 @@ function WriteProposal({ c, onChange }: { c: Extract<Loaded, { ok: true }>; onCh
     {here === "check" && preview && <>
       <Text style={s.h1}>Check and publish</Text>
       <SumRow label="Title" value={preview.title} />
-      <SumRow label="Price" value={money(preview.requires, preview.currency)} />
-      <SumRow label="Target" value={btc(BigInt(preview.target.sats))} />
+      <SumRow label="Target" value={btc(BigInt(preview.target_sats))} />
       <SumRow label="Gathers until" value={preview.closes.slice(0, 10)} />
       <SumRow label="Settles by" value={preview.settles_by.slice(0, 10)} />
       <Text style={s.label}>Pays{chosen ? `: ${chosen.text}` : ""}</Text>
@@ -841,7 +890,7 @@ function WriteProposal({ c, onChange }: { c: Extract<Loaded, { ok: true }>; onCh
       : asking && preview
         ? <Confirm
             title="Publish this proposal?"
-            text={`"${preview.title}": ${money(preview.requires, preview.currency)} to ${preview.destination}, gathering until ${preview.closes.slice(0, 10)}. Once published it can't be changed: its wording and price are fixed by its fingerprint.`}
+            text={`"${preview.title}": ${btc(BigInt(preview.target_sats))} to ${preview.destination}, gathering until ${preview.closes.slice(0, 10)}. Once published it can't be changed: its wording and target are fixed by its fingerprint.`}
             yes="Publish this proposal" onYes={publish} onCancel={() => setAsking(false)} />
         : <Btn label={busy ? "Publishing…" : "Publish this proposal"} disabled={busy || !!problem || !sign.signed || !sign.wordsReady} onPress={() => setAsking(true)} />}
     {at > 0 && !asking && <Btn kind="second" label="Back a page" disabled={busy} onPress={() => setAt(at - 1)} />}

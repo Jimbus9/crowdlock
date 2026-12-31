@@ -60,7 +60,8 @@
 <pre><code>crowdlock-handover|&lt;network&gt;|&lt;declaration fingerprint&gt;|&lt;old key&gt;|&lt;new key&gt;|&lt;revision&gt;
 </code></pre>
 <p><code>revision</code> is the first revision the new key signs. Every bundle carries every handover since the Crowdlock began, so the chain of authority never depends on anybody remembering an old post.</p>
-<p>A key that hands over to two different keys has made a fork. Software refuses it and chooses neither.</p>
+<p><strong>Once a handover is seen, nothing more signed by the old key counts</strong>, whatever its revision. Otherwise somebody who later stole a retired key could sign a higher revision, and phones that had not seen the handover would follow it.</p>
+<p>A key that hands over to two different keys has made a fork. Software refuses it and chooses neither, with one exception: a reader who holds a Crowdlock link opened after the fork follows the side that link&#39;s key is on. That is the way out of a fork: the real founder gives out a fresh link. A link is only as good as where it came from.</p>
 <h2 id="changing-any-other-setting">Changing any other setting</h2>
 <p>Changing a setting (the fee limit, the smallest lock that counts, the lengths on offer, the windows, the name, the relays) is signing the next revision with it changed, starting from the <strong>last signed revision</strong>. Software must never build a revision from any other copy of the file: it may still hold an older co-signer key, and lacks the proposals and destinations signed in since.</p>
 <p>Changes that would break something already published should be refused: a lower fee limit once there are proposals (commitments signed under the old limit would stop counting), a longer shortest lock (locks made at the old one would stop counting), a different waiting period once there are destinations, a window shorter than a published proposal&#39;s. At least one relay should stay from one revision to the next, and a new revision should be posted to the old relays as well as the new ones.</p>
@@ -85,7 +86,8 @@
 </ol>
 <h2 id="choosing-between-copies">Choosing between copies</h2>
 <p>Of every genuine bundle found, the one with the highest revision is used. Software never goes back to a lower revision than one it has already accepted.</p>
-<p>If two different bundles carry the same revision, the key holder signed both. Software refuses both, shows the reader, and does not choose.</p>
+<p>If two different bundles carry the same revision, the key holder signed both. Software refuses both, shows the reader, and does not choose. The key holder puts it right by signing a higher revision, which every reader then takes.</p>
+<p><strong>Read all of it.</strong> Anybody can post under a Crowdlock&#39;s label. Software reads back page by page rather than only a relay&#39;s newest posts, or junk could hide the real rules.</p>
 <h2 id="where-it-is-published">Where it is published</h2>
 <p>On the Crowdlock&#39;s Nostr relays, where every phone looks. (It is genuine wherever it is found, so it can also be passed on by hand.) On Nostr it is an event of <strong>kind 3715</strong> with the tags <code>[&quot;x&quot;, &lt;declaration fingerprint&gt;]</code>, <code>[&quot;t&quot;, &quot;crowdlock&quot;]</code> and <code>[&quot;revision&quot;, &quot;&lt;n&gt;&quot;]</code>, and the bundle as its content. The Nostr key that signs the event is transport only: it can be a throwaway, and nothing relies on it.</p>
 <h2 id="what-it-does-not-do">What it does not do</h2>

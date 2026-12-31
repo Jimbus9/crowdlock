@@ -14,7 +14,10 @@ import { verifyMembership, memberAddressForOwnerKey, canonicalAddress } from "./
 import { versionOf } from "./crowdlock.mjs";
 import { lockIsGenuine, hrpFor, hasSignedVerified, listedAt, lockAddress } from "./lockrecord.mjs";
 
-export const PROPOSALS_FORMAT = "crowdlock-proposals/1";
+export const PROPOSALS_FORMAT = "crowdlock-proposals/2";
+
+/** The first format, with a price in some currency and a target restated beside it. Only test Crowdlocks ever used it: its proposals are passed over. */
+const OLD_FORMAT = "crowdlock-proposals/1";
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const DAY = 86400 * 1000;
@@ -27,7 +30,6 @@ function hex(bytes) {
 
 const utf8 = (s) => new TextEncoder().encode(String(s).normalize("NFC"));
 
-/** The SHA-256 of a proposal's prose: its `document` field. */
 // How long a lock must stay shut AFTER a proposal's settling ends to back it.
 // A commitment's fee is fixed when its owner signs it, maybe weeks before
 // settling; if fees are higher by then, the payment can wait unconfirmed, and
@@ -37,20 +39,17 @@ const utf8 = (s) => new TextEncoder().encode(String(s).normalize("NFC"));
 export const SETTLE_MARGIN = 7 * 86400;
 export const settleMargin = (network) => (network === "regtest" ? 0 : SETTLE_MARGIN);
 
-export function documentHash(text) {
-  return hex(sha256(utf8(text)));
+/** The SHA-256 of a proposal's title and text, with an empty line between: its `document` field. */
+export function documentHash(title, text) {
+  return hex(sha256(utf8(`${title}\n\n${text}`)));
 }
 
 /** The canonical line, exactly as method/lock/commitment.mjs builds it. */
-export function proposalLine({ instance, destination, requiresMinor, currency, document, opens, closes, settlesBy, declarationVersion }) {
-  if (!HEX64.test(instance ?? "")) throw new Error("instance must be a 64-character hex declaration hash");
-  if (!HEX64.test(document ?? "")) throw new Error("document must be the 64-character hex hash of the proposal's prose");
-  if (!Number.isInteger(requiresMinor) || requiresMinor <= 0) {
-    throw new Error("requires must be a positive whole number of the currency's minor units");
-  }
-  if (!/^[A-Z]{3}$/.test(currency ?? "")) {
-    throw new Error("currency must be an ISO 4217 three-letter code in capitals, e.g. GBP");
-  }
+export function proposalLine({ instance, destination, targetSats, document, opens, closes, settlesBy, declarationVersion }) {
+  if (!/^[0-9a-f]{64}$/.test(instance ?? "")) throw new Error("instance must be a 64-character hex declaration hash");
+  if (!/^[0-9a-f]{64}$/.test(document ?? "")) throw new Error("document must be the 64-character hex hash of the proposal's title and text");
+  if (!Number.isSafeInteger(targetSats) || targetSats <= 0) throw new Error("the target must be a positive whole number of sats");
+  if (targetSats > 21e14) throw new Error("the target is more bitcoin than there will ever be");
   for (const [name, v] of [["destination", destination], ["opens", opens], ["closes", closes], ["settlesBy", settlesBy]]) {
     if (typeof v !== "string" || !v) throw new Error(`${name} is required`);
     if (/[|\n\r]/.test(v)) throw new Error(`${name} may not contain | or a newline`);
@@ -64,7 +63,7 @@ export function proposalLine({ instance, destination, requiresMinor, currency, d
     throw new Error("declarationVersion, if given, must be a whole number from 1");
   }
   const tail = declarationVersion > 1 ? `|v${declarationVersion}` : "";
-  return `${instance}|proposal|${destination}|${requiresMinor}|${currency}|${document}|${opens}|${closes}|${settlesBy}${tail}`;
+  return `${instance}|proposal|${destination}|${targetSats}|${document}|${opens}|${closes}|${settlesBy}${tail}`;
 }
 
 /** The hash a commitment names, and the only thing that identifies a proposal. */
@@ -75,8 +74,8 @@ export function proposalHash(fields) {
 /** A published proposal's fields, in the shape proposalLine takes. */
 export function fieldsOf(p, instance) {
   return {
-    instance, destination: p.destination, requiresMinor: p.requires, currency: p.currency,
-    document: documentHash(p.text ?? ""), opens: p.opens, closes: p.closes, settlesBy: p.settles_by,
+    instance, destination: p.destination, targetSats: p.target_sats,
+    document: documentHash(p.title ?? "", p.text ?? ""), opens: p.opens, closes: p.closes, settlesBy: p.settles_by,
     declarationVersion: p.declaration_version,
   };
 }
@@ -84,15 +83,6 @@ export function fieldsOf(p, instance) {
 /** The version of the declaration a proposal is published under: the founding one unless it names another. */
 export function proposalVersion(p, crowdlock) {
   return Number.isInteger(p?.declaration_version) ? p.declaration_version : crowdlock.declaration.version;
-}
-
-// Minor units per currency (ISO 4217): most have 100, these have none or 1000.
-const NO_MINOR = new Set(["BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG", "RWF", "UGX", "VND", "VUV", "XAF", "XOF", "XPF"]);
-const THOUSANDTHS = new Set(["BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"]);
-/** What `requires` (in minor units of `currency`) comes to in sats, at `price` of the currency for 1 BTC. */
-export function targetSats(requiresMinor, currency, price) {
-  const per = NO_MINOR.has(currency) ? 1 : THOUSANDTHS.has(currency) ? 1000 : 100;
-  return Math.round((requiresMinor / per / price) * 1e8);
 }
 
 const isoZ = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(v) && !Number.isNaN(Date.parse(v));
@@ -108,6 +98,7 @@ const isoZ = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{
 export function checkProposals(file, crowdlock) {
   const problems = [];
   const instance = crowdlock?.declaration?.sha256;
+  if (file?.format === OLD_FORMAT) return { ok: true, problems, proposals: [] };
   if (file?.format !== PROPOSALS_FORMAT) problems.push(`the proposals file is not ${PROPOSALS_FORMAT}`);
   if (file?.instance !== instance) problems.push("the proposals file belongs to a different Crowdlock");
   const list = Array.isArray(file?.proposals) ? file.proposals : (problems.push("proposals must be a list"), []);
@@ -117,6 +108,7 @@ export function checkProposals(file, crowdlock) {
     const where = `proposal ${i + 1}`;
     const bad = (why) => problems.push(`${where}: ${why}`);
     if (typeof p?.title !== "string" || !p.title.trim()) return bad("it has no title");
+    if (/[\n\r]/.test(p.title)) return bad("its title is more than one line");
     if (typeof p.text !== "string" || !p.text.trim()) return bad("it has no text");
     for (const k of ["opens", "closes", "settles_by"]) {
       if (!isoZ(p[k])) return bad(`${k} must be a UTC time like 2026-12-01T00:00:00Z`);
@@ -132,25 +124,6 @@ export function checkProposals(file, crowdlock) {
     const settling = (Date.parse(p.settles_by) - Date.parse(p.closes)) / DAY;
     if (gathering > crowdlock.gathering_window_max_days) return bad(`it gathers for longer than ${crowdlock.gathering_window_max_days} days`);
     if (settling > crowdlock.settlement_window_max_days) return bad(`it settles for longer than ${crowdlock.settlement_window_max_days} days`);
-    const t = p.target;
-    if (!t || !Number.isInteger(t.sats) || t.sats <= 0 || typeof t.rate !== "string" || !isoZ(t.at)) {
-      return bad("its target must give whole sats, the rate used and when");
-    }
-    // The target is restated as the bitcoin price moves, so it stays out of
-    // the hash; but it must be what `requires` comes to at the rate it states.
-    // Cutting it then means stating a rate anyone can see is wrong, rather than
-    // quietly changing one number.
-    const r = /^1 BTC = (\d+(?:\.\d{1,8})?) ([A-Z]{3})$/.exec(t.rate);
-    if (!r || r[2] !== p.currency) return bad(`its target's rate must read "1 BTC = <price> ${p.currency}"`);
-    // A price of zero, or one too long to be a number, would give an endless
-    // or a zero target, which any target would "match".
-    const price = Number(r[1]);
-    if (!(Number.isFinite(price) && price > 0 && r[1].length <= 20)) return bad("its target's rate must be a real, positive price");
-    const expected = targetSats(p.requires, p.currency, price);
-    if (!(Number.isSafeInteger(expected) && expected > 0 && Number.isSafeInteger(t.sats) && t.sats > 0)) return bad("its target doesn't come to a real number of sats");
-    if (!(Math.abs(t.sats - expected) <= Math.max(1, expected / 100))) {
-      return bad(`its target of ${t.sats} sats is not what it requires at the rate it states (${expected} sats)`);
-    }
     seen.add(hash);
     good.push({ ...p, hash });
   });
@@ -232,15 +205,15 @@ export function stampedAt(entry, tx) {
 
 /**
  * The stamp payments a check of these addresses needs, read through
- * `getTx(txid)` (the explorer's /tx/<txid>), as { txid: tx }. One that can't
- * be read is null, and the check then refuses that destination.
+ * `getTx(txid)` (the explorer's /tx/<txid>), as { txid: tx }: every entry of
+ * each, a revocation's included. One that can't be read is null, and the check
+ * then goes without it.
  */
 export async function stampsFor(entries, addresses, getTx) {
-  const out = {};
-  for (const address of addresses) {
-    const added = (entries ?? []).filter((e) => canonicalAddress(e.address) === canonicalAddress(address) && e.op === "add").pop();
-    const txid = added?.stamp;
-    if (!HEX64.test(String(txid ?? "")) || txid in out) continue;
+  const out = {}, wanted = new Set(addresses.map(canonicalAddress));
+  for (const e of entries ?? []) {
+    const txid = e?.stamp;
+    if (!wanted.has(canonicalAddress(e?.address)) || !HEX64.test(String(txid ?? "")) || txid in out) continue;
     try { out[txid] = await getTx(txid); } catch { out[txid] = null; }
   }
   return out;
@@ -309,40 +282,71 @@ export function destinationIsPermitted({ address, entries, opensAt, minimumAgeDa
   const chain = chainIsIntact(entries, instance);
   if (!chain.ok) return { permitted: false, reason: `the list itself is broken: ${chain.reason}` };
   const mine = entries.filter((e) => canonicalAddress(e.address) === canonicalAddress(address));
-  const added = mine.filter((e) => e.op === "add").pop();
-  if (!added) return { permitted: false, reason: "not on the published destinations list" };
-  const revoked = mine.filter((e) => e.op === "revoke" && e.index > added.index).pop();
-  if (revoked) return { permitted: false, reason: `revoked by entry ${revoked.index}` };
-  // Its age is counted from its stamp's block, which nobody can backdate,
-  // never from a date written into the file.
-  const stamped = stampedAt(added, stamps?.[added.stamp] ?? null);
-  const approved = approvalIsValid(added, { approvers, retired, hrp, at: stamped.at });
-  if (!approved.ok) return { permitted: false, reason: approved.reason };
-  if (!stamped.ok) return { permitted: false, reason: stamped.reason };
+  const newest = mine.filter((e) => e.op === "add").pop();
+  if (!newest) return { permitted: false, reason: "not on the published destinations list" };
+  const revoked = mine.filter((e) => e.op === "revoke").pop();
+  if (revoked && revoked.index > newest.index) return { permitted: false, reason: `revoked by entry ${revoked.index}` };
   const opens = Date.parse(opensAt);
-  if (Number.isNaN(opens)) return { permitted: false, reason: "the proposal's opening is not a readable date" };
-  const ageDays = (opens - stamped.at * 1000) / 86_400_000;
-  // A miner may set a block's time up to two hours ahead, so a stamp can look
-  // younger than it is, never older. With no waiting period, being in a block
-  // is enough.
-  if (minimumAgeDays > 0 && !(ageDays >= minimumAgeDays)) return { permitted: false, reason: `only ${ageDays.toFixed(1)} days old at the proposal's opening, needs ${minimumAgeDays}` };
-  return { permitted: true, reason: "" };
+  // Any entry since the last revocation will do. Until 31 December 2026 only the
+  // newest was asked about, so listing an address twice restarted its waiting
+  // period and stopped a purchase already gathering.
+  let refused = null;
+  for (const added of mine.filter((e) => e.op === "add" && e.index > (revoked?.index ?? 0))) {
+    const reason = entryProblem(added);
+    if (!reason) return { permitted: true, reason: "" };
+    refused ??= reason;
+  }
+  return { permitted: false, reason: refused };
+
+  /** Why this entry doesn't permit it, or null. */
+  function entryProblem(added) {
+    // Its age is counted from its stamp's block, which nobody can backdate,
+    // never from a date written into the file. A revocation is believed without
+    // an approval of its own: it can only stop a payment.
+    const stamped = stampedAt(added, stamps?.[added.stamp] ?? null);
+    const approved = approvalIsValid(added, { approvers, retired, hrp, at: stamped.at });
+    if (!approved.ok) return approved.reason;
+    if (!stamped.ok) return stamped.reason;
+    if (Number.isNaN(opens)) return "the proposal's opening is not a readable date";
+    // A miner may set a block's time up to two hours ahead, so a stamp can look
+    // younger than it is, never older. With no waiting period, being in a block
+    // is enough.
+    const ageDays = (opens - stamped.at * 1000) / 86_400_000;
+    if (minimumAgeDays > 0 && !(ageDays >= minimumAgeDays)) return `only ${ageDays.toFixed(1)} days old at the proposal's opening, needs ${minimumAgeDays}`;
+    return null;
+  }
 }
 
 /**
- * The next entry to add to a destinations list, unsigned. The co-signer key
- * approves it, then it is stamped on the chain (`stamp`, the stamp payment's
- * txid). `at` is the time written as `added`.
+ * The next entry to add to a destinations list, unsigned: `op` "add", or
+ * "revoke" to withdraw an address. The co-signer key approves it, then it is
+ * stamped on the chain (`stamp`, the stamp payment's txid). `at` is the time
+ * written as `added`.
  */
-export function nextDestination(file, { address, text, now = new Date() }) {
-  const entries = file?.entries ?? [];
+export function nextDestination(file, { address, text, op = "add", now = new Date() }) {
+  const entries = file?.entries ?? [], a = canonicalAddress(address);
+  const last = entries.filter((e) => canonicalAddress(e.address) === a).pop();
+  if (op === "add" && last?.op === "add") throw new Error("that address is already on the list");
+  if (op === "revoke" && last?.op !== "add") throw new Error("that address isn't on the list, or was withdrawn already");
   const at = new Date(Math.floor(now.getTime() / 1000) * 1000).toISOString().replace(".000Z", "Z");
   const entry = {
-    instance: file.instance, index: entries.length + 1, op: "add", address: canonicalAddress(address), text: String(text).trim(),
+    instance: file.instance, index: entries.length + 1, op, address: a, text: String(text ?? last?.text ?? "").trim(),
     added: at, prev: entries.length ? destinationHash(entries[entries.length - 1]) : ZERO_PREV,
   };
   destinationLine(entry); // refuses a | or a newline
   return { entry, at };
+}
+
+/**
+ * Has the co-signer cancelled this proposal? It does that by withdrawing the
+ * address it pays, while it is open: the revocation, or null. For good:
+ * listing the address again doesn't bring the proposal back. The signatures
+ * members gave can't be undone; every reader stops counting them.
+ */
+export function cancellationOf(p, destinations) {
+  const from = Date.parse(p?.opens), to = Date.parse(p?.settles_by);
+  return (destinations?.entries ?? []).find((e) => e?.op === "revoke" && canonicalAddress(e.address) === canonicalAddress(p.destination)
+    && Date.parse(e.added) >= from && Date.parse(e.added) <= to) ?? null;
 }
 
 // ---------------------------------------------------------------------------

@@ -631,7 +631,7 @@ rule("MILESTONE 5: COMMITTING A LOCK TO A PURCHASE");
   }
   // The proposal opens eight days after the stamp: old enough for a seven-day wait.
   const iso = (t) => new Date(t * 1000).toISOString().replace(".000Z", "Z");
-  const proposal = { instance: INSTANCE, destination, requiresMinor: 100000, currency: "GBP", document: "d".repeat(64), opens: iso(stampedAt.at + 8 * 86400), closes: iso(stampedAt.at + 30 * 86400), settlesBy: iso(stampedAt.at + 40 * 86400) };
+  const proposal = { instance: INSTANCE, destination, targetSats: 100000, document: "d".repeat(64), opens: iso(stampedAt.at + 8 * 86400), closes: iso(stampedAt.at + 30 * 86400), settlesBy: iso(stampedAt.at + 40 * 86400) };
   const pHash = C.proposalHash(proposal);
   const verifyArgs = (record, utxoValue) => ({
     record, utxoValue, network: net.network,
@@ -894,7 +894,7 @@ rule("MILESTONE 5: COMMITTING A LOCK TO A PURCHASE");
     // honest members' money went to a purchase that stayed short. What the
     // words cannot complete is now left out of the sum before anything is signed.
     const { commitmentsToComplete, commitmentCoin, worthSpending } = await import("../src/wallet/core.mjs");
-    const ask = (words, target) => commitmentsToComplete({ words, records: [good], crowdlock: cl, proposal: { ...appProposal, target: { sats: target } }, destinations: destFile, chain, network: net });
+    const ask = (words, target) => commitmentsToComplete({ words, records: [good], crowdlock: cl, proposal: { ...appProposal, target_sats: target }, destinations: destFile, chain, network: net });
     const right = await ask(coWords5, 100_000);
     check("With the words of the key the lock names, the commitment counts and may be completed", right.ok && right.still.length === 1 && right.total === 100_000, right.problems.join(" "));
     const wrong = await ask(newWords(), 100_000);
@@ -904,7 +904,7 @@ rule("MILESTONE 5: COMMITTING A LOCK TO A PURCHASE");
     check("…and a total short of the target is not ok either", !short.ok && short.total === 100_000);
     // Past the target, commitments are a reserve (James, 18 November 2026):
     // taken in order, and no further than the target needs.
-    const twice = await commitmentsToComplete({ words: coWords5, records: [good, good], crowdlock: cl, proposal: { ...appProposal, target: { sats: 100_000 } }, destinations: destFile, chain, network: net });
+    const twice = await commitmentsToComplete({ words: coWords5, records: [good, good], crowdlock: cl, proposal: { ...appProposal, target_sats: 100_000 }, destinations: destFile, chain, network: net });
     check("Once the target is met, a commitment after it is held in reserve and not completed", twice.ok && twice.still.length === 1 && twice.total === 100_000, `${twice.still.length} taken`);
     {
       // A lookup that fails says so: it isn't read as "never paid" (OpenAI review 7).
@@ -914,7 +914,7 @@ rule("MILESTONE 5: COMMITTING A LOCK TO A PURCHASE");
       check("When whether a commitment was paid can't be looked up, it says unknown, not unpaid", r?.unknown === true, JSON.stringify(r));
     }
     const broken = { ...good, tx: "zz" };
-    const fallback = await commitmentsToComplete({ words: coWords5, records: [broken, good], crowdlock: cl, proposal: { ...appProposal, target: { sats: 100_000 } }, destinations: destFile, chain, network: net });
+    const fallback = await commitmentsToComplete({ words: coWords5, records: [broken, good], crowdlock: cl, proposal: { ...appProposal, target_sats: 100_000 }, destinations: destFile, chain, network: net });
     check("…and one in reserve takes the place of one ahead of it that no longer passes", fallback.ok && fallback.still.length === 1 && fallback.still[0] === good, fallback.problems.join(" ").slice(0, 80));
     const spent = bitcoinjs.Transaction.fromHex(good.tx).ins[0];
     check("The coin a commitment spends is read from it", commitmentCoin(good) === `${Buffer.from(spent.hash).reverse().toString("hex")}:${spent.index}` && commitmentCoin({ tx: "zz" }) === null);

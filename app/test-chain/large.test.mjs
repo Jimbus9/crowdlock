@@ -20,7 +20,7 @@ import { fileEventTemplate } from "../../method/js/rulebook.mjs";
 import { recordEventTemplate } from "../../method/js/records.mjs";
 import { membershipStatement } from "../../method/js/crowdlock.mjs";
 import { commitmentEventTemplate, nextDestination, stampScript } from "../../method/js/proposals.mjs";
-import { draftProposal } from "../src/cosigning.mjs";
+import { draftProposal, rulesWithDestination } from "../src/cosigning.mjs";
 import { destinationsOf, rulesWithProposal } from "../src/crowdlocks.mjs";
 import { declarationSkeleton } from "../src/start.mjs";
 
@@ -45,7 +45,7 @@ const list = destinationsOf(rules), entry = approveDestination({ words, crowdloc
 const stamp = txTo(Buffer.from(stampScript(entry), "hex"), 0);
 entry.stamp = stamp.getId(); list.entries.push(entry);
 txs.push({ hex: stamp.toHex(), confirmed: true, height: 100 });
-const { p } = draftProposal({ ...rules, destinations: list }, { title: "The big one", text: "All of it.", destination: seller.address, price: "1000", currency: "GBP", target: "0.0210", gatherDays: "1", settleDays: "5" }, (now - 2 * DAY) * 1000);
+const { p } = draftProposal({ ...rules, destinations: list }, { title: "The big one", text: "All of it.", destination: seller.address, target: "0.0210", gatherDays: "1", settleDays: "5" }, (now - 2 * DAY) * 1000);
 const signed = (file, previous) => signFileWith({ file, previous, anchor: old.publicKey, declarations: { [fp]: text }, words, oldWords });
 const first = signed(rulesWithProposal({ ...rules, destinations: list }, p), null);
 const post = (template) => finalizeEvent(template, generateSecretKey());
@@ -72,7 +72,7 @@ const START = { events, txs, tip: 200 };
 write(START);
 
 // --- A pretend Bitcoin Core --------------------------------------------------------------
-const knobs = { chain: "testnet4", index: true, pruned: 0, floor: 1, refuse: null, down: false, takes: Infinity, behind: 0, asked: 0 };
+const knobs = { chain: "testnet4", index: true, pruned: 0, floor: 1, refuse: null, down: false, takes: Infinity, behind: 0, asked: 0, rise: false };
 const fresh = { ...knobs };
 const shaped = (t) => { const tx = Transaction.fromHex(t.hex); return { ...t, tx, id: tx.getId(), height: t.confirmed ? t.height ?? 100 : null }; };
 const spends = (t, txid, vout) => t.tx.ins.some((i) => Buffer.from(i.hash).reverse().toString("hex") === txid && i.index === vout);
@@ -96,7 +96,7 @@ const answer = {
     vin: t.tx.ins.map((i) => { const txid = Buffer.from(i.hash).reverse().toString("hex"), o = all.find((x) => x.id === txid)?.tx.outs[i.index]; return { txid, vout: i.index, ...(o ? { prevout: { value: Number(o.value) / 1e8, scriptPubKey: spk(o.script) } } : {}) }; }) })) }; },
   gettxout: (s, all, txid, vout, mempool = true) => { const t = all.find((x) => x.id === txid && x.confirmed); return !t || all.some((x) => (mempool || x.confirmed) && spends(x, txid, vout)) ? null : { value: Number(t.tx.outs[vout].value) / 1e8, confirmations: s.tip - t.height + 1, coinbase: false, scriptPubKey: spk(t.tx.outs[vout].script) }; },
   gettxspendingprevout: (_s, all, [{ txid, vout }]) => { const by = all.find((x) => !x.confirmed && spends(x, txid, vout)); return [{ txid, vout, ...(by ? { spendingtxid: by.id } : {}) }]; },
-  testmempoolaccept: (_s, all, [hex]) => { try { takes(hex, all); return [{ allowed: true }]; } catch (e) { return [{ allowed: false, "reject-reason": e.message }]; } },
+  testmempoolaccept: (_s, all, [hex]) => { if (knobs.rise) setImmediate(() => { knobs.floor = 50; }); try { takes(hex, all); return [{ allowed: true }]; } catch (e) { return [{ allowed: false, "reject-reason": e.message }]; } },
   sendrawtransaction: (s, all, hex) => {
     if (knobs.refuse && knobs.refuse(hex)) fail("bad-txns-inputs-missingorspent", -25);
     takes(hex, all);
@@ -192,6 +192,24 @@ const all = ["yes", "yes", "yes", oldWords, words];
 startAgain();
 r = await run(all, { args: ["--per-hour", "600"], until: /Sent 10 of 36/, on: () => { knobs.floor = 2; setTimeout(() => { knobs.floor = 50; }, 700); setTimeout(() => { knobs.floor = 1; }, 1800); }, env: { FAKE_MINUTE: "400" } });
 check("Fees rise part way: it waits, says so, and finishes when they fall", r.code === 0 && /Network fees have risen/.test(r.out) && paid().length === 36 && once(), `${paid().length} ${r.out.slice(-500)}`);
+startAgain(); knobs.floor = 1;
+{
+  // Fees pass what the cheapest pays (1.2), and most of the others would still go.
+  let during = null, before = null;
+  r = await run(all, { args: ["--per-hour", "600"], until: /Sent 10 of 36/, on: () => { knobs.floor = 2; setTimeout(() => { before = paid().length; }, 700); setTimeout(() => { during = paid().length; knobs.floor = 1; }, 2200); }, env: { FAKE_MINUTE: "400" } });
+  check("If fees pass what only one of them pays, all of them wait, not just that one", r.code === 0 && before === during && during < 36 && /all of them are waiting/.test(r.out) && paid().length === 36 && once(), `${before} ${during} ${paid().length} ${r.out.slice(-400)}`);
+}
+startAgain(); knobs.rise = true;
+{
+  // Signed, and fees rise before the first goes. While it waits, the co-signer cancels from elsewhere.
+  const { entry: gone } = nextDestination(list, { address: seller.address, op: "revoke" });
+  const cancelled = signFileWith({ file: rulesWithDestination(first.file, approveDestination({ words, crowdlock: first.file, entry: gone })), previous: first, anchor: old.publicKey, declarations: { [fp]: text }, words });
+  r = await run(all, { args: ["--per-hour", "600"], until: /all of them are waiting/, on: () => { const s = read(); s.events.push(post(fileEventTemplate(cancelled, now))); write(s); knobs.rise = false; knobs.floor = 1; }, env: { FAKE_MINUTE: "400" } });
+  check("Cancelled while it waited to send the first: it stops, and nothing goes", r.code === 1 && /its rules have changed since these were signed/.test(r.out) && paid().length === 0, r.out.slice(-500));
+  check("…the signed payments are still on this computer", files().some((f) => f.startsWith("payments")));
+  r = await run(["yes", "yes", "yes", oldWords, words]);
+  check("…and run again it sends none of them, says it is cancelled, and deletes them", r.code === 1 && /cancelled by the co-signer/.test(r.out) && paid().length === 0 && !files().some((f) => f.startsWith("payments")), r.out.slice(-500));
+}
 startAgain(); knobs.floor = 2;
 r = await run(all);
 check("One paying less than the network takes today is left out, and the reserve used", r.code === 0 && /lower fee than the network takes today: 1/.test(r.out) && paid().length === 36, r.out.slice(-600));
@@ -247,8 +265,8 @@ const held = coins.slice(0, 40), short = app.shortId;
 const real = held.map((x) => [owner.address, short(commitmentTxid(x.record)), Number(Transaction.fromHex(x.record.tx).outs[0].value)]), lockList = held.map((x) => [owner.address, short(x.record.lock.address), 60000]);
 const sum = (l) => l.reduce((n, x) => n + x[2], 0);
 /** Post a count claiming these, and open the Crowdlock on a phone. */
-async function given({ locks = lockList, piles = real, by = words, at = now, wreck = (x) => x, extra = {} } = {}) {
-  write({ ...START, events: [...START.events] }); kept = null; askAfresh?.();
+async function given({ locks = lockList, piles = real, by = words, at = now, wreck = (x) => x, extra = {}, known = true, junk = 0 } = {}) {
+  write({ ...START, events: [...START.events, ...Array.from({ length: junk }, (_, i) => post(recordEventTemplate({ type: "join", address: `tb1q${String(i).padStart(38, "q")}`, signature: "A".repeat(88) }, fp, now - 3600)))] }); kept = known ? { large: now - DAY } : null; askAfresh?.();
   const a = pagesOf(locks, 10), b = pagesOf(piles, 10);
   const count = { at, members: 5000, locks: locks.length, lockers: 1, sats: sum(locks), root: a.root, proposals: [{ hash: p.hash, count: piles.length, sats: sum(piles), sent: 0, sentCount: 0, paid: 0, paidCount: 0, root: b.root }], ...extra };
   const file = by === words ? first.file : { ...first.file, cosigner_keys: [cosignerKeyFromWords(by).publicKey] };
@@ -260,7 +278,10 @@ async function given({ locks = lockList, piles = real, by = words, at = now, wre
 }
 const chain = esploraChain("https://explorer.example/api");
 const look = (c, more = {}) => countedPile({ loaded: c, proposal: p, chain, network: "testnet4", ownerPubkey: owner.publicKey, picks: 5, ...more });
-let c = await given();
+// The co-signer's word alone: this Crowdlock has a few dozen records, not thousands.
+let c = await given({ known: false });
+check("A count saying a small Crowdlock is very large is ignored: the phone adds up for itself", !c.count && c.register.locks.length > 30 && kept && !kept.large, JSON.stringify([!!c.count, c.register.locks.length]));
+c = await given();
 check("A phone in a very large Crowdlock reads only its own records, and gets the count", c.count?.members === 5000 && c.register.members.length === 1 && c.register.members[0].address === owner.address);
 let x = await look(c);
 check("It shows the count's figures, its own commitments, and picks at random that all check", x.sats === sum(real) && x.mine.length === 40 && x.counted.mine === 40 && x.counted.picked > 0 && x.counted.held === x.counted.picked && !x.counted.wrong, JSON.stringify(x.counted));

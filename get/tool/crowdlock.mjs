@@ -53602,7 +53602,8 @@ function prepareLock(submission, { crowdlock, register, now }) {
 }
 
 // method/js/proposals.mjs
-var PROPOSALS_FORMAT = "crowdlock-proposals/1";
+var PROPOSALS_FORMAT = "crowdlock-proposals/2";
+var OLD_FORMAT = "crowdlock-proposals/1";
 var HEX64 = /^[0-9a-f]{64}$/;
 var DAY2 = 86400 * 1e3;
 function hex2(bytes2) {
@@ -53613,18 +53614,16 @@ function hex2(bytes2) {
 var utf8 = (s) => new TextEncoder().encode(String(s).normalize("NFC"));
 var SETTLE_MARGIN = 7 * 86400;
 var settleMargin = (network) => network === "regtest" ? 0 : SETTLE_MARGIN;
-function documentHash(text) {
-  return hex2(sha2562(utf8(text)));
+function documentHash(title, text) {
+  return hex2(sha2562(utf8(`${title}
+
+${text}`)));
 }
-function proposalLine({ instance: instance2, destination: destination2, requiresMinor, currency, document, opens, closes, settlesBy, declarationVersion }) {
-  if (!HEX64.test(instance2 ?? "")) throw new Error("instance must be a 64-character hex declaration hash");
-  if (!HEX64.test(document ?? "")) throw new Error("document must be the 64-character hex hash of the proposal's prose");
-  if (!Number.isInteger(requiresMinor) || requiresMinor <= 0) {
-    throw new Error("requires must be a positive whole number of the currency's minor units");
-  }
-  if (!/^[A-Z]{3}$/.test(currency ?? "")) {
-    throw new Error("currency must be an ISO 4217 three-letter code in capitals, e.g. GBP");
-  }
+function proposalLine({ instance: instance2, destination: destination2, targetSats, document, opens, closes, settlesBy, declarationVersion }) {
+  if (!/^[0-9a-f]{64}$/.test(instance2 ?? "")) throw new Error("instance must be a 64-character hex declaration hash");
+  if (!/^[0-9a-f]{64}$/.test(document ?? "")) throw new Error("document must be the 64-character hex hash of the proposal's title and text");
+  if (!Number.isSafeInteger(targetSats) || targetSats <= 0) throw new Error("the target must be a positive whole number of sats");
+  if (targetSats > 21e14) throw new Error("the target is more bitcoin than there will ever be");
   for (const [name, v] of [["destination", destination2], ["opens", opens], ["closes", closes], ["settlesBy", settlesBy]]) {
     if (typeof v !== "string" || !v) throw new Error(`${name} is required`);
     if (/[|\n\r]/.test(v)) throw new Error(`${name} may not contain | or a newline`);
@@ -53635,7 +53634,7 @@ function proposalLine({ instance: instance2, destination: destination2, requires
     throw new Error("declarationVersion, if given, must be a whole number from 1");
   }
   const tail = declarationVersion > 1 ? `|v${declarationVersion}` : "";
-  return `${instance2}|proposal|${destination2}|${requiresMinor}|${currency}|${document}|${opens}|${closes}|${settlesBy}${tail}`;
+  return `${instance2}|proposal|${destination2}|${targetSats}|${document}|${opens}|${closes}|${settlesBy}${tail}`;
 }
 function proposalHash(fields) {
   return hex2(sha2562(utf8(proposalLine(fields))));
@@ -53644,9 +53643,8 @@ function fieldsOf(p, instance2) {
   return {
     instance: instance2,
     destination: p.destination,
-    requiresMinor: p.requires,
-    currency: p.currency,
-    document: documentHash(p.text ?? ""),
+    targetSats: p.target_sats,
+    document: documentHash(p.title ?? "", p.text ?? ""),
     opens: p.opens,
     closes: p.closes,
     settlesBy: p.settles_by,
@@ -53656,16 +53654,11 @@ function fieldsOf(p, instance2) {
 function proposalVersion(p, crowdlock) {
   return Number.isInteger(p?.declaration_version) ? p.declaration_version : crowdlock.declaration.version;
 }
-var NO_MINOR = /* @__PURE__ */ new Set(["BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG", "RWF", "UGX", "VND", "VUV", "XAF", "XOF", "XPF"]);
-var THOUSANDTHS = /* @__PURE__ */ new Set(["BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"]);
-function targetSats(requiresMinor, currency, price) {
-  const per = NO_MINOR.has(currency) ? 1 : THOUSANDTHS.has(currency) ? 1e3 : 100;
-  return Math.round(requiresMinor / per / price * 1e8);
-}
 var isoZ = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(v) && !Number.isNaN(Date.parse(v));
 function checkProposals(file, crowdlock) {
   const problems = [];
   const instance2 = crowdlock?.declaration?.sha256;
+  if (file?.format === OLD_FORMAT) return { ok: true, problems, proposals: [] };
   if (file?.format !== PROPOSALS_FORMAT) problems.push(`the proposals file is not ${PROPOSALS_FORMAT}`);
   if (file?.instance !== instance2) problems.push("the proposals file belongs to a different Crowdlock");
   const list = Array.isArray(file?.proposals) ? file.proposals : (problems.push("proposals must be a list"), []);
@@ -53675,6 +53668,7 @@ function checkProposals(file, crowdlock) {
     const where = `proposal ${i3 + 1}`;
     const bad = (why) => problems.push(`${where}: ${why}`);
     if (typeof p?.title !== "string" || !p.title.trim()) return bad("it has no title");
+    if (/[\n\r]/.test(p.title)) return bad("its title is more than one line");
     if (typeof p.text !== "string" || !p.text.trim()) return bad("it has no text");
     for (const k of ["opens", "closes", "settles_by"]) {
       if (!isoZ(p[k])) return bad(`${k} must be a UTC time like 2026-12-01T00:00:00Z`);
@@ -53694,19 +53688,6 @@ function checkProposals(file, crowdlock) {
     const settling = (Date.parse(p.settles_by) - Date.parse(p.closes)) / DAY2;
     if (gathering > crowdlock.gathering_window_max_days) return bad(`it gathers for longer than ${crowdlock.gathering_window_max_days} days`);
     if (settling > crowdlock.settlement_window_max_days) return bad(`it settles for longer than ${crowdlock.settlement_window_max_days} days`);
-    const t = p.target;
-    if (!t || !Number.isInteger(t.sats) || t.sats <= 0 || typeof t.rate !== "string" || !isoZ(t.at)) {
-      return bad("its target must give whole sats, the rate used and when");
-    }
-    const r = /^1 BTC = (\d+(?:\.\d{1,8})?) ([A-Z]{3})$/.exec(t.rate);
-    if (!r || r[2] !== p.currency) return bad(`its target's rate must read "1 BTC = <price> ${p.currency}"`);
-    const price = Number(r[1]);
-    if (!(Number.isFinite(price) && price > 0 && r[1].length <= 20)) return bad("its target's rate must be a real, positive price");
-    const expected14 = targetSats(p.requires, p.currency, price);
-    if (!(Number.isSafeInteger(expected14) && expected14 > 0 && Number.isSafeInteger(t.sats) && t.sats > 0)) return bad("its target doesn't come to a real number of sats");
-    if (!(Math.abs(t.sats - expected14) <= Math.max(1, expected14 / 100))) {
-      return bad(`its target of ${t.sats} sats is not what it requires at the rate it states (${expected14} sats)`);
-    }
     seen.add(hash);
     good.push({ ...p, hash });
   });
@@ -53752,11 +53733,10 @@ function stampedAt(entry, tx) {
   return { ok: true, at: tx.status.block_time, reason: "" };
 }
 async function stampsFor(entries, addresses, getTx) {
-  const out = {};
-  for (const address of addresses) {
-    const added = (entries ?? []).filter((e) => canonicalAddress(e.address) === canonicalAddress(address) && e.op === "add").pop();
-    const txid = added?.stamp;
-    if (!HEX64.test(String(txid ?? "")) || txid in out) continue;
+  const out = {}, wanted = new Set(addresses.map(canonicalAddress));
+  for (const e of entries ?? []) {
+    const txid = e?.stamp;
+    if (!wanted.has(canonicalAddress(e?.address)) || !HEX64.test(String(txid ?? "")) || txid in out) continue;
     try {
       out[txid] = await getTx(txid);
     } catch {
@@ -53805,34 +53785,50 @@ function destinationIsPermitted({ address, entries, opensAt, minimumAgeDays = 7,
   const chain = chainIsIntact(entries, instance2);
   if (!chain.ok) return { permitted: false, reason: `the list itself is broken: ${chain.reason}` };
   const mine2 = entries.filter((e) => canonicalAddress(e.address) === canonicalAddress(address));
-  const added = mine2.filter((e) => e.op === "add").pop();
-  if (!added) return { permitted: false, reason: "not on the published destinations list" };
-  const revoked = mine2.filter((e) => e.op === "revoke" && e.index > added.index).pop();
-  if (revoked) return { permitted: false, reason: `revoked by entry ${revoked.index}` };
-  const stamped = stampedAt(added, stamps?.[added.stamp] ?? null);
-  const approved = approvalIsValid(added, { approvers, retired, hrp, at: stamped.at });
-  if (!approved.ok) return { permitted: false, reason: approved.reason };
-  if (!stamped.ok) return { permitted: false, reason: stamped.reason };
+  const newest = mine2.filter((e) => e.op === "add").pop();
+  if (!newest) return { permitted: false, reason: "not on the published destinations list" };
+  const revoked = mine2.filter((e) => e.op === "revoke").pop();
+  if (revoked && revoked.index > newest.index) return { permitted: false, reason: `revoked by entry ${revoked.index}` };
   const opens = Date.parse(opensAt);
-  if (Number.isNaN(opens)) return { permitted: false, reason: "the proposal's opening is not a readable date" };
-  const ageDays = (opens - stamped.at * 1e3) / 864e5;
-  if (minimumAgeDays > 0 && !(ageDays >= minimumAgeDays)) return { permitted: false, reason: `only ${ageDays.toFixed(1)} days old at the proposal's opening, needs ${minimumAgeDays}` };
-  return { permitted: true, reason: "" };
+  let refused = null;
+  for (const added of mine2.filter((e) => e.op === "add" && e.index > (revoked?.index ?? 0))) {
+    const reason = entryProblem(added);
+    if (!reason) return { permitted: true, reason: "" };
+    refused ??= reason;
+  }
+  return { permitted: false, reason: refused };
+  function entryProblem(added) {
+    const stamped = stampedAt(added, stamps?.[added.stamp] ?? null);
+    const approved = approvalIsValid(added, { approvers, retired, hrp, at: stamped.at });
+    if (!approved.ok) return approved.reason;
+    if (!stamped.ok) return stamped.reason;
+    if (Number.isNaN(opens)) return "the proposal's opening is not a readable date";
+    const ageDays = (opens - stamped.at * 1e3) / 864e5;
+    if (minimumAgeDays > 0 && !(ageDays >= minimumAgeDays)) return `only ${ageDays.toFixed(1)} days old at the proposal's opening, needs ${minimumAgeDays}`;
+    return null;
+  }
 }
-function nextDestination(file, { address, text, now = /* @__PURE__ */ new Date() }) {
-  const entries = file?.entries ?? [];
+function nextDestination(file, { address, text, op = "add", now = /* @__PURE__ */ new Date() }) {
+  const entries = file?.entries ?? [], a = canonicalAddress(address);
+  const last = entries.filter((e) => canonicalAddress(e.address) === a).pop();
+  if (op === "add" && last?.op === "add") throw new Error("that address is already on the list");
+  if (op === "revoke" && last?.op !== "add") throw new Error("that address isn't on the list, or was withdrawn already");
   const at = new Date(Math.floor(now.getTime() / 1e3) * 1e3).toISOString().replace(".000Z", "Z");
   const entry = {
     instance: file.instance,
     index: entries.length + 1,
-    op: "add",
-    address: canonicalAddress(address),
-    text: String(text).trim(),
+    op,
+    address: a,
+    text: String(text ?? last?.text ?? "").trim(),
     added: at,
     prev: entries.length ? destinationHash(entries[entries.length - 1]) : ZERO_PREV
   };
   destinationLine(entry);
   return { entry, at };
+}
+function cancellationOf(p, destinations) {
+  const from = Date.parse(p?.opens), to = Date.parse(p?.settles_by);
+  return (destinations?.entries ?? []).find((e) => e?.op === "revoke" && canonicalAddress(e.address) === canonicalAddress(p.destination) && Date.parse(e.added) >= from && Date.parse(e.added) <= to) ?? null;
 }
 var PROPOSAL_TAG = "y";
 var RECORD_KIND = 3713;
@@ -54160,17 +54156,17 @@ function isListedDestination(address, destinations, { crowdlock = null, stamps =
   if (!/^[0-9a-f]{64}$/.test(String(rules2.instance ?? ""))) return false;
   if (!chainIsIntact(entries, rules2.instance).ok) return false;
   const mine2 = entries.filter((e) => canonicalAddress(e.address) === canonicalAddress(address));
-  const added = mine2.filter((e) => e.op === "add").pop();
-  if (!added) return false;
-  if (mine2.some((e) => {
-    if (e.op !== "revoke" || !(e.index > added.index)) return false;
-    const s = stampedAt(e, stamps?.[e.stamp] ?? null);
-    return !s.ok || s.at <= at;
-  })) return false;
-  const stamped = stampedAt(added, stamps?.[added.stamp] ?? null);
-  if (!stamped.ok || !approvalIsValid(added, { ...rules2, at: stamped.at }).ok) return false;
   const wait3 = Number.isInteger(crowdlock.destination_wait_days) ? crowdlock.destination_wait_days : 0;
-  return at - stamped.at >= wait3 * 86400;
+  return mine2.some((added) => {
+    if (added.op !== "add") return false;
+    const ended = mine2.find((e) => e.op === "revoke" && e.index > added.index);
+    if (ended) {
+      const x = stampedAt(ended, stamps?.[ended.stamp] ?? null);
+      if (!x.ok || x.at <= at) return false;
+    }
+    const stamped = stampedAt(added, stamps?.[added.stamp] ?? null);
+    return stamped.ok && approvalIsValid(added, { ...rules2, at: stamped.at }).ok && at - stamped.at >= wait3 * 86400;
+  });
 }
 function staysLocked(address, lock2, { crowdlock, register, hrp }) {
   const a = String(address ?? "").toLowerCase();
@@ -54788,7 +54784,7 @@ function followHandovers(file, handovers, anchor) {
     at = step.to;
   }
   if (lastRevision > file.revision) return { ok: false, problems: ["a handover is dated after the file it comes with"] };
-  return { ok: true, keys };
+  return { ok: true, keys, steps: keys.slice(1).map((to, i3) => ({ from: keys[i3], to })) };
 }
 function checkSigned(bundle, { anchor, fingerprint = null } = {}) {
   const no = (...problems) => ({ ok: false, problems });
@@ -54828,10 +54824,23 @@ function checkSigned(bundle, { anchor, fingerprint = null } = {}) {
   if (!signedBy(file.network, signer, fileLine(file.network, file.declaration.sha256, file.revision, hash), bundle.signature)) {
     return no("the co-signer key's signature doesn't check: this isn't the file it signed");
   }
-  return { ok: true, file, revision: file.revision, hash, signer, declarationText, versionTexts };
+  return { ok: true, file, revision: file.revision, hash, signer, declarationText, versionTexts, steps: chain.steps };
 }
-function chooseFile(bundles, { anchor, fingerprint = null, current = null } = {}) {
-  let start2 = anchor, floor = 0, floorHash = null;
+function speaksNow(good, start2, linked) {
+  const next = /* @__PURE__ */ new Map();
+  for (const { steps } of good) for (const { from, to } of steps) next.set(from, (next.get(from) ?? /* @__PURE__ */ new Set()).add(to));
+  const leadsTo = (from, key2, seen = /* @__PURE__ */ new Set()) => from === key2 || !seen.has(from) && !!seen.add(from) && [...next.get(from) ?? []].some((to) => leadsTo(to, key2, seen));
+  let at = start2;
+  for (const been = /* @__PURE__ */ new Set(); next.has(at) && !been.has(at); ) {
+    been.add(at);
+    const all = [...next.get(at)], ways = all.length === 1 ? all : linked ? all.filter((to) => leadsTo(to, linked)) : [];
+    if (ways.length !== 1) return null;
+    at = ways[0];
+  }
+  return at;
+}
+function chooseFile(bundles, { anchor, fingerprint = null, current = null, linked = null } = {}) {
+  let start2 = String(anchor ?? "").toLowerCase(), floor = 0, floorHash = null;
   if (current) {
     const c = checkSigned(current, { anchor, fingerprint });
     if (c.ok) {
@@ -54850,16 +54859,19 @@ function chooseFile(bundles, { anchor, fingerprint = null, current = null } = {}
     }
     if (seen.has(r.hash)) continue;
     seen.add(r.hash);
-    if (r.revision === floor && floorHash && r.hash !== floorHash) {
-      return { ok: false, conflict: true, problems: [`two different files both say they are revision ${r.revision}, and the co-signer key signed both. Refusing to choose: ask the Crowdlock's co-signer`] };
-    }
-    if (r.revision >= floor) good.push({ ...r, bundle: b });
+    good.push({ ...r, bundle: b });
   }
   if (!good.length) return { ok: false, problems: problems.length ? problems : ["no signed copy of this Crowdlock's file was found"] };
-  const top = Math.max(...good.map((g) => g.revision));
-  const tops = good.filter((g) => g.revision === top);
+  const signer = speaksNow(good, start2, linked ? String(linked).toLowerCase() : null);
+  if (!signer) {
+    return { ok: false, conflict: true, problems: ["an old co-signer key of this Crowdlock handed it to two different keys, so one of them is a fake. Nothing is chosen for you: ask whoever runs it for its newest link, from somewhere you trust, and open that"] };
+  }
+  const real = good.filter((g) => g.signer === signer && g.revision >= floor);
+  if (!real.length) return { ok: false, problems: ["no copy signed by this Crowdlock's newest co-signer key was found"] };
+  const top = Math.max(...real.map((g) => g.revision));
+  const tops = real.filter((g) => g.revision === top);
   if (tops.length > 1) {
-    return { ok: false, conflict: true, problems: [`two different files both say they are revision ${top}, and the co-signer key signed both. Refusing to choose: ask the Crowdlock's co-signer`] };
+    return { ok: false, conflict: true, problems: [`two different files both say they are revision ${top}, and the co-signer key signed both. Refusing to choose: ask the Crowdlock's co-signer to sign its rules once more`] };
   }
   return { ok: true, chosen: tops[0], newer: tops[0].hash !== floorHash };
 }
@@ -55062,6 +55074,7 @@ async function checkCommitment({ record: record2, crowdlock, proposal, destinati
   if (canonicalAddress(out0) !== canonicalAddress(proposal.destination)) return fail(`output 0 pays ${out0}, but the proposal names ${proposal.destination}`);
   const rules2 = approversOf(crowdlock, hrp);
   const entries = destinations?.entries ?? [];
+  if (cancellationOf(proposal, destinations)) return fail("the co-signer has cancelled this proposal");
   const stamps = await stampsFor(entries, [out0], (id) => chain.tx(id));
   const permitted = destinationIsPermitted({
     address: out0,
@@ -55295,7 +55308,7 @@ async function commitmentsToComplete({ words, records, crowdlock, register = nul
   const still = [], problems = [];
   let total = alreadyPaid;
   for (const record2 of records) {
-    if (total >= proposal.target.sats) break;
+    if (total >= proposal.target_sats) break;
     if (!keys.includes(String(record2?.lock?.cosigner_pubkey ?? "").toLowerCase())) {
       problems.push("A commitment's lock names a co-signer key these words don't make, so they can't complete it and it isn't counted.");
       continue;
@@ -55317,7 +55330,7 @@ async function commitmentsToComplete({ words, records, crowdlock, register = nul
       problems.push(String(e?.message ?? e));
     }
   }
-  return { ok: total >= proposal.target.sats, still, total, problems };
+  return { ok: total >= proposal.target_sats, still, total, problems };
 }
 async function coinOnce(chain, txid, vout) {
   if (typeof chain.coinHeld === "function") return chain.coinHeld(txid, vout);
@@ -55536,7 +55549,7 @@ function buildCrowdlock({ name, about, title, declarationText, network, minimumS
   need(isPublicKey(cosigner2), "Paste the co-signer's public key: 66 characters, starting 02 or 03, copied whole.");
   if (real) {
     need(Number.isInteger(minimumSats) && minimumSats >= 1e4, "Set a minimum of at least 0.0001 BTC.");
-    need(Number.isInteger(waitDays) && waitDays >= 0 && waitDays <= 365, "Set the waiting period for a new destination as a whole number of days (we recommend 7).");
+    need(Number.isInteger(waitDays) && waitDays >= 1 && waitDays <= 365, "Set the waiting period for a new destination as a whole number of days, at least 1 (we recommend 7).");
   }
   need(Number.isInteger(gatherDays) && gatherDays >= 1 && gatherDays <= 365, "Set the longest a proposal may gather as a whole number of days, at least 1 (we recommend 28).");
   need(Number.isInteger(settleDays) && settleDays >= 1 && settleDays <= 365, "Set the longest settling may take as a whole number of days, at least 1 (we recommend 14).");
@@ -56240,6 +56253,13 @@ async function newestSignedFile(fingerprint, relays, { anchor: forced = null, bu
     } catch {
     }
   }
+  let newestLink = ANCHORS[fingerprint] ?? null;
+  if (!newestLink && !peek && signedFiles?.loadNewestLink) {
+    try {
+      newestLink = await signedFiles.loadNewestLink(fingerprint);
+    } catch {
+    }
+  }
   const anchor = forced ?? ANCHORS[fingerprint] ?? (stored ? signerOf(stored.file) : null) ?? linked;
   if (!anchor) return null;
   const asked = [.../* @__PURE__ */ new Set([...relays ?? [], ...stored?.file?.relays ?? [], ...DEFAULT_RELAYS2])];
@@ -56250,7 +56270,7 @@ async function newestSignedFile(fingerprint, relays, { anchor: forced = null, bu
     } catch {
     }
   }
-  const pick = chooseFile(found, { anchor, fingerprint, current: stored });
+  const pick = chooseFile(found, { anchor, fingerprint, current: stored, linked: newestLink });
   if (!pick.ok) return pick.conflict ? { conflict: pick.problems[0] } : null;
   return { ...pick.chosen, newer: pick.newer, byRelay: found.byRelay ?? [] };
 }
@@ -56315,16 +56335,32 @@ async function spareRecords(fileUrl, crowdlock, fetchImpl, waitMs) {
     return [];
   }
 }
+var LARGE_KNOWN_FOR = 7 * 86400;
+function tooFewToBeLarge(records) {
+  const { byRelay = [], asked = 0 } = records;
+  if (!asked || byRelay.filter((r) => r.complete).length * 2 < asked) return false;
+  const joined = /* @__PURE__ */ new Set(), locks = /* @__PURE__ */ new Set();
+  for (const { record: r } of records) if (r.type === "join") joined.add(String(r.address).toLowerCase());
+  else locks.add(`${r.owner_pubkey}|${r.cosigner_pubkey}|${r.locktime}`);
+  return Math.max(joined.size, locks.size) < LARGE;
+}
 async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = false, spareWaitMs = SPARE_WAIT_MS } = {}) {
   const fp = crowdlock.declaration.sha256;
   const relays = [.../* @__PURE__ */ new Set([...crowdlock.relays ?? [], ...crowdlock.spare_relays ?? []])];
   const saved = await Promise.resolve(signedFiles?.loadRegister?.(fp)).catch(() => null);
   const read2 = (members2) => Promise.resolve(members2 && !members2.length ? [] : signedFiles?.records?.(fp, relays, void 0, members2 ? { members: members2 } : {})).then((x) => x ?? []).catch(() => []);
   const found = signedFiles?.mostRecords || !signedFiles?.counts ? null : newestCount([...await Promise.resolve(signedFiles.counts(fp, relays)).catch(() => []), ...saved?.count ? [saved.count] : []], crowdlock);
-  const count2 = found && isLarge(found.count) ? found.count : null, members = count2 ? [...ours] : null;
+  let count2 = found && isLarge(found.count) ? found.count : null, large = saved?.large ?? 0, whole2 = null;
+  const today = Math.floor(Date.now() / 1e3);
+  if (count2 && !(large > today - LARGE_KNOWN_FOR && large <= today)) {
+    whole2 = await read2(null);
+    if (tooFewToBeLarge(whole2)) count2 = null;
+    else large = today;
+  }
+  const members = count2 ? [...ours] : null;
   const own = ({ record: record2 }) => !members || members.includes(memberOf(record2));
   const [onRelays, spare, proven] = await Promise.all([
-    read2(members),
+    whole2 && !count2 ? whole2 : read2(members),
     peek ? [] : spareRecords(fileUrl, crowdlock, fetchImpl, spareWaitMs),
     // The locks this phone has seen holding bitcoin: junk can't crowd those out.
     Promise.resolve(signedFiles?.seenLocks?.(fileUrl)).catch(() => null)
@@ -56350,7 +56386,7 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
   const incomplete = left > 0 ? "it has more members than can be read here, so some are missing" : null;
   if (peek || !signedFiles?.saveRegister) return { registrations: register, destinations, incomplete, count: count2 };
   try {
-    await signedFiles.saveRegister(fp, { registrations: register, destinations, ...count2 ? { count: found.content } : {} });
+    await signedFiles.saveRegister(fp, { registrations: register, destinations, ...count2 ? { count: found.content, large } : {} });
   } catch {
   }
   if (signedFiles.repost && signedFiles.lastRepost) {
@@ -56366,7 +56402,7 @@ function emptyDestinations(c) {
 }
 function rulesWithProposal(previousFile, proposal) {
   const { revision: _r, ...rules2 } = previousFile;
-  const file = rules2.proposals ?? { format: "crowdlock-proposals/1", instance: rules2.declaration.sha256, proposals: [] };
+  const file = rules2.proposals?.format === PROPOSALS_FORMAT ? rules2.proposals : { format: PROPOSALS_FORMAT, instance: rules2.declaration.sha256, proposals: [] };
   if (file.proposals.some((p) => p.hash === proposal.hash)) throw new Error("That proposal is already published.");
   const after = { ...file, proposals: [...file.proposals, proposal] };
   const r = checkProposals(after, rules2);
@@ -56432,7 +56468,7 @@ function rulesWithSettings(previousFile, changes, now = void 0) {
   }
   if (!changed) throw new Error("Nothing has been changed.");
   if (typeof next.name !== "string" || !next.name.trim()) throw new Error("It needs a name.");
-  const proposals = rules2.proposals?.proposals ?? [];
+  const proposals = rules2.proposals ? checkProposals(rules2.proposals, rules2).proposals : [];
   if (proposals.length && next.max_commitment_fee < rules2.max_commitment_fee) {
     throw new Error("The fee limit can't be lowered once there are proposals: commitments already signed under the old limit would stop counting.");
   }
@@ -56444,6 +56480,7 @@ function rulesWithSettings(previousFile, changes, now = void 0) {
     throw new Error("The smallest amount that counts can't be raised: smaller locks already made would stop counting. It can be lowered.");
   }
   if (next.destination_wait_days !== rules2.destination_wait_days) {
+    if (next.network === "mainnet" && next.destination_wait_days < 1) throw new Error("A new destination must wait at least 1 day. The wait is what gives members time to see an address they don't know.");
     if ((rules2.destinations?.entries ?? []).length) throw new Error("The waiting period can't change once there are destinations: each was approved under it.");
     if (rules2.destinations) next.destinations = { ...rules2.destinations, minimum_age_days: next.destination_wait_days };
   }
@@ -56787,20 +56824,11 @@ function rulesOf(loaded) {
     }),
     // What each entry says, for naming one that is new.
     names: entries.map((e) => e?.op === "add" ? `${String(e.text ?? "").slice(0, 80)}, ${e.address}` : null),
-    // Two more numbers the file's writer could change unseen: the largest fee
-    // a commitment may leave, which also decides
-    // what the early-release record lets pass as a purchase; and each
-    // proposal's target, which is outside its hash and decides "the target
-    // is met" and whether the co-signer's button is live.
-    fee: typeof c.max_commitment_fee === "number" ? c.max_commitment_fee : null,
-    targets: Object.fromEntries((Array.isArray(loaded?.proposals) ? loaded.proposals : []).filter((p) => typeof p?.hash === "string" && Number.isInteger(p?.target?.sats)).map((p) => [p.hash, p.target.sats])),
-    titles: Object.fromEntries((Array.isArray(loaded?.proposals) ? loaded.proposals : []).filter((p) => typeof p?.hash === "string").map((p) => [p.hash, String(p.title ?? "a proposal").slice(0, 60)]))
+    // The largest fee a commitment may leave, which also decides what the
+    // early-release record lets pass as a purchase. (A proposal's target is in
+    // its fingerprint, so it can't change.)
+    fee: typeof c.max_commitment_fee === "number" ? c.max_commitment_fee : null
   };
-}
-function rulesKept(seen, now) {
-  const targets = { ...now.targets ?? {} };
-  for (const [hash, sats2] of Object.entries(seen?.targets ?? {})) if (hash in targets && sats2 > targets[hash]) targets[hash] = sats2;
-  return { ...now, targets };
 }
 function rulesChanges(seen, now) {
   if (!seen || typeof seen !== "object") return { changed: false, notes: [] };
@@ -56813,12 +56841,6 @@ function rulesChanges(seen, now) {
   if ("fee" in seen && seen.fee !== now.fee) {
     const pc = (v) => typeof v === "number" ? `${+(v * 100).toFixed(4)}%` : "not set";
     notes.push(`The largest network fee a commitment may leave went from ${pc(seen.fee)} to ${pc(now.fee)} of what it commits. The same limit decides what the co-signer's record lets pass as a purchase.`);
-  }
-  for (const [hash, was] of Object.entries(seen.targets ?? {})) {
-    const is2 = now.targets?.[hash];
-    if (Number.isInteger(is2) && is2 * 2 < was) {
-      notes.push(`The target of "${now.titles?.[hash] ?? "a proposal"}" was cut from ${was} to ${is2} sats, to less than half. A target is restated as the price moves, but not by that much: with a lower target, far less has to be committed before the co-signer completes.`);
-    }
   }
   return { changed: notes.length > 0, notes };
 }
@@ -57095,27 +57117,33 @@ async function fetchCommitments(crowdlock, proposal, { deep = false, members = (
 }
 var SIGNED_FILE_WAIT = 4e3;
 async function fetchSignedFiles(fingerprint, relays, ms = SIGNED_FILE_WAIT) {
-  const seen = /* @__PURE__ */ new Map(), MOST = 50;
+  const seen = /* @__PURE__ */ new Map(), PAGE3 = 100, PAGES = 8;
   const byRelay = await Promise.all(plus(relays).map(async (u) => {
     const held = { url: u, complete: false, posted: /* @__PURE__ */ new Map() };
-    let relay, events = 0;
-    const started = Date.now();
+    let relay, cut = false;
     try {
       relay = await withTimeout2(Relay.connect(u), ms);
-      await withTimeout2(new Promise((resolve) => {
-        const sub = relay.subscribe([{ kinds: [FILE_KIND], "#x": [fingerprint], limit: MOST }], {
+      const take = (e) => {
+        const b = keepBundle(seen, e, fingerprint);
+        if (b) notePosted(held.posted, JSON.stringify(b), e.created_at);
+      };
+      const ask2 = (filter) => withTimeout2(new Promise((resolve) => {
+        const events = [], started = Date.now();
+        const sub = relay.subscribe([{ kinds: [FILE_KIND], "#x": [fingerprint], ...filter }], {
+          // Kept as it comes: a relay that never says it has finished still helps.
           onevent(e) {
-            events++;
-            const b = keepBundle(seen, e, fingerprint);
-            if (b) notePosted(held.posted, JSON.stringify(b), e.created_at);
+            events.push({ id: e.id, created_at: e.created_at });
+            take(e);
           },
           oneose() {
+            if (Date.now() - started >= SAID_NOTHING) cut = true;
             sub.close();
-            resolve();
+            resolve(events);
           }
         });
       }), ms);
-      held.complete = events < MOST && Date.now() - started < SAID_NOTHING;
+      const read2 = await readBack(ask2, 0, { limit: PAGE3, maxPages: PAGES, budget: ms });
+      held.complete = read2.complete && !cut;
     } catch {
     } finally {
       try {
@@ -57388,6 +57416,7 @@ async function readPile({ crowdlock, register, proposal: p, relayItems, screen, 
     paid: 0,
     paidCount: 0,
     notice: null,
+    cancelled: cancellationOf(p, crowdlock?.destinations),
     uncertain: 0,
     keep: [],
     noticeEvent: null,
@@ -57470,7 +57499,7 @@ async function readPile({ crowdlock, register, proposal: p, relayItems, screen, 
   }
   const phase = phaseOf(p, now);
   if (pile.notice && (phase === "soon" || phase === "gathering")) pile.notice = null;
-  if (pile.notice && pile.sats + pile.paid + pile.sent >= p.target.sats) pile.noticeContradicted = true;
+  if (pile.notice && pile.sats + pile.paid + pile.sent >= p.target_sats) pile.noticeContradicted = true;
   return pile;
 }
 function planFor(pile, target, { floor = pile.floor ?? null, keys = (
@@ -57492,13 +57521,6 @@ function planFor(pile, target, { floor = pile.floor ?? null, keys = (
 }
 
 // app/src/cosigning.mjs
-function minorDigits(currency) {
-  try {
-    return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
-  } catch {
-    return 2;
-  }
-}
 function parseBtc(text) {
   const t = String(text).trim().replace(",", ".");
   if (!/^\d*\.?\d{0,8}$/.test(t) || t === "" || t === ".") return null;
@@ -57517,26 +57539,19 @@ function usableDestinations(loaded, stamps, now = Date.now()) {
     stamps: stamps ?? {}
   }).permitted);
 }
-function draftProposal(crowdlock, { title, text, destination: destination2, price, currency, target, gatherDays, settleDays }, now = Date.now()) {
-  const cur = String(currency).trim();
+function draftProposal(crowdlock, { title, text, destination: destination2, target, gatherDays, settleDays }, now = Date.now()) {
   if (!title.trim()) return { problem: "Give it a title.", page: 0 };
   if (!text.trim()) return { problem: "Say what is being bought, from whom, and why.", page: 0 };
   if (!destination2) return { problem: "Choose a destination.", page: 1 };
-  if (!/^[A-Z]{3}$/.test(cur)) return { problem: "Type the currency's three-letter code, like GBP, EUR or USD.", page: 2 };
-  const digits = minorDigits(cur);
-  const t = String(price).trim().replace(",", ".");
-  if (!new RegExp(`^\\d+(\\.\\d{0,${digits}})?$`).test(t)) return { problem: `Write the price in ${cur}, with at most ${digits} decimal places.`, page: 2 };
-  const [w, f2 = ""] = t.split(".");
-  const minor = Number(w) * 10 ** digits + Number((f2 + "0".repeat(digits)).slice(0, digits) || "0");
   const sats2 = parseBtc(target);
-  if (!sats2 || sats2 <= 0n) return { problem: "Give the target in BTC \u2014 what the price is in bitcoin today.", page: 2 };
+  if (!sats2 || sats2 <= 0n) return { problem: "Give the target in BTC, like 5 or 0.25.", page: 2 };
   const g = Number(gatherDays), st = Number(settleDays);
   if (!Number.isInteger(g) || g < 1 || g > crowdlock.gathering_window_max_days) return { problem: `Gathering is 1 to ${crowdlock.gathering_window_max_days} days.`, page: 3 };
   if (!Number.isInteger(st) || st < 0 || st > crowdlock.settlement_window_max_days) return { problem: `Settling is 0 to ${crowdlock.settlement_window_max_days} days.`, page: 3 };
   const opens = isoOf(now), closes = isoOf(Date.parse(opens) + g * 864e5), settles_by = isoOf(Date.parse(closes) + st * 864e5);
   const p = (
     /** @type {any} */
-    { title: title.trim(), text: text.trim(), destination: destination2, requires: minor, currency: cur, opens, closes, settles_by }
+    { title: title.trim(), text: text.trim(), destination: destination2, target_sats: Number(sats2), opens, closes, settles_by }
   );
   const v = currentVersion(crowdlock).version;
   if (v !== crowdlock.declaration.version) p.declaration_version = v;
@@ -57545,8 +57560,6 @@ function draftProposal(crowdlock, { title, text, destination: destination2, pric
   } catch (e) {
     return { problem: e.message, page: 0 };
   }
-  const rate = minor / 10 ** digits / (Number(sats2) / 1e8);
-  p.target = { sats: Number(sats2), rate: `1 BTC = ${rate.toFixed(digits)} ${cur}`, at: opens };
   return { p };
 }
 async function pileOf({ loaded, proposal, chain, network, ownerPubkey = (
@@ -57580,7 +57593,7 @@ async function pileOf({ loaded, proposal, chain, network, ownerPubkey = (
     ownerPubkey
   });
   if (loaded.incomplete) pile.unreadable ??= `the register can't be read whole: ${loaded.incomplete}`;
-  const met = pile.sats + pile.paid + pile.sent >= proposal.target.sats;
+  const met = pile.sats + pile.paid + pile.sent >= proposal.target_sats;
   return { ...pile, found, floor: met ? await chain.feeFloor().catch(() => null) : null };
 }
 async function countedPile({ loaded, proposal, chain, network, ownerPubkey = (
@@ -57625,7 +57638,7 @@ async function countedPile({ loaded, proposal, chain, network, ownerPubkey = (
     uncertain: 0,
     floor: null,
     unreadable: null,
-    noticeContradicted: !!pile.notice && figures.sats + figures.paid + figures.sent >= proposal.target.sats,
+    noticeContradicted: !!pile.notice && figures.sats + figures.paid + figures.sent >= proposal.target_sats,
     counted: { at: count2.at, found: !!e, picked: looked.picked.length, held: looked.picked.filter(passed).length, wrong, unread, mine: own.filter((k) => ids.has(shortId(k.id))).length }
   };
 }
@@ -57636,6 +57649,21 @@ function rulesWithDestination(previousFile, entry) {
   const approved = approvalIsValid(entry, rules2);
   if (!chained.ok || !approved.ok) throw new Error(`That would break the destinations list: ${[chained.reason, approved.reason].filter(Boolean).join("; ")}`);
   return rulesWithDestinations(previousFile, next);
+}
+async function cancelPlan({ loaded, proposal, chain, pileFor, now = Date.now() }) {
+  const same2 = (a) => canonicalAddress(a) === canonicalAddress(proposal.destination);
+  const list = loaded.destinations ?? destinationsOf(loaded.crowdlock);
+  if (cancellationOf(proposal, list)) return { problem: "This purchase has already been cancelled." };
+  if (phaseOf(proposal, now) === "over") return { problem: "This proposal is over, so there is nothing to cancel." };
+  const open2 = (loaded.proposals ?? []).filter((p) => same2(p.destination) && phaseOf(p, now) !== "over" && !cancellationOf(p, list));
+  for (const p of open2) {
+    if (phaseOf(p, now) === "soon") continue;
+    const pile = await pileFor(p);
+    if (pile.sent + pile.paid > 0) return { problem: `Payments for "${p.title}" have already been sent, so it can't be cancelled. Stopping now would leave some members paid and the purchase short.` };
+    if (pile.unreadable || pile.uncertain) return { problem: `Whether anything has been sent for "${p.title}" couldn't be checked just now. Nothing was cancelled. Try again in a few minutes.` };
+  }
+  const { entry } = nextDestination(list, { address: proposal.destination, op: "revoke", now: new Date(now) });
+  return { entry, titles: open2.map((p) => p.title), stamp: (await chain.txs(entry.address)).length > 0 };
 }
 function versionProblem(versions, text, reason) {
   const current = versions[versions.length - 1], sha = declarationHash(text);
@@ -57691,11 +57719,12 @@ async function settleProposal({ load, proposal: p, take, keys = (
   }
   const late = () => Date.now() > Date.parse(fp.settles_by);
   if (late()) return stop("Nothing was completed: its settling time has ended.");
+  if (pile.cancelled) return stop("Nothing was completed: this purchase has been cancelled.");
   if (pile.notice) return stop("Nothing was completed: the co-signer's failure notice for it has been published.");
   if (pile.unreadable) return stop(`Nothing was completed: ${pile.unreadable}.`);
   if (pile.uncertain) return stop("Nothing was completed: some commitments or payments couldn't be checked just now. Check again and try once more.");
-  if (pile.floor === null && pile.sats + pile.paid + pile.sent >= fp.target.sats) return stop("Nothing was completed: the lowest fee the network takes today couldn't be read. Try again in a few minutes.");
-  const { settled, ready: ready2, low } = planFor(pile, fp.target.sats, { keys });
+  if (pile.floor === null && pile.sats + pile.paid + pile.sent >= fp.target_sats) return stop("Nothing was completed: the lowest fee the network takes today couldn't be read. Try again in a few minutes.");
+  const { settled, ready: ready2, low } = planFor(pile, fp.target_sats, { keys });
   let words;
   try {
     words = await askWords([...new Set(take.map((g) => String(g.record.lock.cosigner_pubkey).toLowerCase()))]);
@@ -57708,9 +57737,9 @@ async function settleProposal({ load, proposal: p, take, keys = (
   } catch (e) {
     again = { ok: false, still: [], total: settled, problems: [String(e?.message ?? e)] };
   }
-  if (!again.ok) return stop(`Nothing was completed. Checked again just now, the commitments add up to ${btc(again.total)}, short of the ${btc(fp.target.sats)} target.${low ? ` ${low} more pay${low === 1 ? "s" : ""} a lower fee than the network takes today, so nothing was sent; fees may fall before settling ends.` : ""}${again.problems[0] ? ` ${again.problems[0]}` : ""}`);
+  if (!again.ok) return stop(`Nothing was completed. Checked again just now, the commitments add up to ${btc(again.total)}, short of the ${btc(fp.target_sats)} target.${low ? ` ${low} more pay${low === 1 ? "s" : ""} a lower fee than the network takes today, so nothing was sent; fees may fall before settling ends.` : ""}${again.problems[0] ? ` ${again.problems[0]}` : ""}`);
   const confirmed = new Set(take.map((g) => g.record.tx));
-  if (again.still.length !== take.length || again.still.some((r2) => !confirmed.has(r2.tx)) || fp.target.sats !== p.target.sats || fp.destination !== p.destination) {
+  if (again.still.length !== take.length || again.still.some((r2) => !confirmed.has(r2.tx))) {
     return stop(`Nothing was completed: what would be completed has changed since you confirmed (now ${again.still.length} commitment${again.still.length === 1 ? "" : "s"}). Look at the new plan and confirm again.`);
   }
   const r = await completeAndSend({
@@ -57946,7 +57975,7 @@ function ownLocks(t, account, network) {
 async function commit(t, link, _more, options) {
   const { c, load } = await t.open(link);
   const f2 = c.crowdlock, fp = f2.declaration.sha256, network = f2.network, chain = t.chainFor(network, options);
-  const open2 = c.proposals.filter((p2) => phaseOf(p2) === "gathering");
+  const open2 = c.proposals.filter((p2) => phaseOf(p2) === "gathering" && !cancellationOf(p2, c.destinations));
   if (!open2.length) throw new t.Stop("No proposal is gathering commitments just now.");
   const seen = t.store().rules?.[fp] ?? null, moved = rulesChanges(seen, rulesOf(c));
   if (moved.changed) await t.yes(`
@@ -57954,9 +57983,9 @@ Its rules have changed since this computer last looked:
 ${moved.notes.map((n2) => `  ${n2}`).join("\n")}
 Ask its founder why before going on. Go on?`);
   t.keep((s) => {
-    (s.rules ??= {})[fp] = rulesKept(seen, rulesOf(c));
+    (s.rules ??= {})[fp] = rulesOf(c);
   });
-  const p = await t.choose(open2, (x) => `${x.title}: ${t.btc(x.target.sats)}, gathering until ${t.day(x.closes)}`, "\nWhich number?");
+  const p = await t.choose(open2, (x) => `${x.title}: ${t.btc(x.target_sats)}, gathering until ${t.day(x.closes)}`, "\nWhich number?");
   const account = accountFromWords(await t.wordsFor(null, HOW), network), me = membershipOf(c.register, account.address);
   if (!me) throw new t.Stop(`This wallet (${account.address}) hasn't joined ${f2.name}.`);
   if (!mayCommitTo(c, me, p)) throw new t.Stop(`This proposal was published under version ${proposalVersion(p, f2)} of the declaration, which this wallet hasn't signed. Run "join" to sign it.`);
@@ -58060,6 +58089,7 @@ It can't be undone.`);
 // method/tool/founder.mjs
 var founder_exports = {};
 __export(founder_exports, {
+  cancel: () => cancel,
   cosigner: () => cosigner,
   dead: () => dead,
   destination: () => destination,
@@ -58144,6 +58174,44 @@ A proposal can pay it ${wait3 ? `${wait3} days after` : "once"} the stamp is in 
     } }
   );
 }
+async function cancel(t, link, _more, options) {
+  const { c } = await t.open(link);
+  const f2 = c.crowdlock, network = f2.network, chain = t.chainFor(network, options), big2 = options.node === null ? null : await t.bigOf(c, options);
+  const open2 = c.proposals.filter((p2) => ["gathering", "settling"].includes(phaseOf(p2)) && !cancellationOf(p2, c.destinations));
+  if (!open2.length) throw new t.Stop("No purchase is open, so there is nothing to cancel.");
+  const p = open2.length === 1 ? open2[0] : await t.choose(open2, (x) => x.title, "Which number?");
+  t.say(`Checking that nothing has been sent for ${p.title}\u2026`);
+  const r = await cancelPlan({ loaded: c, proposal: p, chain, pileFor: (x) => big2 ? big2.pile(c, x) : pileOf({ loaded: c, proposal: x, chain, network }) });
+  if (r.problem) throw new t.Stop(r.problem);
+  t.say(`
+This stops: ${r.titles.join(", ")}
+It takes the seller's address off the list a purchase may pay, for good, and tells every member you will not send their commitments. It can't undo the signatures they gave: their bitcoin stays in their own locks and comes home on its date.`);
+  const words = await t.wordsFor([signerOf(f2)]);
+  const approved = approveDestination({ words, crowdlock: f2, entry: r.entry });
+  rulesWithDestination(f2, approved);
+  let stamp = null;
+  if (r.stamp) {
+    t.say("\nThis address has been paid before, so the cancellation is stamped on the chain to date it: a small payment from a wallet back to itself.");
+    const account = accountFromWords(await t.wordsFor(null, "The backup words of a wallet with a little bitcoin in it, to pay the fee"), network);
+    stamp = await buildStamp({ account, chain, script: stampScript(approved), feeRate: await chain.feeRate() });
+  }
+  await t.signInto(
+    c,
+    (prev) => rulesWithDestination(prev, { ...approved, ...stamp ? { stamp: stamp.txid } : {} }),
+    () => t.say(
+      `
+Cancelling ${r.titles.join(", ")}. It can't be undone.${stamp ? `
+The stamp's network fee: ${t.btc(stamp.fee)}` : ""}`
+    ),
+    { words, before: async () => {
+      if (stamp) {
+        await chain.broadcast(stamp.hex);
+        t.say(`Stamped: ${stamp.txid}`);
+      }
+    } }
+  );
+  for (const x of big2 ? c.proposals.filter((x2) => r.titles.includes(x2.title)) : []) big2.forget(x);
+}
 async function version(t, link, [path]) {
   const { c } = await t.open(link);
   const current = c.versions[c.versions.length - 1];
@@ -58179,13 +58247,13 @@ async function dead(t, link, _more, options) {
       t.say(`  ${p2.title}: couldn't be checked in full just now, so it is left out.`);
       continue;
     }
-    if (!pile2.notice && pile2.sats + pile2.paid + pile2.sent < p2.target.sats) short.push({ p: p2, pile: pile2 });
+    if (!pile2.notice && !pile2.cancelled && pile2.sats + pile2.paid + pile2.sent < p2.target_sats) short.push({ p: p2, pile: pile2 });
   }
   if (!short.length) throw new t.Stop("No proposal has closed short of its target without a notice, so there is nothing to declare dead.");
   const { p, pile } = short.length === 1 ? short[0] : await t.choose(short, (x) => x.p.title, "Which number?");
   t.say(`
 ${p.title}
-  Committed: ${t.btc(pile.sats + pile.paid + pile.sent)} of ${t.btc(p.target.sats)}
+  Committed: ${t.btc(pile.sats + pile.paid + pile.sent)} of ${t.btc(p.target_sats)}
 
 Nothing has to happen: without the co-signer no commitment can move. A notice tells every member so, and promises you will complete none of them.`);
   await t.yes("Sign the notice and post it? It can't be taken back.");
@@ -58197,7 +58265,7 @@ Nothing has to happen: without the co-signer no commitment can move. A notice te
 }
 
 // method/tool/big.mjs
-import { existsSync as existsSync3, mkdirSync, readFileSync as readFileSync3, renameSync, createReadStream, openSync, writeSync, closeSync, fsyncSync } from "node:fs";
+import { existsSync as existsSync3, mkdirSync, readFileSync as readFileSync3, renameSync, rmSync, createReadStream, openSync, writeSync, closeSync, fsyncSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { join as join3 } from "node:path";
 
@@ -58591,6 +58659,7 @@ function checksOnCores(cores2, { data, network, crowdlock, proposal, destination
 // method/tool/big.mjs
 var LEAST_AN_HOUR = 1500;
 var MINUTE = 6e4;
+var PAUSED = "Network fees have risen above what some of these pay, so all of them are waiting for fees to fall. It looks again every minute, and carries on by itself.";
 var wait2 = (ms) => new Promise((r) => setTimeout(r, ms));
 var lower2 = (x) => String(x ?? "").trim().toLowerCase();
 var n = (x) => x.toLocaleString("en-GB");
@@ -58739,15 +58808,21 @@ async function bigPurchases(t, { crowdlock, options, cores: cores2, explorerChai
     if (coins.some((x) => x.error)) throw new t.Stop("Bitcoin Core couldn't say which payments have been sent. Try again.");
     return { all, left: all.filter((_, i3) => coins[i3].result !== null) };
   };
-  const send = async (p, all, left) => {
+  const forget = (p) => rmSync(paths(p).payments, { force: true });
+  const declaredDead = async (c, p) => {
+    if (phaseOf(p) !== "settling") return false;
+    const hrp = hrpFor(network), { items } = await fetchCommitments(c.crowdlock, p, { members: [memberAddressForOwnerKey(c.crowdlock.cosigner_keys.at(-1), hrp)] });
+    return items.some((x) => x.type === "notice" && noticeIsGenuine(x.notice, { crowdlock: c.crowdlock, hash: p.hash, hrp, addressOf: memberAddressForOwnerKey }).ok);
+  };
+  const send = async (c, p, all, left) => {
     const ends = Date.parse(p.settles_by), late = () => Date.now() > ends;
     const hours = (ends - Date.now()) / 36e5;
     const perHour = options.perHour ?? Math.max(LEAST_AN_HOUR, Math.ceil(left.length / Math.max(hours / 2, 0.1)));
     const batch = Math.max(1, Math.ceil(perHour / 60));
     t.say(`
 Sending ${n(left.length)} payment${left.length === 1 ? "" : "s"}, about ${n(batch * 60)} an hour${left.length > batch ? `: about ${howLong(left.length / (batch * 60))}` : ""}. Leave this window and Bitcoin Core open, and stop the computer going to sleep. If it stops part way, run the same command again: it carries on without the co-signer's words, and nothing is paid twice.`);
-    const queue = [...left];
-    let told = 0, complained = null;
+    const queue = [...left], rates = left.map((x) => x.rate).filter(Number.isFinite), lowest = rates.length ? Math.min(...rates) : 0;
+    let told = 0, complained = null, paused = false;
     const tell = (text) => {
       if (complained !== text) {
         complained = text;
@@ -58756,9 +58831,19 @@ Sending ${n(left.length)} payment${left.length === 1 ? "" : "s"}, about ${n(batc
     };
     while (queue.length) {
       if (late()) throw new t.Stop(`Its settling time has ended, so nothing more was sent. ${n(all.length - queue.length)} of ${n(all.length)} payments had gone.`);
-      const now = queue.slice(0, batch);
+      const now = queue.slice(0, paused ? 1 : batch);
       let answers;
       try {
+        if (await feeFloor(node) > lowest && lowest) {
+          paused = true;
+          tell(PAUSED);
+          await wait2(MINUTE);
+          continue;
+        }
+        if (paused && queue.length === all.length) {
+          const revision = await newestRevision(c.crowdlock.declaration.sha256);
+          if (revision !== null && revision !== c.signed.revision) throw new t.Stop("Stopped: its rules have changed since these were signed. Nothing was sent. Run this again.");
+        }
         answers = await sendAll(node, now.map((x) => x.hex));
       } catch (e) {
         if (!e.lost) throw e;
@@ -58768,13 +58853,13 @@ Sending ${n(left.length)} payment${left.length === 1 ? "" : "s"}, about ${n(batc
       }
       const refused = answers.findIndex((a) => a.refused);
       const again = now.filter((_, i3) => answers[i3] !== "sent");
-      queue.splice(0, now.length);
-      queue.push(...again);
+      queue.splice(0, now.length, ...again);
       if (refused >= 0) {
         renameSync(paths(p).payments, `${paths(p).payments}.stopped-${Date.now()}`);
         throw new t.Stop(`Stopped: the network refused a payment (${answers[refused].refused}). ${n(all.length - queue.length)} of ${n(all.length)} have been sent. Run this again: it checks everything afresh and uses the reserve in place of any that can't be paid.`);
       }
-      if (again.length) tell("Network fees have risen above what some of these pay. Waiting for them to fall, and trying again every minute. Nothing is lost by waiting.");
+      paused = again.length > 0;
+      if (paused) tell(PAUSED);
       else {
         complained = null;
         if (!queue.length || Date.now() - told > 10 * MINUTE) {
@@ -58803,14 +58888,14 @@ All ${n(all.length)} payments have been sent. Keep Bitcoin Core running until th
     const chain = chainFrom(got), complete2 = await completerFor(words);
     const payments = [];
     for (const [i3, record2] of records.entries()) {
-      payments.push({ id: commitmentTxid(record2), txid: coins[i3].txid, vout: coins[i3].vout, hex: await complete2({ record: record2, chain }) });
+      payments.push({ id: commitmentTxid(record2), txid: coins[i3].txid, vout: coins[i3].vout, rate: take[i3].rate, hex: await complete2({ record: record2, chain }) });
       if (records.length > 2e3 && (i3 + 1) % 2e4 === 0) t.say(`  Signed ${n(i3 + 1)} of ${n(records.length)}`);
     }
     const tried = await node.many("testmempoolaccept", payments.map((x) => [[x.hex], 0]), 50);
     const bad = tried.filter((x) => x.error || !x.result?.[0]?.allowed);
     if (bad.length) throw new t.Stop(`Nothing was sent: the network would refuse ${n(bad.length)} of these payments today (${String(bad[0].error?.message ?? bad[0].result?.[0]?.["reject-reason"])}).`);
     writeWhole(paths(p).payments, lines2(payments));
-    await send(p, payments, payments);
+    await send(c, p, payments, payments);
   };
   const count2 = async (c) => {
     if (c.incomplete) throw new t.Stop(`It can't be counted: ${c.incomplete}.`);
@@ -58848,7 +58933,7 @@ ${c.crowdlock.name}
   Locked and counted: ${t.btc(result.sats)} in ${n(result.locks)} locks, by ${n(result.lockers)} members${result.proposals.map((r2) => {
       const p = c.proposals.find((x) => x.hash === r2.hash);
       return `
-  ${p.title}: ${t.btc(r2.sats + r2.sent + r2.paid)} of ${t.btc(p.target.sats)}, ${n(r2.count + r2.sentCount + r2.paidCount)} commitments`;
+  ${p.title}: ${t.btc(r2.sats + r2.sent + r2.paid)} of ${t.btc(p.target_sats)}, ${n(r2.count + r2.sentCount + r2.paidCount)} commitments`;
     }).join("")}`);
     if (!isLarge(result)) throw new t.Stop(`Phones add this up for themselves, so it needs no count until it has ${n(LARGE)} members or locks. Nothing was posted.`);
     const file = join3(t.folder(), "pages-posted.json"), now = Date.now() / 1e3;
@@ -58873,7 +58958,7 @@ Sign this and post it to its relays, for members' phones to show? It goes in ${n
     t.say(`
 Posted. ${r.took} of ${relays.length} relays have it. Run this again whenever the figures should be brought up to date: once a day is plenty.`);
   };
-  return { pile, waiting: waiting2, send, finish, count: count2 };
+  return { pile, waiting: waiting2, forget, declaredDead, send, finish, count: count2 };
 }
 function howLong(hours) {
   return hours < 1.5 ? `${Math.max(1, Math.round(hours * 60))} minutes` : hours < 36 ? `${Math.round(hours)} hours` : `${(hours / 24).toFixed(1)} days`;
@@ -58905,6 +58990,7 @@ For founders and co-signers
   destination <link>           add an address a purchase may pay
   propose <link>               publish a proposal
   complete <link>              complete a funded proposal and send every payment
+  cancel <link>                cancel an open purchase, before anything is sent
   dead <link>                  declare a proposal that fell short dead
   count <link> --node          add up a very large Crowdlock (2,000 members or locks) and sign it, for phones
   cosigner <link>              change the co-signer key
@@ -58921,7 +59007,7 @@ Options:
   --explorer <address>   ask another block explorer (https://\u2026/api)
   --batch <n>            complete: payments sent at a time (25)
   --pause <seconds>      complete: wait between batches (15)
-  --node                 complete, count, dead: ask Bitcoin Core on this computer, for any size
+  --node                 complete, count, cancel, dead: ask Bitcoin Core on this computer, for any size
   --node <address>       the same, for a node elsewhere: http://name:password@address:port,
                          or the folder Bitcoin Core keeps its files in
   --per-hour <n>         with --node: payments sent an hour (spread over half the settling time)
@@ -58942,7 +59028,6 @@ var Stop = class extends Error {
 };
 var say = (...x) => console.log(...x);
 var btc2 = (sats2) => `${(Number(sats2) / 1e8).toFixed(8)} BTC`;
-var money = (minor, cur) => `${(minor / 10 ** minorDigits(cur)).toFixed(minorDigits(cur))} ${cur}`;
 var day2 = (iso) => `${iso.slice(0, 16).replace("T", " ")} UTC`;
 var lines = null;
 var hidden = false;
@@ -58992,10 +59077,10 @@ async function wordsFor(keys, what = "The co-signer key's 12 words", { blank = f
 }
 var STORE = process.env.CROWDLOCK_STORE || join4(homedir2(), ".crowdlock.json");
 function store() {
-  if (!existsSync4(STORE)) return { files: {}, anchors: {}, registers: {} };
+  if (!existsSync4(STORE)) return { files: {}, anchors: {}, links: {}, registers: {} };
   try {
     const s = JSON.parse(readFileSync4(STORE, "utf8"));
-    return { ...s, files: s.files ?? {}, anchors: s.anchors ?? {}, registers: s.registers ?? {} };
+    return { ...s, files: s.files ?? {}, anchors: s.anchors ?? {}, links: s.links ?? {}, registers: s.registers ?? {} };
   } catch {
     throw new Stop(`${STORE} can't be read. It holds the newest rules this computer has seen and the terms of locks made on it, and nothing secret. Move it aside, don't delete it, and try again.`);
   }
@@ -59031,6 +59116,7 @@ function connect(options) {
       s.files[fp] = bundle;
     }),
     loadAnchor: async (fp) => store().anchors[fp] ?? null,
+    loadNewestLink: async (fp) => store().links[fp] ?? null,
     fingerprintFor: async () => null,
     fetch: async (fp, relays) => {
       const got = await fetchSignedFiles(fp, relays, 1e4);
@@ -59061,6 +59147,7 @@ async function open(link) {
   const t = signedTargetOf(link);
   if (t) keep((s) => {
     s.anchors[t.fingerprint] ??= t.key;
+    s.links[t.fingerprint] = t.key;
   });
   const url = fileUrlFromOpenLink(link) ?? link;
   say("Reading it from the relays\u2026");
@@ -59149,9 +59236,10 @@ function status(p, pile) {
   const done = pile.paid + pile.sent;
   const total = done + pile.sats;
   const unsure = pile.unreadable || pile.uncertain ? " (may be incomplete: not everything could be checked)" : "";
-  if (done >= p.target.sats) return `funded, ${btc2(done)} sent to the seller${unsure}`;
+  if (done >= p.target_sats) return `funded, ${btc2(done)} sent to the seller${unsure}`;
+  if (pile.cancelled) return `cancelled by the co-signer${done ? `, yet ${btc2(done)} was sent` : ""}${unsure}`;
   if (pile.notice) return `declared dead by the co-signer${unsure}`;
-  return `${{ soon: "not open yet", gathering: "gathering", settling: "closed, settling", over: "over" }[phaseOf(p)]}, ${btc2(total)} of ${btc2(p.target.sats)}${total >= p.target.sats ? ", target met" : ""}${unsure}`;
+  return `${{ soon: "not open yet", gathering: "gathering", settling: "closed, settling", over: "over" }[phaseOf(p)]}, ${btc2(total)} of ${btc2(p.target_sats)}${total >= p.target_sats ? ", target met" : ""}${unsure}`;
 }
 async function start() {
   say("Starting a Crowdlock. Nothing is public until you say yes at the end.\n");
@@ -59238,8 +59326,7 @@ async function choose(list, write, question2) {
 async function propose(link, _changes, options) {
   const { c } = await open(link);
   const chain = chainFor2(c.crowdlock.network, options);
-  const adds = c.destinations.entries.filter((e) => e.op === "add");
-  const stamps = Object.assign({}, ...await Promise.all(adds.map((e) => stampsFor([e], [e.address], (id) => chain.tx(id)))));
+  const list = c.destinations.entries, stamps = await stampsFor(list, list.map((e) => e.address), (id) => chain.tx(id));
   const usable = usableDestinations(c, stamps);
   if (!usable.length) throw new Stop("No destination is ready, so there is nowhere for a proposal to pay. Add one with the destination command. It then waits before a proposal can use it.");
   say("\nWho does it pay? Check the address with the seller, not from a message.");
@@ -59252,9 +59339,7 @@ async function propose(link, _changes, options) {
     title,
     text,
     destination: to.address,
-    price: await ask("Price, like 250000 or 250000.00:"),
-    currency: (await ask("Currency, like GBP:")).toUpperCase(),
-    target: await ask("What that is in BTC today:"),
+    target: await ask("The target in BTC. It can't be changed later, so if the seller wants another currency, set it a bit above the price today:"),
     gatherDays: await ask(`Days to gather commitments (at most ${c.crowdlock.gathering_window_max_days}):`),
     settleDays: await ask(`Days to settle after that (at most ${c.crowdlock.settlement_window_max_days}):`)
   });
@@ -59268,8 +59353,7 @@ ${p.text}
 
   Pays: ${to.text}
         ${p.destination}
-  Price: ${money(p.requires, p.currency)}
-  Target: ${btc2(p.target.sats)} (${p.target.rate})
+  Target: ${btc2(p.target_sats)}
   Gathers until ${day2(p.closes)}, settles by ${day2(p.settles_by)}
 
 Once published it can't be changed.`
@@ -59286,10 +59370,15 @@ async function complete(link, _changes, options) {
   const network = c.crowdlock.network, chain = chainFor2(network, options);
   const big2 = options.node === null ? null : await bigOf(c, options);
   for (const p2 of big2 ? c.proposals : []) {
-    const w = phaseOf(p2) === "over" ? null : await big2.waiting(p2);
+    if (phaseOf(p2) === "over" || cancellationOf(p2, c.destinations)) {
+      big2.forget(p2);
+      continue;
+    }
+    const w = await big2.waiting(p2);
     if (!w?.left.length) continue;
+    if (await big2.declaredDead(c, p2)) throw new Stop(`${p2.title} has been declared dead, so the payments signed on this computer weren't sent.`);
     await yes(`${p2.title}: ${w.left.length} of ${w.all.length} payments you signed on this computer haven't been sent yet. Carry on sending them?`);
-    return big2.send(p2, w.all, w.left);
+    return big2.send(c, p2, w.all, w.left);
   }
   say("Checking what is committed to each open proposal\u2026");
   const open_ = [];
@@ -59297,24 +59386,24 @@ async function complete(link, _changes, options) {
     if (!["gathering", "settling"].includes(phaseOf(p2))) continue;
     const pile2 = big2 ? await big2.pile(c, p2) : await pileOf({ loaded: c, proposal: p2, chain, network });
     say(`  ${p2.title}: ${status(p2, pile2)}`);
-    if (pile2.paid + pile2.sent < p2.target.sats && pile2.paid + pile2.sent + pile2.sats >= p2.target.sats && !pile2.notice) open_.push({ p: p2, pile: pile2 });
+    if (pile2.paid + pile2.sent < p2.target_sats && pile2.paid + pile2.sent + pile2.sats >= p2.target_sats && !pile2.notice && !pile2.cancelled) open_.push({ p: p2, pile: pile2 });
   }
   if (!open_.length) throw new Stop("\nNo open proposal has reached its target with payments still to send, so there is nothing to complete.");
   const { p, pile } = open_.length === 1 ? open_[0] : await choose(open_, (x) => x.p.title, "Which number?");
   if (pile.unreadable || pile.uncertain) throw new Stop(`
 Nothing can be completed: ${pile.unreadable ?? "some commitments or payments couldn't be checked just now"}. Try again in a few minutes.`);
   let using = null;
-  for (const k of planFor(pile, p.target.sats).needs.length > 1 ? c.crowdlock.cosigner_keys.filter((x) => pile.good.some((g) => g.record.lock.cosigner_pubkey === x)) : []) {
+  for (const k of planFor(pile, p.target_sats).needs.length > 1 ? c.crowdlock.cosigner_keys.filter((x) => pile.good.some((g) => g.record.lock.cosigner_pubkey === x)) : []) {
     if ((await ask(`Some of these locks name co-signer key ${k}. Do you have its words? (yes/no)`)).toLowerCase() !== "yes") using = (using ?? c.crowdlock.cosigner_keys).filter((x) => x !== k);
   }
-  const { settled, take, sum, low, without } = planFor(pile, p.target.sats, { keys: using });
-  if (sum < p.target.sats) throw new Stop(without ? `
+  const { settled, take, sum, low, without } = planFor(pile, p.target_sats, { keys: using });
+  if (sum < p.target_sats) throw new Stop(without ? `
 Nothing can be completed: without the ${without} commitment${without === 1 ? "" : "s"} that need${without === 1 ? "s" : ""} the other key, the target isn't reached.` : `
 Nothing can be completed: ${low} commitment${low === 1 ? " pays" : "s pay"} a lower fee than the network takes today, and without ${low === 1 ? "it" : "them"} the target isn't reached. Fees may fall before settling ends.`);
   say(`
 ${p.title}
   Pays: ${p.destination}
-  Target: ${btc2(p.target.sats)}${settled ? `
+  Target: ${btc2(p.target_sats)}${settled ? `
   Already sent: ${btc2(settled)}` : ""}
   To complete: ${take.length} commitment${take.length === 1 ? "" : "s"}, oldest first, coming to ${btc2(sum - settled)}
   Held in reserve: ${pile.good.length - low - without - take.length}${low ? `
@@ -59375,7 +59464,7 @@ async function main(argv) {
     return;
   }
   if ([1, 2].some((n2) => wordsAreValid(tidyWords(rest.slice(n2).join(" "))))) throw new Stop("Never put the words after the command: your computer keeps a list of what you typed. Clear that list, and run it again with only the link.");
-  if (options.node !== null && !["complete", "count", "dead"].includes(job)) throw new Stop("--node is for complete, count and dead.");
+  if (options.node !== null && !["complete", "count", "cancel", "dead"].includes(job)) throw new Stop("--node is for complete, count, cancel and dead.");
   connect(options);
   try {
     await jobs[job]();

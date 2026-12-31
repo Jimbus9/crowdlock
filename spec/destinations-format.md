@@ -2,6 +2,8 @@
 
 **Version 2 · 23 December 2026** (version 1: 24 October 2026)
 
+**31 December 2026.** An address listed twice keeps the age of its earlier entry, and revoking an address is how a purchase is cancelled ("Revocation"). The format is unchanged.
+
 **23 December 2026, version 2.** An entry is approved by the Crowdlock's **co-signer key**. Version 1 had separate *attestor* keys for this. Once the co-signer key signed the whole list, whoever held it could name an attestor of their own, so the second key protected nobody. What protects members now is said plainly under "What stands between a thief and members' money". No Crowdlock on real bitcoin had an attestor or a destination. On a test Crowdlock started earlier, entries its attestors approved stand.
 
 **17 November 2026:** two checks that had been left to whoever read the list are now part of reading it. An entry's approval is checked against the Crowdlock's own file, whatever the list says of itself; and every entry must carry this Crowdlock's fingerprint, not merely the same one as its neighbours.
@@ -135,7 +137,7 @@ there is a second person to hold one.
 waiting period before a proposal naming it may open.** The waiting period is the Crowdlock's own
 choice, its `destination_wait_days`, recorded in the list as
 `minimum_age_days`. **We recommend at least seven days on real bitcoin**, which
-is The Kop Fund's. A test Crowdlock may set it to zero, so a proposal can be
+is The Kop Fund's, and the app and the tool won't set less than one. A test Crowdlock may set it to zero, so a proposal can be
 tried in one sitting. (Until 10 November 2026 this document required fourteen
 days of every Crowdlock. The Kop Fund's founder judged a fortnight longer than
 needed, and that the length is each Crowdlock's to choose, not the method's.)
@@ -207,17 +209,32 @@ Existing commitments already signed for a revoked address are a different matter
 They remain cryptographically valid, and the co-signer must not complete them.
 This is one of the places where the co-signer's refusal is doing real work.
 
+**Revoking an address cancels every open proposal that pays it** (proposal and
+settlement, "Cancelling"). It is what the app's "Cancel this purchase" and the tool's `cancel` do.
+
+**A revocation is stamped only if the address has ever been paid.** Whether a
+payment out of a lock was a purchase is judged by whether its destination was listed at
+that moment (`method/js/release.mjs`). A revocation with no stamp has no provable date, so
+it would make an earlier, honest purchase look like an early release. With a stamp, it counts from
+its block. An address never paid needs none.
+
+**An address may be listed again after a revocation.** It then waits its full time
+from its new stamp.
+
 ## What the co-signer checks
 
 Before completing any commitment, for the destination named in its proposal:
 
 1. The hash chain is intact from entry 1 to the head of the list.
-2. There is an `add` entry for the destination.
+2. There is an `add` entry for the destination, after any `revoke` of it.
 3. It is approved by this Crowdlock's co-signer key, one not retired when it was
    stamped, and every signature on it verifies.
 4. The entry's stamp is in a block at least the waiting period
    (`minimum_age_days`) before the proposal opened.
 5. There is no later `revoke` entry for that address.
+
+If the address was added more than once since it was last revoked, one entry passing 3
+and 4 is enough: adding it again can't make it younger.
 
 Any check failing means the commitment is not completed. All five are mechanical;
 none is a judgement call.

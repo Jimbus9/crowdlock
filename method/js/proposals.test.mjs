@@ -3,10 +3,9 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import {
-  targetSats,
   proposalLine, proposalHash, documentHash, fieldsOf, checkProposals, phaseOf,
   PROPOSALS_FORMAT, destinationLine, destinationHash, attestationStatement, approvalIsValid,
-  chainIsIntact, destinationIsPermitted, approversOf, nextDestination, stampLine, stampHash, stampScript, stampedAt, stampsFor, ZERO_PREV, commitmentEventTemplate, commitmentFromEvent,
+  chainIsIntact, destinationIsPermitted, approversOf, nextDestination, cancellationOf, stampLine, stampHash, stampScript, stampedAt, stampsFor, ZERO_PREV, commitmentEventTemplate, commitmentFromEvent,
   noticeStatement, noticeIsGenuine, commitmentEligible,
 } from "./proposals.mjs";
 import { memberAddressForOwnerKey } from "./verify.mjs";
@@ -26,45 +25,38 @@ const instance = crowdlock.declaration.sha256;
 const text = "Buy the test stake.\nA second line, and an accent: café.";
 const p = {
   title: "Test purchase", text, destination: "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx",
-  requires: 12345, currency: "GBP",
+  target_sats: 187045,
   opens: "2026-11-11T00:00:00Z", closes: "2026-11-25T00:00:00Z", settles_by: "2026-12-02T00:00:00Z",
-  target: { sats: 187045, rate: "1 BTC = 66000.00 GBP", at: "2026-11-10T22:00:00Z" },
 };
 const fields = fieldsOf(p, instance);
 const hash = proposalHash(fields);
 
 // The same bytes as the reference code, for several proposals.
-const cases = [fields, { ...fields, currency: "EUR", requiresMinor: 1 }, { ...fields, document: documentHash("Ünïcödé, decomposed: é") }];
+const cases = [fields, { ...fields, targetSats: 1 }, { ...fields, declarationVersion: 2 }, { ...fields, document: documentHash("Title", "Ünïcödé, decomposed: é") }];
 check("The browser-safe line and hash are the reference code's, byte for byte",
   cases.every((f) => proposalLine(f) === ref.proposalLine(f) && proposalHash(f) === ref.proposalHash(f)));
-check("The document is the SHA-256 of the prose, taken after NFC", documentHash("é") === documentHash("é"));
-check("A lower-case currency is refused, not upper-cased", throws(() => proposalHash({ ...fields, currency: "gbp" }), "capitals"));
+check("The document is the SHA-256 of the title, an empty line and the text, taken after NFC",
+  documentHash("T", "\u00e9") === documentHash("T", "e\u0301") && documentHash("T", "x") === createHash("sha256").update("T\n\nx").digest("hex"));
+check("A target that isn't whole sats, or is more than there will ever be, is refused, here and in the reference",
+  [0, -1, 1.5, "5", 21e14 + 1, undefined].every((targetSats) => [proposalHash, ref.proposalHash].every((f) => throws(() => f({ ...fields, targetSats }), "the target"))));
 
 const file = { format: PROPOSALS_FORMAT, instance, proposals: [{ ...p, hash }] };
 const ok = checkProposals(file, crowdlock);
 check("A well-formed proposals file passes, and each hash is recomputed", ok.ok && ok.proposals[0].hash === hash, ok.problems.join("; "));
 check("A proposal whose text was changed after its hash is refused",
   checkProposals({ ...file, proposals: [{ ...p, hash, text: text + " " }] }, crowdlock).problems.some((x) => x.includes("hash")));
-check("A proposal whose price was changed after its hash is refused",
-  !checkProposals({ ...file, proposals: [{ ...p, hash, requires: 12346 }] }, crowdlock).ok);
+check("A proposal whose target or title was changed after its hash is refused",
+  !checkProposals({ ...file, proposals: [{ ...p, hash, target_sats: 187046 }] }, crowdlock).ok && !checkProposals({ ...file, proposals: [{ ...p, hash, title: "Another" }] }, crowdlock).ok);
+check("A title of two lines is refused: the text could be passed off as part of it",
+  /more than one line/.test(checkProposals({ ...file, proposals: [{ ...p, hash, title: "a\nb" }] }, crowdlock).problems[0]));
+{
+  const old = checkProposals({ format: "crowdlock-proposals/1", instance, proposals: [{ title: "Old" }] }, crowdlock);
+  check("A list in the first format, with prices, is passed over without a word", old.ok && old.proposals.length === 0 && old.problems.length === 0);
+}
 check("A proposals file from another Crowdlock is refused", !checkProposals({ ...file, instance: "0".repeat(64) }, crowdlock).ok);
 check("A proposal gathering longer than the Crowdlock allows is refused",
   (() => { const q = { ...p, closes: "2027-01-30T00:00:00Z", settles_by: "2027-02-01T00:00:00Z" }; return !checkProposals({ ...file, proposals: [{ ...q, hash: proposalHash(fieldsOf(q, instance)) }] }, crowdlock).ok; })());
 check("The same proposal listed twice is refused", !checkProposals({ ...file, proposals: [{ ...p, hash }, { ...p, hash }] }, crowdlock).ok);
-check("A target without its rate and moment is refused",
-  !checkProposals({ ...file, proposals: [{ ...p, hash, target: { sats: 1 } }] }, crowdlock).ok);
-{
-  const withTarget = (target) => checkProposals({ ...file, proposals: [{ ...p, hash, target: { ...p.target, ...target } }] }, crowdlock);
-  check("A target matching what the proposal requires at its stated rate is accepted", withTarget({}).ok, withTarget({}).problems?.[0]);
-  check("A target cut to a tenth, at the same stated rate, is refused", /not what it requires/.test(withTarget({ sats: Math.round(p.target.sats / 10) }).problems?.[0] ?? ""));
-  check("A target in another currency's rate is refused", /must read/.test(withTarget({ rate: "1 BTC = 66000.00 USD" }).problems?.[0] ?? ""));
-  check("A rate of zero is refused, though it made any target \"match\"", /real, positive price/.test(withTarget({ sats: 1, rate: "1 BTC = 0 GBP" }).problems?.[0] ?? ""));
-  check("…and so is one too long to be a number", /real, positive price/.test(withTarget({ sats: 1, rate: "1 BTC = " + "9".repeat(310) + " GBP" }).problems?.[0] ?? ""));
-  check("A rate in words the reader can't check is refused", /must read/.test(withTarget({ rate: "about 66k" }).problems?.[0] ?? ""));
-  check("Sats are worked out from minor units: pence, whole yen, thousandths",
-    targetSats(16500, "GBP", 66000) === 250000 && targetSats(1650, "JPY", 66000) === 2500000 && targetSats(16500, "KWD", 66000) === 25000);
-}
-
 check("Phases: soon, gathering, settling, over",
   phaseOf(p, Date.parse("2026-11-10T00:00:00Z")) === "soon" && phaseOf(p, Date.parse("2026-11-12T00:00:00Z")) === "gathering"
     && phaseOf(p, Date.parse("2026-11-26T00:00:00Z")) === "settling" && phaseOf(p, Date.parse("2026-12-03T00:00:00Z")) === "over");
@@ -149,6 +141,28 @@ check("Permitted or not: the same answer and reason as the reference code, in ev
   const when = STAMPS[e1.stamp].status.block_time;
   check("A key approves nothing stamped over a day after it was retired, here and in the reference",
     late({ retired: { [addrOf(key)]: when - 86401 } }).every((r) => !r.permitted && /retired/.test(r.reason)) && late({ retired: { [addrOf(key)]: when - 86400 } }).every((r) => r.permitted));
+}
+// Listed twice, withdrawn, and cancelling a purchase that way.
+{
+  const revokeOf = (entries, when) => { const { entry } = nextDestination({ instance, entries }, { address: addrOf(outsider), op: "revoke", now: new Date(when) }); return { ...entry, attestations: [sign(entry, key)] }; };
+  const again = (entries, when) => { const { entry } = nextDestination({ instance, entries }, { address: addrOf(outsider), text: "Again", now: new Date(when) }); return signedAt(entry, key, when); };
+  const both = (entries, opensAt) => [destinationIsPermitted, ref.destinationIsPermitted].map((f) => f({ address: addrOf(outsider), entries, opensAt, minimumAgeDays: 7, ...rules }));
+  const same = ([a, b]) => a.permitted === b.permitted && a.reason === b.reason;
+  // A second entry for a listed address, as an older app or another writer could add it.
+  const twice = (() => { const d = { ...d1, index: 2, prev: destinationHash(e1), added: "2026-11-12T00:00:00Z", text: "Twice" }; return [e1, signedAt(d, key, "2026-11-12T00:00:00Z")]; })();
+  const t = both(twice, "2026-11-13T00:00:00Z");
+  check("An address listed a second time keeps its first date: a purchase already gathering isn't stopped", same(t) && t[0].permitted, t[0].reason);
+  check("The app won't list one twice, or withdraw one that isn't listed",
+    throws(() => nextDestination({ instance, entries: [e1] }, { address: addrOf(outsider), text: "x" }), "already on the list") && throws(() => nextDestination({ instance, entries: [e1] }, { address: addrOf(key), op: "revoke" }), "isn't on the list"));
+  const r = revokeOf([e1], "2026-11-14T00:00:00Z"), gone = [e1, r], v = both(gone, "2026-11-13T00:00:00Z");
+  check("Withdrawn, it is refused in both, even for a proposal that opened before", same(v) && !v[0].permitted && /revoked by entry 2/.test(v[0].reason));
+  const back = [...gone, again(gone, "2026-11-15T00:00:00Z")], b1 = both(back, "2026-11-16T00:00:00Z"), b2 = both(back, "2026-11-23T00:00:00Z");
+  check("Listed again after that, it waits its whole time from the new stamp", same(b1) && same(b2) && !b1[0].permitted && b2[0].permitted, b1[0].reason);
+  const mine = { ...p, destination: addrOf(outsider) }, d = (entries) => ({ entries });
+  check("A purchase open when its address was withdrawn is cancelled, and stays so if it is listed again",
+    cancellationOf(mine, d(gone))?.index === 2 && cancellationOf(mine, d(back))?.index === 2 && cancellationOf(mine, d([e1])) === null && cancellationOf(p, d(gone)) === null && cancellationOf(mine, null) === null);
+  check("…but not one that opened later, or had already ended",
+    cancellationOf({ ...mine, opens: "2026-11-24T00:00:00Z" }, d(back)) === null && cancellationOf({ ...mine, settles_by: "2026-11-13T00:00:00Z" }, d(gone)) === null);
 }
 check("A destination text with a | is refused", throws(() => nextDestination(dfile, { address: addrOf(key), text: "a|b" }), "may not contain"));
 

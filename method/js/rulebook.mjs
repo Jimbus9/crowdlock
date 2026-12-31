@@ -20,10 +20,11 @@
 // carries the handovers since the Crowdlock began, so the chain of authority
 // never depends on a relay remembering an old post.
 //
-// Which bundle wins: one signed by the right key, with the highest revision.
-// A phone never goes back to a lower revision than one it has accepted. Two
-// different bundles signed with the same revision number mean the key holder
-// signed both: that is refused and shown, never decided for the reader.
+// Which bundle wins: one signed by the newest key any handover seen leads to,
+// with the highest revision. A phone never goes back to a lower revision than
+// one it has accepted. Two different bundles at the highest number mean the key
+// holder signed both: that is refused and shown, never decided for the reader,
+// until a higher number settles it.
 //
 // See spec/signed-file.md. Pure: no network, no clock, no keys.
 
@@ -116,7 +117,7 @@ function followHandovers(file, handovers, anchor) {
     at = step.to;
   }
   if (lastRevision > file.revision) return { ok: false, problems: ["a handover is dated after the file it comes with"] };
-  return { ok: true, keys };
+  return { ok: true, keys, steps: keys.slice(1).map((to, i) => ({ from: keys[i], to })) };
 }
 
 /**
@@ -171,19 +172,47 @@ export function checkSigned(bundle, { anchor, fingerprint = null } = {}) {
   if (!signedBy(file.network, signer, fileLine(file.network, file.declaration.sha256, file.revision, hash), bundle.signature)) {
     return no("the co-signer key's signature doesn't check: this isn't the file it signed");
   }
-  return { ok: true, file, revision: file.revision, hash, signer, declarationText, versionTexts };
+  return { ok: true, file, revision: file.revision, hash, signer, declarationText, versionTexts, steps: chain.steps };
+}
+
+/**
+ * The key that speaks now, from every handover seen in genuine bundles: follow
+ * them from `start` until a key has handed over to nobody. A key that handed
+ * over to two is a fork, which only a stolen or misused key makes. Then the
+ * key in the link the reader opened says which side is real, if it is on one
+ * of them; otherwise neither is chosen. Returns the key, or null for a fork.
+ */
+function speaksNow(good, start, linked) {
+  const next = new Map();
+  for (const { steps } of good) for (const { from, to } of steps) next.set(from, (next.get(from) ?? new Set()).add(to));
+  const leadsTo = (from, key, seen = new Set()) => from === key
+    || (!seen.has(from) && !!seen.add(from) && [...(next.get(from) ?? [])].some((to) => leadsTo(to, key, seen)));
+  let at = start;
+  for (const been = new Set(); next.has(at) && !been.has(at);) {
+    been.add(at);
+    const all = [...next.get(at)], ways = all.length === 1 ? all : linked ? all.filter((to) => leadsTo(to, linked)) : [];
+    if (ways.length !== 1) return null;
+    at = ways[0];
+  }
+  return at;
 }
 
 /**
  * Of every bundle found (relays, websites, the phone's own copy), the one to
  * use. `current` is what this phone accepted last, if anything: nothing older
- * is taken, and its signer becomes the anchor.
+ * is taken, and its signer becomes the anchor. `linked` is the co-signer key in
+ * a link the reader opened, if any: it only ever settles a fork.
+ *
+ * Once a handover is seen, nothing the old key signed counts, whatever its
+ * revision: until 31 December 2026 a thief with a retired key could sign a
+ * higher one, and a reader starting from that key took it with the real one in
+ * plain sight.
  *
  * Returns { ok: true, chosen, newer } (newer: chosen is not the one it already had)
  *      or { ok: false, problems, conflict? }.
  */
-export function chooseFile(bundles, { anchor, fingerprint = null, current = null } = {}) {
-  let start = anchor, floor = 0, floorHash = null;
+export function chooseFile(bundles, { anchor, fingerprint = null, current = null, linked = null } = {}) {
+  let start = String(anchor ?? "").toLowerCase(), floor = 0, floorHash = null;
   if (current) {
     const c = checkSigned(current, { anchor, fingerprint });
     if (c.ok) { start = c.signer; floor = c.revision; floorHash = c.hash; }
@@ -195,16 +224,20 @@ export function chooseFile(bundles, { anchor, fingerprint = null, current = null
     if (!r.ok) { problems.push(...r.problems); continue; }
     if (seen.has(r.hash)) continue;
     seen.add(r.hash);
-    if (r.revision === floor && floorHash && r.hash !== floorHash) {
-      return { ok: false, conflict: true, problems: [`two different files both say they are revision ${r.revision}, and the co-signer key signed both. Refusing to choose: ask the Crowdlock's co-signer`] };
-    }
-    if (r.revision >= floor) good.push({ ...r, bundle: b });
+    good.push({ ...r, bundle: b });
   }
   if (!good.length) return { ok: false, problems: problems.length ? problems : ["no signed copy of this Crowdlock's file was found"] };
-  const top = Math.max(...good.map((g) => g.revision));
-  const tops = good.filter((g) => g.revision === top);
+  const signer = speaksNow(good, start, linked ? String(linked).toLowerCase() : null);
+  if (!signer) {
+    return { ok: false, conflict: true, problems: ["an old co-signer key of this Crowdlock handed it to two different keys, so one of them is a fake. Nothing is chosen for you: ask whoever runs it for its newest link, from somewhere you trust, and open that"] };
+  }
+  const real = good.filter((g) => g.signer === signer && g.revision >= floor);
+  if (!real.length) return { ok: false, problems: ["no copy signed by this Crowdlock's newest co-signer key was found"] };
+  // Two with one number: refused, until a higher number settles it.
+  const top = Math.max(...real.map((g) => g.revision));
+  const tops = real.filter((g) => g.revision === top);
   if (tops.length > 1) {
-    return { ok: false, conflict: true, problems: [`two different files both say they are revision ${top}, and the co-signer key signed both. Refusing to choose: ask the Crowdlock's co-signer`] };
+    return { ok: false, conflict: true, problems: [`two different files both say they are revision ${top}, and the co-signer key signed both. Refusing to choose: ask the Crowdlock's co-signer to sign its rules once more`] };
   }
   return { ok: true, chosen: tops[0], newer: tops[0].hash !== floorHash };
 }

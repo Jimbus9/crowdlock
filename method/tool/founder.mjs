@@ -8,9 +8,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { address as baddress } from "bitcoinjs-lib";
 import { rulesWithCosignerKey, rulesWithDeclarationVersion, destinationsOf, lineChanges } from "../../app/src/crowdlocks.mjs";
-import { rulesWithDestination, versionProblem, pileOf } from "../../app/src/cosigning.mjs";
+import { rulesWithDestination, versionProblem, pileOf, cancelPlan } from "../../app/src/cosigning.mjs";
 import { accountFromWords, approveDestination, buildStamp, cosignerKeyFromWords, isPublicKey, keyFromXpub, newCosignerWords, signNoticeWith, NETWORKS } from "../../app/src/wallet/core.mjs";
-import { nextDestination, noticeStatement, phaseOf, stampScript } from "../js/proposals.mjs";
+import { cancellationOf, nextDestination, noticeStatement, phaseOf, stampScript } from "../js/proposals.mjs";
 import { canonicalise, declarationHash } from "../js/crowdlock.mjs";
 import { signerOf } from "../js/rulebook.mjs";
 import { postCommitment } from "../../app/src/relays.mjs";
@@ -69,6 +69,31 @@ export async function destination(t, link, _more, options) {
   { words, before: async () => { await chain.broadcast(stamp.hex); t.say(`Stamped: ${stamp.txid}`); } });
 }
 
+export async function cancel(t, link, _more, options) {
+  const { c } = await t.open(link);
+  const f = c.crowdlock, network = f.network, chain = t.chainFor(network, options), big = options.node === null ? null : await t.bigOf(c, options);
+  const open = c.proposals.filter((p) => ["gathering", "settling"].includes(phaseOf(p)) && !cancellationOf(p, c.destinations));
+  if (!open.length) throw new t.Stop("No purchase is open, so there is nothing to cancel.");
+  const p = open.length === 1 ? open[0] : await t.choose(open, (x) => x.title, "Which number?");
+  t.say(`Checking that nothing has been sent for ${p.title}…`);
+  const r = await cancelPlan({ loaded: c, proposal: p, chain, pileFor: (x) => (big ? big.pile(c, x) : pileOf({ loaded: c, proposal: x, chain, network })) });
+  if (r.problem) throw new t.Stop(r.problem);
+  t.say(`\nThis stops: ${r.titles.join(", ")}\nIt takes the seller's address off the list a purchase may pay, for good, and tells every member you will not send their commitments. It can't undo the signatures they gave: their bitcoin stays in their own locks and comes home on its date.`);
+  const words = await t.wordsFor([signerOf(f)]);
+  const approved = approveDestination({ words, crowdlock: f, entry: r.entry });
+  rulesWithDestination(f, approved);
+  let stamp = null;
+  if (r.stamp) {
+    t.say("\nThis address has been paid before, so the cancellation is stamped on the chain to date it: a small payment from a wallet back to itself.");
+    const account = accountFromWords(await t.wordsFor(null, "The backup words of a wallet with a little bitcoin in it, to pay the fee"), network);
+    stamp = await buildStamp({ account, chain, script: stampScript(approved), feeRate: await chain.feeRate() });
+  }
+  await t.signInto(c, (prev) => rulesWithDestination(prev, { ...approved, ...(stamp ? { stamp: stamp.txid } : {}) }), () => t.say(
+    `\nCancelling ${r.titles.join(", ")}. It can't be undone.${stamp ? `\nThe stamp's network fee: ${t.btc(stamp.fee)}` : ""}`),
+  { words, before: async () => { if (stamp) { await chain.broadcast(stamp.hex); t.say(`Stamped: ${stamp.txid}`); } } });
+  for (const x of big ? c.proposals.filter((x) => r.titles.includes(x.title)) : []) big.forget(x);
+}
+
 export async function version(t, link, [path]) {
   const { c } = await t.open(link);
   const current = c.versions[c.versions.length - 1];
@@ -90,11 +115,11 @@ export async function dead(t, link, _more, options) {
     if (!["settling", "over"].includes(phaseOf(p))) continue;
     const pile = big ? await big.pile(c, p) : await pileOf({ loaded: c, proposal: p, chain, network });
     if (pile.unreadable || pile.uncertain) { t.say(`  ${p.title}: couldn't be checked in full just now, so it is left out.`); continue; }
-    if (!pile.notice && pile.sats + pile.paid + pile.sent < p.target.sats) short.push({ p, pile });
+    if (!pile.notice && !pile.cancelled && pile.sats + pile.paid + pile.sent < p.target_sats) short.push({ p, pile });
   }
   if (!short.length) throw new t.Stop("No proposal has closed short of its target without a notice, so there is nothing to declare dead.");
   const { p, pile } = short.length === 1 ? short[0] : await t.choose(short, (x) => x.p.title, "Which number?");
-  t.say(`\n${p.title}\n  Committed: ${t.btc(pile.sats + pile.paid + pile.sent)} of ${t.btc(p.target.sats)}\n\nNothing has to happen: without the co-signer no commitment can move. A notice tells every member so, and promises you will complete none of them.`);
+  t.say(`\n${p.title}\n  Committed: ${t.btc(pile.sats + pile.paid + pile.sent)} of ${t.btc(p.target_sats)}\n\nNothing has to happen: without the co-signer no commitment can move. A notice tells every member so, and promises you will complete none of them.`);
   await t.yes("Sign the notice and post it? It can't be taken back.");
   const words = await t.wordsFor([signerOf(c.crowdlock)]);
   const notice = signNoticeWith({ words, crowdlock: c.crowdlock, statement: noticeStatement(p.hash), network });

@@ -61,15 +61,13 @@ who is allowed to ask.</p>
 <thead><tr><th>Field</th><th></th></tr></thead>
 <tbody>
 <tr><td><code>destination</code></td><td>A single address, which <strong>must</strong> already be on the published destinations list — see the destinations format</td></tr>
-<tr><td><code>requires</code></td><td>The amount needed, in the seller&#39;s own currency, and what it buys</td></tr>
-<tr><td><code>currency</code></td><td>Which currency <code>requires</code> is in — an ISO 4217 three-letter code, in capitals</td></tr>
-<tr><td><code>target</code></td><td>The equivalent in bitcoin, at a stated rate and moment</td></tr>
+<tr><td><code>target_sats</code></td><td>The amount needed, in sats</td></tr>
 <tr><td><code>opens</code> / <code>closes</code></td><td>The gathering window. <code>closes</code> is a deadline, not a duration</td></tr>
 <tr><td><code>settles_by</code></td><td>The last date on which any commitment to this proposal may be completed</td></tr>
 </tbody></table></div>
-<p><code>requires</code> is the binding figure, because it is a price quoted by somebody else.
-<code>target</code> is an indicative running goal and is restated as the bitcoin price
-moves.</p>
+<p><strong>Bitcoin only</strong> (decided 31 December 2026). A proposal has no price in any other
+currency. If the seller wants one, whoever agrees the deal works out the target in
+bitcoin, with a margin, and may give the seller&#39;s own price in the text.</p>
 <h2 id="the-canonical-proposal-document">The canonical proposal document</h2>
 <p>Every commitment names its proposal by hash, and a commitment whose named hash
 does not match is refused. For a long time that check rested on nothing: the
@@ -81,7 +79,7 @@ commitments.</p>
 <p>So the bytes are fixed. Same shape as a destination entry, and for the same
 reasons — readable by eye, and beginning with this instance&#39;s declaration hash
 so a proposal cannot be replayed into another Crowdlock:</p>
-<pre><code>&lt;instance&gt;|proposal|&lt;destination&gt;|&lt;requires&gt;|&lt;currency&gt;|&lt;document&gt;|&lt;opens&gt;|&lt;closes&gt;|&lt;settles_by&gt;
+<pre><code>&lt;instance&gt;|proposal|&lt;destination&gt;|&lt;target_sats&gt;|&lt;document&gt;|&lt;opens&gt;|&lt;closes&gt;|&lt;settles_by&gt;
 </code></pre>
 <p>SHA-256 of that line, UTF-8, NFC normalised, no trailing newline. Built by
 <code>proposalLine</code> and <code>proposalHash</code> in <code>method/lock/commitment.mjs</code>.</p>
@@ -92,91 +90,62 @@ so a proposal cannot be replayed into another Crowdlock:</p>
 <p>A version-1 proposal&#39;s line has nothing added, so every line written before
 versions existed keeps its hash. That is still one line per proposal, not an
 optional field: the version decides which it is. The version belongs in the
-line because, like the price, it is fixed the moment the proposal is written.
+line because, like the target, it is fixed the moment the proposal is written.
 <strong>Only a member who has signed that version may commit to it</strong> (registration
 format, &quot;Versioning&quot;); a commitment from anyone else is refused.</p>
 <p><strong>The fields are fixed in number and order, and &quot;at a minimum&quot; cannot survive
 here.</strong> An optional field is a second possible document, and a second possible
 document is a second possible hash. Anything further a proposal wishes to say
-belongs in its prose, which is referenced by <code>document</code> — the SHA-256 of that
-prose — and so is bound into the hash without having to be squeezed into a
-line.</p>
-<p><strong><code>requires</code> is a whole number of the currency&#39;s minor units</strong> — pence for
-GBP, cents for USD and EUR, whole yen for JPY, which has none, thousandths for
-KWD — because floating-point money does not hash reliably. <strong><code>currency</code> is an
-ISO 4217 three-letter code in capitals.</strong> It is refused in lower case rather
-than quietly corrected: silently rewriting what the proposal&#39;s author wrote
-would mean the document they published and the line we hashed were not the
-same bytes, which is the one thing this section exists to prevent.</p>
-<p><strong>The currency field was added on 2 November 2026, and until then this line
-had none.</strong> The amount was simply &quot;pence&quot;, which made a document that
-describes a general mechanism into a British one: a Crowdlock run by
-supporters anywhere else could not state what their purchase cost. No
-proposal had been written anywhere, by anyone, so the change cost nothing;
-after the first one existed it would have invalidated every commitment
-already signed. The rule it illustrates is worth more than the fix —
-<strong>anything in these documents that assumes one country is a defect, and the
-cheapest moment to find it is before anybody has used it.</strong></p>
-<p>Note which way this cuts, because it looks at first like a contradiction of
-the paragraph below. A currency belongs in the hash for the same reason the
-price does: <strong>once the proposal is written, it never moves.</strong> The thing that
-is kept out is the thing that changes.</p>
-<p><strong><code>target</code> is deliberately absent.</strong> It moves with the bitcoin price, and a
-proposal whose hash changed every time bitcoin moved would invalidate every
-commitment gathered up to that moment. That is precisely the failure that sank
-the assurance-contract designs, and it is not being reintroduced through the
-back door of a hash.</p>
+belongs in its text, which is referenced by <code>document</code> — the SHA-256 of the
+title, an empty line and the text — and so is bound into the hash without having to
+be squeezed into a line. The title is one line.</p>
+<p><strong><code>target_sats</code> is a whole number of sats, more than none.</strong> It is in the hash, so
+<strong>once a proposal is published its target can&#39;t be changed by anybody</strong>. If the
+bitcoin price moves so far that the target is no longer enough, the co-signer doesn&#39;t
+complete it, and a new proposal is published.</p>
+<p><strong>Until 31 December 2026</strong> the line held a price in the seller&#39;s currency, and a target
+in sats sat outside the hash, restated as the bitcoin price moved. That left the one
+number that decides &quot;the target is met&quot; open to whoever could write the file, and
+needed a rate everybody had to trust. Only test Crowdlocks had published a proposal.
+A list in that first format (<code>crowdlock-proposals/1</code>) is passed over, as if it
+were empty, and the next proposal starts a new one.</p>
 <p>A proposal whose window closes before it opens, or which settles before it
 closes, is refused at construction rather than published and discovered later.</p>
-<p><strong><code>requires</code> is written with a margin.</strong> Some commitments will not settle — a
+<p><strong>The target is written with a margin.</strong> Some commitments will not settle — a
 lapsed lock taken home, a supporter who moved their coins, a transaction that
-cannot be confirmed in time. The margin is built into the figure when the
+cannot be confirmed in time — and if the seller is owed another currency, bitcoin may
+fall before the purchase settles. The margin is built into the figure when the
 proposal is written rather than handled by a further round of gathering.</p>
-<p><strong>This is not a breach of the counting rule.</strong> That document forbids publishing a
-currency figure as authoritative <em>about the fund</em>. A seller&#39;s price is not a
-description of the fund; it is a bill. The distinction matters: our own size is
-measured in bitcoin because a price source must not sit inside it, while
-somebody else&#39;s invoice is denominated in whatever they asked for.</p>
-<p>Because every commitment is an independent transaction, a moving price
-invalidates nothing. If bitcoin falls, more commitments are needed and the
-existing ones still stand. This is the single largest advantage over the
-assurance-contract designs considered and rejected, where a price movement
-destroyed every signature gathered so far.</p>
 <h2 id="publishing-a-proposal">Publishing a proposal</h2>
 <p>A Crowdlock publishes its proposals in one file, named in its Crowdlock file as
 <code>register.proposals</code> (for example <code>proposals.json</code>). The file is append-only: a
-proposal is never edited once listed, except that its <code>target</code> is restated as
-the price moves.</p>
+proposal is never edited once listed.</p>
 <pre><code class="language-json">{
-  &quot;format&quot;: &quot;crowdlock-proposals/1&quot;,
+  &quot;format&quot;: &quot;crowdlock-proposals/2&quot;,
   &quot;instance&quot;: &quot;&lt;the declaration&#39;s SHA-256&gt;&quot;,
   &quot;proposals&quot;: [
     {
       &quot;title&quot;: &quot;A short name&quot;,
       &quot;text&quot;: &quot;The proposal in full: what is being bought, from whom, and why.&quot;,
       &quot;destination&quot;: &quot;&lt;an address on the destinations list&gt;&quot;,
-      &quot;requires&quot;: 12345,
-      &quot;currency&quot;: &quot;GBP&quot;,
+      &quot;target_sats&quot;: 250000,
       &quot;opens&quot;: &quot;2026-12-01T00:00:00Z&quot;,
       &quot;closes&quot;: &quot;2026-12-29T00:00:00Z&quot;,
       &quot;settles_by&quot;: &quot;2027-01-12T00:00:00Z&quot;,
-      &quot;hash&quot;: &quot;&lt;the proposal&#39;s hash&gt;&quot;,
-      &quot;target&quot;: { &quot;sats&quot;: 250000, &quot;rate&quot;: &quot;1 BTC = 66000.00 GBP&quot;, &quot;at&quot;: &quot;2026-11-30T12:00:00Z&quot; }
+      &quot;hash&quot;: &quot;&lt;the proposal&#39;s hash&gt;&quot;
     }
   ]
 }
 </code></pre>
 <ul>
-<li><code>document</code>, in the canonical line, is the SHA-256 of <code>text</code> (UTF-8, after
-NFC), so the prose cannot be changed without changing the hash.</li>
+<li><code>document</code>, in the canonical line, is the SHA-256 of <code>title</code>, two newlines and
+<code>text</code> (UTF-8, after NFC), so neither can be changed without changing the hash.</li>
 <li><code>hash</code> is the SHA-256 of the canonical line built from these fields and
 <code>instance</code>. A reader recomputes it and refuses a proposal whose hash does not
 match its own fields and text.</li>
 <li>Times are UTC, written as above. <code>closes</code> is at most the Crowdlock&#39;s
 <code>gathering_window_max_days</code> after <code>opens</code>, and <code>settles_by</code> at most its
 <code>settlement_window_max_days</code> after <code>closes</code>.</li>
-<li><code>target</code> is not hashed. It gives whole sats, the rate used, in words, and when
-it was worked out.</li>
 </ul>
 <p>The reference checker is <code>method/js/proposals.mjs</code>, which also runs in a
 browser and on a phone; its hash is held byte for byte to
@@ -191,7 +160,7 @@ something with a short deadline may set less; what the method fixes is the
 order and the rules, not the lengths. (Until 10 November 2026 this document
 stated four and two weeks as if they were the method&#39;s own.)</p>
 <h3 id="why-it-is-two-phases-and-not-one">Why it is two phases and not one</h3>
-<p>Settlement cannot begin until <code>requires</code> is met. A co-signer completing
+<p>Settlement cannot begin until the target is met. A co-signer completing
 commitments as they arrived would be sending money to the destination for a
 purchase that might never be funded — and the destination is not ours to reverse.
 The threshold forces the order: all of the gathering, then any of the settling.</p>
@@ -202,17 +171,16 @@ single combined date would leave it ambiguous who was late, and would let the
 settlement runway be squeezed to nothing by a proposal funded the day before.</p>
 <h3 id="gathering-closes-as-soon-as-the-target-is-met">Gathering closes as soon as the target is met</h3>
 <p><code>closes</code> is the <em>last</em> date, not a duration to be served out. The moment
-<code>requires</code> is met, gathering ends and settlement begins. A proposal funded on day
+the target is met, gathering ends and settlement begins. A proposal funded on day
 three does not hold anybody for another twenty-five days.</p>
 <p><strong>Commitments past the target are a reserve</strong> (decided 18 November 2026).
 Commitments are still taken until <code>closes</code>, but the co-signer completes them in
 the order they were submitted and stops once the target is met; the last one
 may tip it slightly over, since a commitment can&#39;t be split. One further back is
-used only if the target has been restated upward as the price fell, or one
-ahead of it no longer passes its check. A commitment that isn&#39;t used is never
+used only if one ahead of it no longer passes its check or can&#39;t be sent. A commitment that isn&#39;t used is never
 completed, and its owner&#39;s bitcoin stays in the lock as before. Committing
-earns no share of anything: it is money towards the price, and the seller is
-paid the price, not whatever happened to be committed.</p>
+earns no share of anything: it is money towards the target, and the seller is
+paid the target, not whatever happened to be committed.</p>
 <p><strong>Why four weeks to gather is recommended.</strong> Signing does not touch the
 blockchain, so nothing about the network constrains gathering. What constrains it
 is people: a global support includes supporters who look at this once a
@@ -265,7 +233,7 @@ the only situation in which anybody would need it. It would also have obliged th
 co-signer to run as a continuous service answering requests at any hour, which is
 a far larger security liability than the problem it solved.</p>
 <h2 id="settlement">Settlement</h2>
-<p>When <code>requires</code> is met, and not before:</p>
+<p>When the target is met, and not before:</p>
 <ol>
 <li>The co-signer verifies the destination against the published list and that
 the target is met. <strong>One judgement for the whole proposal</strong>, not one per
@@ -289,8 +257,10 @@ the command-line tool and the co-signer&#39;s own Bitcoin node
 <code>running-your-own.md</code>, &quot;A large purchase&quot;). It applies the same checks to every
 commitment. It signs them all, keeps the signed payments on that computer, and
 hands them to the node a minute&#39;s worth at a time, spread over half the settling
-time left unless told otherwise. If network fees rise above what some pay, it
-waits for them to fall. If it stops, it carries on from the payments it kept,
+time left unless told otherwise. If network fees rise above what any of those
+left pays, <strong>all of it waits</strong> for them to fall: sending only those that pay enough could
+leave the purchase part paid. Before carrying on after a stop it reads the rules
+again, and sends nothing for a purchase that has been cancelled or declared dead. If it stops, it carries on from the payments it kept,
 without the co-signer&#39;s words. A signed payment can only pay the seller, so a
 copy of that file is no danger to anybody. It doesn&#39;t post each completed payment
 to the relays: step 3 is for small purchases, and here the chain is the record.</p>
@@ -303,7 +273,7 @@ bidding against itself and pushing the fee rate up for everybody, including us.<
 treats pacing as part of settlement rather than an optimisation.</p>
 <h3 id="oversubscription">Oversubscription</h3>
 <p>More may be committed than is needed. Commitments are settled <strong>in submission
-order</strong> until <code>requires</code> is met, and then no further.</p>
+order</strong> until the target is met, and then no further.</p>
 <p>Unsettled commitments are harmless: those coins never moved.</p>
 <p>Nothing proves when each commitment arrived: the time on a relay post is
 whatever its poster says. So <strong>the co-signer is the judge of the order</strong>
@@ -335,22 +305,6 @@ commitment whose lock names a key there are no words for is left out of the sum
 and the reserve used in its place. If what is left falls short of the target,
 nothing is completed. Completing the ones that can be and skipping the rest would send
 members&#39; money to a purchase that stays short.</p>
-<h3 id="the-target-is-outside-the-hash-so-it-is-watched">The target is outside the hash, so it is watched</h3>
-<p><code>target</code> is restated as the price moves and is deliberately not in a
-proposal&#39;s hash. That leaves it a number whoever can write the proposals file
-can change, and it decides whether a reader says &quot;the target is met&quot;. A reader
-therefore remembers the highest target it has seen for each proposal, and
-pauses committing and co-signing, with a warning, when a target falls to less
-than half of it. This catches a target cut to a fraction; it does not replace
-looking at the price.</p>
-<p><strong>A target must be what <code>requires</code> comes to at the rate it states</strong>, within
-1% for rounding: <code>rate</code> reads exactly <code>1 BTC = &lt;price&gt; &lt;currency&gt;</code>, with the
-proposal&#39;s own currency, and <code>sats</code> is <code>requires</code> (in minor units) divided by
-that price. A proposal file that breaks this is refused. Cutting a target
-therefore means stating a price anyone can compare with the market, not quietly
-changing one number (decided 18 November 2026). Whoever writes the proposals
-file still restates it; a reader that wants more than this checks the stated
-price against the market itself.</p>
 <h2 id="fees">Fees</h2>
 <p>The fee is fixed by the owner&#39;s signature and cannot be changed afterwards
 without signing again.</p>
@@ -375,7 +329,7 @@ large rescue is itself many small ones.</li>
 confirms when the market calms.</li>
 </ul>
 <h2 id="failure">Failure</h2>
-<p>If <code>requires</code> is not met by <code>closes</code>, the proposal fails.</p>
+<p>If the target is not met by <code>closes</code>, the proposal fails.</p>
 <p><strong>Failure requires no action by anyone.</strong> The co-signer does not sign, so every
 commitment in the pile stays permanently inert. The default outcome is the safe
 one, which is the correct way round.</p>
@@ -391,6 +345,27 @@ one dead:</p>
 <p>Like the membership and destination statements, <strong>this English is a protocol
 constant</strong>: a verifier rebuilds it byte for byte, so it must never be
 translated. Show a translation beside it; sign the constant.</p>
+<h3 id="cancelling">Cancelling</h3>
+<p>A deal can fall through before anything is paid. <strong>The co-signer cancels a purchase by
+revoking the address it pays</strong> (destinations format, &quot;Revocation&quot;), in a new
+revision of the signed rules. A proposal is cancelled if an entry revoking its
+destination has an <code>added</code> time between its <code>opens</code> and its <code>settles_by</code>.</p>
+<ul>
+<li><strong>Only before anything has been sent.</strong> Software refuses to cancel once one payment
+has gone, or if it can&#39;t tell: stopping then would leave some members having paid
+towards a purchase that can&#39;t happen.</li>
+<li><strong>It stops every open proposal paying that address</strong>, and it is for good. Listing the
+address again doesn&#39;t bring the proposal back. A new one can pay it once
+the new entry has waited its full time.</li>
+<li><strong>It can&#39;t undo a signature.</strong> The commitments stay valid until each lock
+opens, as in &quot;The residual risk&quot; below. A reader says &quot;the co-signer will not send
+this&quot;, never that a commitment was deleted.</li>
+<li>Its commitments stop counting, and new ones are refused.</li>
+<li><strong>A payment sent after it was cancelled is still shown</strong>, beside the cancellation. It is
+evidence the co-signer broke its word.</li>
+</ul>
+<p>This gives the co-signer no new power: it could always decline to sign. It tells
+everybody that it has.</p>
 <h3 id="the-residual-risk-stated">The residual risk, stated</h3>
 <p>A commitment stays technically valid while the coin it spends is unspent. A
 <strong>dishonest</strong> co-signer could therefore complete a commitment belonging to a
@@ -449,8 +424,9 @@ once the proposal has closed: while it is gathering it cannot have failed. A
 reader shows a notice against a pile that reaches its target as contradicted,
 not as a failure. A payment made after a notice still counts as paid, because it
 is evidence the co-signer went back on its word.</p>
-<p>Relays drop posts after about 90 days, so a proposal should gather and settle
-well inside that. The recommended windows come to 42 days.</p>
+<p>Relays drop posts, some after about a month, so readers give back the original posts
+a purchase stands on, to any relay that has lost them, until its settling ends. A proposal
+should still gather and settle within weeks. The recommended windows come to 42 days.</p>
 <h2 id="verifying-a-commitment">Verifying a commitment</h2>
 <p>Anyone, with no permission and no account:</p>
 <ol>

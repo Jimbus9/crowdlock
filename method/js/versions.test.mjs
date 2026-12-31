@@ -124,7 +124,7 @@ check("A register built from the relays takes a re-signature and a new join, on 
 // --- Proposals ----------------------------------------------------------------
 
 const fields = {
-  instance: v1.declaration.sha256, destination: "bc1qexample", requiresMinor: 100000, currency: "GBP",
+  instance: v1.declaration.sha256, destination: "bc1qexample", targetSats: 2000000,
   document: "d".repeat(64), opens: "2027-02-01T00:00:00Z", closes: "2027-02-20T00:00:00Z", settlesBy: "2027-03-01T00:00:00Z",
 };
 check("A version-1 proposal's line is exactly what it always was",
@@ -137,9 +137,8 @@ check("The browser's line and the reference code's agree, for both",
   && proposalLine(fields) === referenceLine(fields));
 
 const prop = (extra) => {
-  const p = { title: "T", text: "Buy it.", destination: fields.destination, requires: 100000, currency: "GBP",
-    opens: fields.opens, closes: fields.closes, settles_by: fields.settlesBy,
-    target: { sats: 2000000, rate: "1 BTC = 50000.00 GBP", at: "2027-02-01T00:00:00Z" }, ...extra };
+  const p = { title: "T", text: "Buy it.", destination: fields.destination, target_sats: 2000000,
+    opens: fields.opens, closes: fields.closes, settles_by: fields.settlesBy, ...extra };
   return { ...p, hash: proposalHash(fieldsOf(p, v1.declaration.sha256)) };
 };
 const pv2 = prop({ declaration_version: 2 });

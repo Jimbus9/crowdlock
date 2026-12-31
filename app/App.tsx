@@ -24,7 +24,7 @@ import { StatusBar } from "expo-status-bar";
 import { takeHome } from "./src/wallet/core.mjs";
 // @ts-ignore — plain module shared with the chain tests
 import { MOVED_ADDRESSES, fileUrlFromOpenLink, connectSignedFiles, signedTargetOf } from "./src/crowdlocks.mjs";
-import { loadFeeSpeed, loadLook, moveSavedRecords, keepOldList, loadSignedFile, saveSignedFile, fingerprintForLink, loadSavedRegister, saveRegisterCopy, lastRepostOf, setLastRepostOf, saveLinkedAnchor, loadLinkedAnchor, loadSeenLocks, loadOwnPosts, keepOwnPost } from "./src/storage";
+import { loadFeeSpeed, loadLook, moveSavedRecords, keepOldList, loadSignedFile, saveSignedFile, fingerprintForLink, loadSavedRegister, saveRegisterCopy, lastRepostOf, setLastRepostOf, saveLinkedAnchor, loadLinkedAnchor, loadNewestLink, loadSeenLocks, loadOwnPosts, keepOwnPost } from "./src/storage";
 import { fetchSignedFiles, fetchRecords, repostRecords, postSignedFile, sendAgain, connectOwnPosts, fetchCounts, fetchPage } from "./src/relays.mjs";
 
 // Signed Crowdlock files: kept on this phone, read from relays (spec/signed-file.md).
@@ -33,7 +33,7 @@ connectSignedFiles({
   records: fetchRecords, repost: repostRecords, postFile: postSignedFile, sendAgain, keepOwnPost, counts: fetchCounts, page: fetchPage,
   loadRegister: loadSavedRegister, saveRegister: saveRegisterCopy,
   lastRepost: lastRepostOf, setLastRepost: setLastRepostOf,
-  loadAnchor: loadLinkedAnchor, seenLocks: loadSeenLocks,
+  loadAnchor: loadLinkedAnchor, loadNewestLink, seenLocks: loadSeenLocks,
 });
 connectOwnPosts(loadOwnPosts);
 

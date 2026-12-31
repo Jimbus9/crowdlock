@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 // @ts-ignore — plain module shared with the chain tests
 import { waitingBalance, lockState, xpubForKey } from "../wallet/core.mjs";
-import { phaseOf } from "../../../method/js/proposals.mjs";
+import { cancellationOf, phaseOf } from "../../../method/js/proposals.mjs";
 // @ts-ignore — plain module shared with the chain tests
 import {
   loadCrowdlock, membershipOf, locksOnRegister, newestCosigner, keyChanges, newVersionToSign, rulesOf, rulesChanges,
@@ -101,7 +101,7 @@ function useOverview(account: any): Overview {
         }
       }
       all.push(...mine);
-      const open = (c.proposals ?? []).find((p: any) => phaseOf(p) === "gathering") ?? null;
+      const open = (c.proposals ?? []).find((p: any) => phaseOf(p) === "gathering" && !cancellationOf(p, c.destinations)) ?? null;
       forStep.push({
         url: c.url, name: c.crowdlock.name, member, minimum: BigInt(c.crowdlock.minimum_counted_lock_sats),
         canLock: !!cosigner && !changed && !(account.kind === "ledger" && !xpubForKey(c.crowdlock, cosigner)),
@@ -354,7 +354,7 @@ const WORDS_MEAN: [string, string][] = [
   ["Lock (timelock)", "Bitcoin that can't be moved until a date you chose. It stays in an address only you can open."],
   ["The register", "A Crowdlock's public list of who has signed and what is locked. Anyone can check it."],
   ["Fingerprint", "A short code made from exact words. Change one word and the code changes, so it proves a text is the real one."],
-  ["Co-signer", "The second signature a purchase needs. A co-signer can't take or keep anyone's money: only complete what members signed for, or refuse."],
+  ["Co-signer", "The second signature a purchase needs. A co-signer can't take or keep anyone's money: only complete what members signed for, or refuse. If the co-signer or the founder disappears, no purchase can be completed and the rules can't change, but every lock still comes home on its date."],
   ["xpub", "The long form of a public key. A Ledger needs it before it will lock."],
   ["Proposal", "A purchase put to a Crowdlock: what, from whom, for how much, by when."],
   ["Test network", "A practice copy of bitcoin. Its coins are worthless."],

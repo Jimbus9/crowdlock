@@ -6,11 +6,11 @@
 // home need the wallet's words here, because an ordinary wallet doesn't know
 // how to open a lock. (A Ledger does both in the app.)
 
-import { cosignersInLink, cosignersOf, membershipOf, mayCommitTo, newestCosigner, locksOnRegister, rulesOf, rulesChanges, rulesKept, signedTargetOf } from "../../app/src/crowdlocks.mjs";
+import { cosignersInLink, cosignersOf, membershipOf, mayCommitTo, newestCosigner, locksOnRegister, rulesOf, rulesChanges, signedTargetOf } from "../../app/src/crowdlocks.mjs";
 import { coinsToCommit, parseBtc } from "../../app/src/cosigning.mjs";
 import { accountFromWords, buildCommitment, buildLock, checkCommitment, findOwnLocks, homeCost, lockFor, lockState, signStatement, signedLockRecord, takeHome, waitingBalance } from "../../app/src/wallet/core.mjs";
 import { postCommitment, postToRelays } from "../../app/src/relays.mjs";
-import { phaseOf, proposalVersion } from "../js/proposals.mjs";
+import { cancellationOf, phaseOf, proposalVersion } from "../js/proposals.mjs";
 import { currentVersion, hasSigned } from "../js/crowdlock.mjs";
 import { hrpFor, lockAddress, lockLine } from "../js/lockrecord.mjs";
 import { lockDate, planLock } from "../js/lockplan.mjs";
@@ -123,13 +123,13 @@ function ownLocks(t, account, network) {
 export async function commit(t, link, _more, options) {
   const { c, load } = await t.open(link);
   const f = c.crowdlock, fp = f.declaration.sha256, network = f.network, chain = t.chainFor(network, options);
-  const open = c.proposals.filter((p) => phaseOf(p) === "gathering");
+  const open = c.proposals.filter((p) => phaseOf(p) === "gathering" && !cancellationOf(p, c.destinations));
   if (!open.length) throw new t.Stop("No proposal is gathering commitments just now.");
   // Who approves where money may go, as this computer last saw it.
   const seen = t.store().rules?.[fp] ?? null, moved = rulesChanges(seen, rulesOf(c));
   if (moved.changed) await t.yes(`\nIts rules have changed since this computer last looked:\n${moved.notes.map((n) => `  ${n}`).join("\n")}\nAsk its founder why before going on. Go on?`);
-  t.keep((s) => { (s.rules ??= {})[fp] = rulesKept(seen, rulesOf(c)); });
-  const p = await t.choose(open, (x) => `${x.title}: ${t.btc(x.target.sats)}, gathering until ${t.day(x.closes)}`, "\nWhich number?");
+  t.keep((s) => { (s.rules ??= {})[fp] = rulesOf(c); });
+  const p = await t.choose(open, (x) => `${x.title}: ${t.btc(x.target_sats)}, gathering until ${t.day(x.closes)}`, "\nWhich number?");
   const account = accountFromWords(await t.wordsFor(null, HOW), network), me = membershipOf(c.register, account.address);
   if (!me) throw new t.Stop(`This wallet (${account.address}) hasn't joined ${f.name}.`);
   if (!mayCommitTo(c, me, p)) throw new t.Stop(`This proposal was published under version ${proposalVersion(p, f)} of the declaration, which this wallet hasn't signed. Run "join" to sign it.`);

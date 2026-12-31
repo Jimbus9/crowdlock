@@ -97,6 +97,29 @@ check("Junk and fakes beside the real one are ignored", junk.ok && junk.chosen.r
 const none = chooseFile([await bundleOf(fileWith([thief], 99), thief)], { anchor: a.pub });
 check("Only fakes found: nothing is chosen", !none.ok);
 
+const higher = await bundleOf(fileWith([a, b], 3), b, [h_ab]);
+const healed = chooseFile([twin, higher], { anchor: a.pub, current: b2 });
+check("…until a higher revision settles it, on a phone holding one of them too", healed.ok && healed.chosen.revision === 3 && chooseFile([b2, twin, higher], { anchor: a.pub }).ok);
+
+// --- A stolen retired key -------------------------------------------------
+const alone = await bundleOf(fileWith([a], 99), a);           // it just signs on, as if it had never handed over
+const h_at = await handover(a, thief, 2), forked = await bundleOf(fileWith([a, thief], 99), thief, [h_at]);
+const longer = await bundleOf(fileWith([a, thief, c], 100), c, [h_at, await handover(thief, c, 3)]);
+for (const [who, o] of [["an old link", { anchor: a.pub }], ["a phone still on the old rules", { anchor: a.pub, current: b1 }]]) {
+  for (const list of [[b2, alone], [alone, b2]]) { const r = chooseFile(list, o); check(`It signs a higher revision: ignored once the handover is seen, from ${who}`, r.ok && r.chosen.signer === b.pub && r.chosen.revision === 2); }
+  const r = chooseFile([b2, forked], o);
+  check(`It hands over to the thief as well: neither is chosen, from ${who}`, !r.ok && r.conflict === true, r.problems?.[0]?.slice(0, 40));
+  const l = chooseFile([forked, b2, longer], { ...o, linked: b.pub });
+  check("…and the newest link settles it", l.ok && l.chosen.signer === b.pub);
+  check("…also a link from before a later handover", (() => { const x = chooseFile([forked, b3, longer], { ...o, linked: b.pub }); return x.ok && x.chosen.signer === c.pub; })());
+  check("…but not a link with the old key, or a key on neither side", [a.pub, newKey().pub].every((k) => !chooseFile([b2, forked], { ...o, linked: k }).ok));
+}
+const safe = chooseFile([alone, forked, longer], { anchor: a.pub, current: b2 });
+check("A phone that has the new rules isn't stopped by any of it", safe.ok && safe.chosen.revision === 2);
+check("Nor is a reader starting from the newest key", chooseFile([alone, forked, b2, longer], { anchor: b.pub }).chosen?.revision === 2);
+check("A link's key never brings in rules by itself", !chooseFile([await bundleOf(fileWith([thief], 5), thief)], { anchor: a.pub, linked: thief.pub }).ok
+  && chooseFile([b2, await bundleOf(fileWith([thief], 5), thief)], { anchor: a.pub, linked: thief.pub }).chosen?.signer === b.pub);
+
 // --- On the relays ------------------------------------------------------
 const ev = { ...fileEventTemplate(b2, 1765000000), id: "x", pubkey: "y", sig: "z" };
 check("A signed file travels as its own kind, tagged with the fingerprint", ev.kind === FILE_KIND && ev.tags.some((t) => t[0] === "x" && t[1] === fp));

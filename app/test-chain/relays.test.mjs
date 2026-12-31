@@ -135,6 +135,14 @@ const files = await fetchSignedFiles(fp, [A, C]);
 const by = Object.fromEntries(files.byRelay.map((r) => [r.url, r]));
 check("Reading them back says which relay holds them, the person's own included", files.length === 1 && by[A].posted.get(JSON.stringify(files[0])) >= now && by[B].complete && by[B].posted.size === 0 && !by[C].complete);
 setMyRelays([]);
+{ // Junk under a Crowdlock's label must not hide its rules from a new phone.
+  const junk = (n) => finalizeEvent({ kind: 3715, created_at: now + 60 + Math.floor(n / 3), tags: [["x", fp], ["t", "crowdlock"]], content: JSON.stringify({ file: { declaration: { sha256: fp } }, n }) }, generateSecretKey());
+  relays[A].events.push(...Array.from({ length: 400 }, (_, n) => junk(n)));
+  const got = await fetchSignedFiles(fp, [A]);
+  check("400 junk posts newer than the real rules don't hide them", got.some((b) => b.signature === "s"), `${got.length} found`);
+  relays = { [A]: relay({ silent: true, events: [...relays[A].events.slice(0, 1)] }) };
+  check("A relay that never says it has finished still gives what it sent", (await fetchSignedFiles(fp, [A], 500)).length === 1);
+}
 
 console.log("-".repeat(80));
 process.exit(failures === 0 ? 0 : 1);

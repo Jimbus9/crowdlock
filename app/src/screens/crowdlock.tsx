@@ -12,7 +12,7 @@ import { DEFAULT_RELAYS } from "../start.mjs";
 // @ts-ignore — plain module shared with the chain tests
 import {
   loadCrowdlock, cosignersOf, cosignersInLink, membershipOf, committedTotal, sampleLocks, COUNTING_RULE_URL, poundsPerBtc, shortBtc, locksOnRegister, newestCosigner, keyChanges,
-  coSignerRecord, nameFor, signedTargetOf, fileUrlFromOpenLink, signedLinksFor, rankFound, matchesSearch, newVersionToSign, versionSignedBy, rulesOf, rulesChanges, rulesKept, locksSeen, markCopies,
+  coSignerRecord, nameFor, signedTargetOf, fileUrlFromOpenLink, signedLinksFor, rankFound, matchesSearch, newVersionToSign, versionSignedBy, rulesOf, rulesChanges, locksSeen, markCopies,
   DEFAULT_RELAYS as RULES_RELAYS, ANCHORS, signedCandidates, originOf, idFor,
 } from "../crowdlocks.mjs";
 // @ts-ignore — plain module
@@ -118,7 +118,7 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
       const rules = rulesOf(loaded);
       const seenRules = await loadSeenRules(url);
       const rch = rulesChanges(seenRules, rules);
-      if (!rch.changed) await saveSeenRules(url, rulesKept(seenRules, rules)).catch(() => {});
+      if (!rch.changed) await saveSeenRules(url, rules).catch(() => {});
       setRuleChange(rch.changed ? rch.notes : null);
       // One after the other, not both at once: each asks the explorer about every
       // lock on the register, and a phone only keeps a few questions open at a time.
@@ -672,7 +672,7 @@ export function FindCrowdlocks({ words, go }: { words: string; go: Go }) {
 
   const open = async (f: Found) => {
     // Opening one found here is like opening its link: this phone follows that key from now on.
-    await saveLinkedAnchor(f.signedBy.fingerprint, f.signedBy.anchor);
+    await saveLinkedAnchor(f.signedBy.fingerprint, f.signedBy.anchor, false);
     const url = nameFor(f.signedBy.fingerprint);
     const added = await loadAddedCrowdlocks();
     if (!added.includes(url)) await saveAddedCrowdlocks([...added, url]);

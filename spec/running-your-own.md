@@ -212,7 +212,7 @@ the last column is the code it calls.
 | Make a co-signer key | `key` | `method/cosigner/generate.mjs`, Sparrow or Electrum | |
 | Start one, change its rules | `start`, `rules` | | `buildCrowdlock` in `app/src/start.mjs`, `rulesWithSettings` in `app/src/crowdlocks.mjs` |
 | Add a destination, a co-signer key, a declaration version | `destination`, `cosigner`, `version` | | The `rulesWith…` functions in `app/src/crowdlocks.mjs`, and `signFileWith` |
-| Publish a proposal, complete it, or declare it dead | `propose`, `complete`, `dead` | | `app/src/cosigning.mjs` |
+| Publish a proposal, complete it, cancel it, or declare it dead | `propose`, `complete`, `cancel`, `dead` | | `app/src/cosigning.mjs` |
 
 ### A large purchase
 
@@ -349,6 +349,24 @@ address exists. So:
 cannot be replaced for locks that already name it: no purchase those locks
 were meant to fund can ever complete, though every one of them still goes home
 on its date. That is the whole case for the paper, twice, in two places.
+
+## If the founder or the co-signer disappears
+
+Tell your members this before they lock.
+
+- **Everybody's bitcoin still comes home on its date.** That needs only the member's own
+  words or Ledger and the Crowdlock's link. It doesn't need the founder, the co-signer, a
+  website or a company.
+- **Nothing can come home sooner.** Opening a lock before its date takes the co-signer.
+- **No purchase can be completed**, and nobody can change the rules, publish a proposal or name a new
+  co-signer key: each needs the co-signer key.
+- The rules, the register and the total can still be read for as long as anybody's phone
+  posts them again to a relay.
+
+So decide now who would take over. Keep the co-signer's words on paper in two places,
+and make sure somebody you trust can find one of them. Whoever holds them can
+co-sign, but can't take anybody's coins alone. If there is nobody, say so to your members, and
+prefer shorter locks.
 
 ## Several Crowdlocks side by side
 

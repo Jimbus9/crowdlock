@@ -15,7 +15,7 @@ import { messageHash, verifyMembership, memberAddressForOwnerKey, canonicalAddre
 // register's own browser-safe code (held to the reference code by its tests).
 import { lockScript as lockScriptOf, lockAddress as lockAddressOf, lockLine } from "../../../method/js/lockrecord.mjs";
 import { countLine, readCount } from "../../../method/js/tally.mjs";
-import { attestationStatement, destinationIsPermitted, approversOf, stampsFor, SETTLE_MARGIN, commitmentEligible } from "../../../method/js/proposals.mjs";
+import { attestationStatement, cancellationOf, destinationIsPermitted, approversOf, stampsFor, SETTLE_MARGIN, commitmentEligible } from "../../../method/js/proposals.mjs";
 import { isCosignerOf } from "../../../method/js/crowdlock.mjs";
 import { fileHash, fileLine, handoverLine, checkSigned, signerOf } from "../../../method/js/rulebook.mjs";
 import { readHistory } from "../../../method/js/release.mjs";
@@ -303,6 +303,7 @@ export async function checkCommitment({ record, crowdlock, proposal, destination
   // Its age is counted from its stamp's block, read from the chain.
   const rules = approversOf(crowdlock, hrp);
   const entries = destinations?.entries ?? [];
+  if (cancellationOf(proposal, destinations)) return fail("the co-signer has cancelled this proposal");
   const stamps = await stampsFor(entries, [out0], (id) => chain.tx(id));
   const permitted = destinationIsPermitted({
     address: out0, entries, opensAt: proposal.opens,
@@ -565,7 +566,7 @@ export async function commitmentsToComplete({ words, records, crowdlock, registe
   const still = [], problems = [];
   let total = alreadyPaid;
   for (const record of records) {
-    if (total >= proposal.target.sats) break;
+    if (total >= proposal.target_sats) break;
     if (!keys.includes(String(record?.lock?.cosigner_pubkey ?? "").toLowerCase())) {
       problems.push("A commitment's lock names a co-signer key these words don't make, so they can't complete it and it isn't counted.");
       continue;
@@ -580,7 +581,7 @@ export async function commitmentsToComplete({ words, records, crowdlock, registe
       if (v.valid) { still.push(record); total += v.committedSats; } else problems.push(`A commitment no longer passes its check: ${v.reason}`);
     } catch (e) { problems.push(String(e?.message ?? e)); }
   }
-  return { ok: total >= proposal.target.sats, still, total, problems };
+  return { ok: total >= proposal.target_sats, still, total, problems };
 }
 
 /**

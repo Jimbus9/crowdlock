@@ -227,6 +227,11 @@ made to be checked (`method/js/tally.mjs`):
 What it can't show a phone: every early release by the co-signer. A phone in a
 Crowdlock this size checks its own locks for those, and says so.
 
+**Saying it is very large doesn't make it so.** Otherwise the co-signer of a small
+Crowdlock could have phones stop adding up for themselves. About once a week a phone
+reads the records as for any other Crowdlock. If at least half the relays could be read
+to the end and they hold fewer than 2,000 members and locks, it ignores the count.
+
 **The co-signer's count decides nothing.** What makes a lock or a commitment count is
 the same, and before a purchase is completed every commitment is checked again.
 

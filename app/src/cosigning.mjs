@@ -10,16 +10,11 @@ import { readPile, planFor } from "../../method/js/pile.mjs";
 import { readHistory } from "../../method/js/release.mjs";
 import { canonicalAddress, memberAddressForOwnerKey } from "../../method/js/verify.mjs";
 import { currentVersion, declarationHash, canonicalise } from "../../method/js/crowdlock.mjs";
-import { proposalHash, fieldsOf, destinationIsPermitted, approversOf, chainIsIntact, approvalIsValid, settleMargin } from "../../method/js/proposals.mjs";
+import { proposalHash, fieldsOf, destinationIsPermitted, approversOf, chainIsIntact, approvalIsValid, settleMargin, nextDestination, cancellationOf, phaseOf } from "../../method/js/proposals.mjs";
 import { hrpFor } from "../../method/js/lockrecord.mjs";
 import { fetchCommitments, postCommitment } from "./relays.mjs";
 import { destinationsOf, rulesWithDestinations, locksOnRegister, lookInCount, registerOf, shortId } from "./crowdlocks.mjs";
 import { NO_RETURNS } from "./start.mjs";
-
-/** How many decimal places a currency is written with. */
-export function minorDigits(currency) {
-  try { return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2; } catch { return 2; }
-}
 
 /** An amount typed in BTC, in sats, or null if it isn't one. */
 export function parseBtc(text) {
@@ -51,31 +46,22 @@ export function usableDestinations(loaded, stamps, now = Date.now()) {
  * It opens now.
  * @returns {{ p?: any, problem?: string, page?: number }}
  */
-export function draftProposal(crowdlock, { title, text, destination, price, currency, target, gatherDays, settleDays }, now = Date.now()) {
-  const cur = String(currency).trim();
+export function draftProposal(crowdlock, { title, text, destination, target, gatherDays, settleDays }, now = Date.now()) {
   if (!title.trim()) return { problem: "Give it a title.", page: 0 };
   if (!text.trim()) return { problem: "Say what is being bought, from whom, and why.", page: 0 };
   if (!destination) return { problem: "Choose a destination.", page: 1 };
-  if (!/^[A-Z]{3}$/.test(cur)) return { problem: "Type the currency's three-letter code, like GBP, EUR or USD.", page: 2 };
-  const digits = minorDigits(cur);
-  const t = String(price).trim().replace(",", ".");
-  if (!new RegExp(`^\\d+(\\.\\d{0,${digits}})?$`).test(t)) return { problem: `Write the price in ${cur}, with at most ${digits} decimal places.`, page: 2 };
-  const [w, f = ""] = t.split(".");
-  const minor = Number(w) * 10 ** digits + Number((f + "0".repeat(digits)).slice(0, digits) || "0");
   const sats = parseBtc(target);
-  if (!sats || sats <= 0n) return { problem: "Give the target in BTC — what the price is in bitcoin today.", page: 2 };
+  if (!sats || sats <= 0n) return { problem: "Give the target in BTC, like 5 or 0.25.", page: 2 };
   const g = Number(gatherDays), st = Number(settleDays);
   if (!Number.isInteger(g) || g < 1 || g > crowdlock.gathering_window_max_days) return { problem: `Gathering is 1 to ${crowdlock.gathering_window_max_days} days.`, page: 3 };
   if (!Number.isInteger(st) || st < 0 || st > crowdlock.settlement_window_max_days) return { problem: `Settling is 0 to ${crowdlock.settlement_window_max_days} days.`, page: 3 };
   const opens = isoOf(now), closes = isoOf(Date.parse(opens) + g * 86400000), settles_by = isoOf(Date.parse(closes) + st * 86400000);
-  const p = /** @type {any} */ ({ title: title.trim(), text: text.trim(), destination, requires: minor, currency: cur, opens, closes, settles_by });
+  const p = /** @type {any} */ ({ title: title.trim(), text: text.trim(), destination, target_sats: Number(sats), opens, closes, settles_by });
   // Published under the current version of the declaration; only members who
   // signed it may commit. Version 1 is left unsaid, as it always was.
   const v = currentVersion(crowdlock).version;
   if (v !== crowdlock.declaration.version) p.declaration_version = v;
   try { p.hash = proposalHash(fieldsOf(p, crowdlock.declaration.sha256)); } catch (e) { return { problem: e.message, page: 0 }; }
-  const rate = (minor / 10 ** digits) / (Number(sats) / 1e8);
-  p.target = { sats: Number(sats), rate: `1 BTC = ${rate.toFixed(digits)} ${cur}`, at: opens };
   return { p };
 }
 
@@ -100,7 +86,7 @@ export async function pileOf({ loaded, proposal, chain, network, ownerPubkey = /
   // A commitment from a member who is missing would be left out.
   if (loaded.incomplete) pile.unreadable ??= `the register can't be read whole: ${loaded.incomplete}`;
   // What the network takes today matters only once there is enough to send.
-  const met = pile.sats + pile.paid + pile.sent >= proposal.target.sats;
+  const met = pile.sats + pile.paid + pile.sent >= proposal.target_sats;
   return { ...pile, found, floor: met ? await chain.feeFloor().catch(() => null) : null };
 }
 
@@ -131,7 +117,7 @@ export async function countedPile({ loaded, proposal, chain, network, ownerPubke
   return { ...pile, count: figures.count, sats: figures.sats, sent: figures.sent, sentCount: figures.sentCount, paid: figures.paid, paidCount: figures.paidCount,
     // Nothing is ever completed from this: the list isn't here.
     good: [], refused: [], uncertain: 0, floor: null, unreadable: null,
-    noticeContradicted: !!pile.notice && figures.sats + figures.paid + figures.sent >= proposal.target.sats,
+    noticeContradicted: !!pile.notice && figures.sats + figures.paid + figures.sent >= proposal.target_sats,
     counted: { at: count.at, found: !!e, picked: looked.picked.length, held: looked.picked.filter(passed).length, wrong, unread, mine: own.filter((k) => ids.has(shortId(k.id))).length } };
 }
 
@@ -175,6 +161,33 @@ export function rulesWithDestination(previousFile, entry) {
   const approved = approvalIsValid(entry, rules);
   if (!chained.ok || !approved.ok) throw new Error(`That would break the destinations list: ${[chained.reason, approved.reason].filter(Boolean).join("; ")}`);
   return rulesWithDestinations(previousFile, next);
+}
+
+/**
+ * Cancelling a purchase: withdrawing the address it pays (cancellationOf in
+ * method/js/proposals.mjs). Only while nothing has been sent, or members who
+ * had paid would be left with part of a purchase. It stops every open proposal
+ * paying that address, so each is asked about.
+ *   pileFor  async (proposal) => its pile, from pileOf or our own node
+ * Returns { problem }, or { entry, titles, stamp }: the revocation to approve,
+ * what it cancels, and whether it needs a stamp on the chain. It does if
+ * anything was ever paid there: undated, the revocation would make an earlier
+ * purchase read as an early release.
+ */
+export async function cancelPlan({ loaded, proposal, chain, pileFor, now = Date.now() }) {
+  const same = (a) => canonicalAddress(a) === canonicalAddress(proposal.destination);
+  const list = loaded.destinations ?? destinationsOf(loaded.crowdlock);
+  if (cancellationOf(proposal, list)) return { problem: "This purchase has already been cancelled." };
+  if (phaseOf(proposal, now) === "over") return { problem: "This proposal is over, so there is nothing to cancel." };
+  const open = (loaded.proposals ?? []).filter((p) => same(p.destination) && phaseOf(p, now) !== "over" && !cancellationOf(p, list));
+  for (const p of open) {
+    if (phaseOf(p, now) === "soon") continue;
+    const pile = await pileFor(p);
+    if (pile.sent + pile.paid > 0) return { problem: `Payments for "${p.title}" have already been sent, so it can't be cancelled. Stopping now would leave some members paid and the purchase short.` };
+    if (pile.unreadable || pile.uncertain) return { problem: `Whether anything has been sent for "${p.title}" couldn't be checked just now. Nothing was cancelled. Try again in a few minutes.` };
+  }
+  const { entry } = nextDestination(list, { address: proposal.destination, op: "revoke", now: new Date(now) });
+  return { entry, titles: open.map((p) => p.title), stamp: (await chain.txs(entry.address)).length > 0 };
 }
 
 /** Why this can't be published as the next version of a declaration, or null. `versions`: those there are, as loadCrowdlock gives them. */
@@ -252,11 +265,12 @@ export async function settleProposal({ load, proposal: p, take, keys = /** @type
   } catch (e) { return stop(`Nothing was completed: ${String(e?.message ?? e)}`); }
   const late = () => Date.now() > Date.parse(fp.settles_by);
   if (late()) return stop("Nothing was completed: its settling time has ended.");
+  if (pile.cancelled) return stop("Nothing was completed: this purchase has been cancelled.");
   if (pile.notice) return stop("Nothing was completed: the co-signer's failure notice for it has been published.");
   if (pile.unreadable) return stop(`Nothing was completed: ${pile.unreadable}.`);
   if (pile.uncertain) return stop("Nothing was completed: some commitments or payments couldn't be checked just now. Check again and try once more.");
-  if (pile.floor === null && pile.sats + pile.paid + pile.sent >= fp.target.sats) return stop("Nothing was completed: the lowest fee the network takes today couldn't be read. Try again in a few minutes.");
-  const { settled, ready, low } = planFor(pile, fp.target.sats, { keys });
+  if (pile.floor === null && pile.sats + pile.paid + pile.sent >= fp.target_sats) return stop("Nothing was completed: the lowest fee the network takes today couldn't be read. Try again in a few minutes.");
+  const { settled, ready, low } = planFor(pile, fp.target_sats, { keys });
   // The words now, once, for every signature below: those of each key the
   // confirmed plan needs.
   let words;
@@ -267,10 +281,10 @@ export async function settleProposal({ load, proposal: p, take, keys = /** @type
   try {
     again = await commitmentsToComplete({ words, records: ready.map((g) => g.record), crowdlock: fresh.crowdlock, register: fresh.register, proposal: fp, destinations: fresh.destinations, chain, network, alreadyPaid: settled });
   } catch (e) { again = { ok: false, still: [], total: settled, problems: [String(e?.message ?? e)] }; }
-  if (!again.ok) return stop(`Nothing was completed. Checked again just now, the commitments add up to ${btc(again.total)}, short of the ${btc(fp.target.sats)} target.${low ? ` ${low} more pay${low === 1 ? "s" : ""} a lower fee than the network takes today, so nothing was sent; fees may fall before settling ends.` : ""}${again.problems[0] ? ` ${again.problems[0]}` : ""}`);
+  if (!again.ok) return stop(`Nothing was completed. Checked again just now, the commitments add up to ${btc(again.total)}, short of the ${btc(fp.target_sats)} target.${low ? ` ${low} more pay${low === 1 ? "s" : ""} a lower fee than the network takes today, so nothing was sent; fees may fall before settling ends.` : ""}${again.problems[0] ? ` ${again.problems[0]}` : ""}`);
   // The plan must be the one confirmed: the same commitments, nothing swapped in.
   const confirmed = new Set(take.map((g) => g.record.tx));
-  if (again.still.length !== take.length || again.still.some((r) => !confirmed.has(r.tx)) || fp.target.sats !== p.target.sats || fp.destination !== p.destination) {
+  if (again.still.length !== take.length || again.still.some((r) => !confirmed.has(r.tx))) {
     return stop(`Nothing was completed: what would be completed has changed since you confirmed (now ${again.still.length} commitment${again.still.length === 1 ? "" : "s"}). Look at the new plan and confirm again.`);
   }
   // Every one is completed and sent from here, a batch at a time, stopping at

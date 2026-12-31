@@ -448,25 +448,32 @@ export async function moveSavedRecords(moves: string[][]): Promise<boolean> {
 // after it.
 const SIGNED_FILES = "crowdlock.signedfiles.v1";
 
-async function readSigned(): Promise<{ byFp: Record<string, any>; urls: Record<string, string>; anchors: Record<string, string> }> {
-  try { const x = JSON.parse((await SecureStore.getItemAsync(SIGNED_FILES)) ?? "{}"); return { byFp: x.byFp ?? {}, urls: x.urls ?? {}, anchors: x.anchors ?? {} }; }
-  catch { return { byFp: {}, urls: {}, anchors: {} }; }
+async function readSigned(): Promise<{ byFp: Record<string, any>; urls: Record<string, string>; anchors: Record<string, string>; links: Record<string, string> }> {
+  try { const x = JSON.parse((await SecureStore.getItemAsync(SIGNED_FILES)) ?? "{}"); return { byFp: x.byFp ?? {}, urls: x.urls ?? {}, anchors: x.anchors ?? {}, links: x.links ?? {} }; }
+  catch { return { byFp: {}, urls: {}, anchors: {}, links: {} }; }
 }
 
 /**
  * The co-signer public key a link named for a Crowdlock this phone had never
  * seen: where trust in its rules starts. Never replaced: a later link can't
  * swap in another key, and once a signed file is accepted its signer counts.
+ * The newest link's key is noted beside it, for one thing only: saying which
+ * side is real if an old key has handed the Crowdlock to two (chooseFile).
+ * `link` false: one picked in Find, which nobody vouched for.
  */
-export async function saveLinkedAnchor(fingerprint: string, key: string): Promise<void> {
+export async function saveLinkedAnchor(fingerprint: string, key: string, link = true): Promise<void> {
   const all = await readSigned();
-  if (all.anchors[fingerprint] || all.byFp[fingerprint]) return;
-  all.anchors[fingerprint] = key;
+  if (link) all.links[fingerprint] = key;
+  if (!all.anchors[fingerprint] && !all.byFp[fingerprint]) all.anchors[fingerprint] = key;
   await SecureStore.setItemAsync(SIGNED_FILES, JSON.stringify(all));
 }
 
 export async function loadLinkedAnchor(fingerprint: string): Promise<string | null> {
   return (await readSigned()).anchors[fingerprint] ?? null;
+}
+
+export async function loadNewestLink(fingerprint: string): Promise<string | null> {
+  return (await readSigned()).links[fingerprint] ?? null;
 }
 
 export async function loadSignedFile(fingerprint: string): Promise<any | null> {

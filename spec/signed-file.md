@@ -47,7 +47,9 @@ crowdlock-handover|<network>|<declaration fingerprint>|<old key>|<new key>|<revi
 
 `revision` is the first revision the new key signs. Every bundle carries every handover since the Crowdlock began, so the chain of authority never depends on anybody remembering an old post.
 
-A key that hands over to two different keys has made a fork. Software refuses it and chooses neither.
+**Once a handover is seen, nothing more signed by the old key counts**, whatever its revision. Otherwise somebody who later stole a retired key could sign a higher revision, and phones that had not seen the handover would follow it.
+
+A key that hands over to two different keys has made a fork. Software refuses it and chooses neither, with one exception: a reader who holds a Crowdlock link opened after the fork follows the side that link's key is on. That is the way out of a fork: the real founder gives out a fresh link. A link is only as good as where it came from.
 
 ## Changing any other setting
 
@@ -84,7 +86,9 @@ The reader starts from an **anchor**: a co-signer key they already trust. It may
 
 Of every genuine bundle found, the one with the highest revision is used. Software never goes back to a lower revision than one it has already accepted.
 
-If two different bundles carry the same revision, the key holder signed both. Software refuses both, shows the reader, and does not choose.
+If two different bundles carry the same revision, the key holder signed both. Software refuses both, shows the reader, and does not choose. The key holder puts it right by signing a higher revision, which every reader then takes.
+
+**Read all of it.** Anybody can post under a Crowdlock's label. Software reads back page by page rather than only a relay's newest posts, or junk could hide the real rules.
 
 ## Where it is published
 

@@ -76,7 +76,7 @@ export function buildCrowdlock({ name, about, title, declarationText, network, m
   need(isPublicKey(cosigner), "Paste the co-signer's public key: 66 characters, starting 02 or 03, copied whole.");
   if (real) {
     need(Number.isInteger(minimumSats) && minimumSats >= 10000, "Set a minimum of at least 0.0001 BTC.");
-    need(Number.isInteger(waitDays) && waitDays >= 0 && waitDays <= 365, "Set the waiting period for a new destination as a whole number of days (we recommend 7).");
+    need(Number.isInteger(waitDays) && waitDays >= 1 && waitDays <= 365, "Set the waiting period for a new destination as a whole number of days, at least 1 (we recommend 7).");
   }
   need(Number.isInteger(gatherDays) && gatherDays >= 1 && gatherDays <= 365, "Set the longest a proposal may gather as a whole number of days, at least 1 (we recommend 28).");
   need(Number.isInteger(settleDays) && settleDays >= 1 && settleDays <= 365, "Set the longest settling may take as a whole number of days, at least 1 (we recommend 14).");

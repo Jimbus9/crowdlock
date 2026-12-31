@@ -8,7 +8,7 @@
 // that passed (relays drop posts), what was found in each block, and payments
 // signed and not yet sent. A signed payment can only ever pay the seller.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, createReadStream, openSync, writeSync, closeSync, fsyncSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, createReadStream, openSync, writeSync, closeSync, fsyncSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { join } from "node:path";
 import { pileOf } from "../../app/src/cosigning.mjs";
@@ -20,7 +20,7 @@ import { hrpFor, lockLine } from "../js/lockrecord.mjs";
 import { retiredAt } from "../js/counted.mjs";
 import { signerOf } from "../js/rulebook.mjs";
 import { readHistory } from "../js/release.mjs";
-import { plausibleCommitments, stampsFor, phaseOf } from "../js/proposals.mjs";
+import { plausibleCommitments, stampsFor, phaseOf, noticeIsGenuine } from "../js/proposals.mjs";
 import { newestRevision, committedTotal, shortId } from "../../app/src/crowdlocks.mjs";
 import { pagesOf, newestCount, isLarge, LARGE } from "../js/tally.mjs";
 import { findNode, nodeClient, checkNode, gather, chainFrom, readRecord, stampFrom, sendAll, feeFloor, coinsAt } from "./node.mjs";
@@ -28,6 +28,7 @@ import { startCores, verifyAll, checksOnCores } from "./cores.mjs";
 
 const LEAST_AN_HOUR = 1500;   // payments, when nobody says otherwise
 const MINUTE = 60000;
+const PAUSED = "Network fees have risen above what some of these pay, so all of them are waiting for fees to fall. It looks again every minute, and carries on by itself.";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const lower = (x) => String(x ?? "").trim().toLowerCase();
 const n = (x) => x.toLocaleString("en-GB");
@@ -146,36 +147,60 @@ export async function bigPurchases(t, { crowdlock, options, cores, explorerChain
     return { all, left: all.filter((_, i) => coins[i].result !== null) };
   };
 
-  /** Hand signed payments to the node, a minute's worth at a time. */
-  const send = async (p, all, left) => {
+  /** Payments signed for a purchase that is over or cancelled are of no more use. */
+  const forget = (p) => rmSync(paths(p).payments, { force: true });
+
+  /** Has the co-signer published a failure notice for it, since it closed? */
+  const declaredDead = async (c, p) => {
+    if (phaseOf(p) !== "settling") return false;
+    const hrp = hrpFor(network), { items } = await fetchCommitments(c.crowdlock, p, { members: [memberAddressForOwnerKey(c.crowdlock.cosigner_keys.at(-1), hrp)] });
+    return items.some((x) => x.type === "notice" && noticeIsGenuine(x.notice, { crowdlock: c.crowdlock, hash: p.hash, hrp, addressOf: memberAddressForOwnerKey }).ok);
+  };
+
+  /**
+   * Hand signed payments to the node, a minute's worth at a time. If fees rise
+   * above what any of those left pays, all of it waits: sending only those that
+   * pay enough could leave the purchase part paid.
+   */
+  const send = async (c, p, all, left) => {
     const ends = Date.parse(p.settles_by), late = () => Date.now() > ends;
     const hours = (ends - Date.now()) / 3600000;
     const perHour = options.perHour ?? Math.max(LEAST_AN_HOUR, Math.ceil(left.length / Math.max(hours / 2, 0.1)));
     const batch = Math.max(1, Math.ceil(perHour / 60));
     t.say(`\nSending ${n(left.length)} payment${left.length === 1 ? "" : "s"}, about ${n(batch * 60)} an hour${left.length > batch ? `: about ${howLong(left.length / (batch * 60))}` : ""}. Leave this window and Bitcoin Core open, and stop the computer going to sleep. If it stops part way, run the same command again: it carries on without the co-signer's words, and nothing is paid twice.`);
-    const queue = [...left];
-    let told = 0, complained = null;
+    const queue = [...left], rates = left.map((x) => x.rate).filter(Number.isFinite), lowest = rates.length ? Math.min(...rates) : 0;
+    let told = 0, complained = null, paused = false;
     const tell = (text) => { if (complained !== text) { complained = text; t.say(text); } };
     while (queue.length) {
       if (late()) throw new t.Stop(`Its settling time has ended, so nothing more was sent. ${n(all.length - queue.length)} of ${n(all.length)} payments had gone.`);
-      const now = queue.slice(0, batch);
+      // Paused, only one is tried until it goes.
+      const now = queue.slice(0, paused ? 1 : batch);
       let answers;
-      try { answers = await sendAll(node, now.map((x) => x.hex)); }
+      try {
+        if (await feeFloor(node) > lowest && lowest) { paused = true; tell(PAUSED); await wait(MINUTE); continue; }
+        // After a pause its rules may have changed: it could have been cancelled if nothing had gone.
+        if (paused && queue.length === all.length) {
+          const revision = await newestRevision(c.crowdlock.declaration.sha256);
+          if (revision !== null && revision !== c.signed.revision) throw new t.Stop("Stopped: its rules have changed since these were signed. Nothing was sent. Run this again.");
+        }
+        answers = await sendAll(node, now.map((x) => x.hex));
+      }
       catch (e) {
         if (!e.lost) throw e;
         tell("Bitcoin Core isn't answering. Trying again every minute.");
         await wait(MINUTE); continue;
       }
-      // All of these were offered. Those taken are done. Those paying too little for
-      // now go to the back, so that they don't hold up others that pay enough.
+      // All of these were offered. Those taken are done. Any paying too little for
+      // now stay at the front, and everything waits for them.
       const refused = answers.findIndex((a) => a.refused);
       const again = now.filter((_, i) => answers[i] !== "sent");
-      queue.splice(0, now.length); queue.push(...again);
+      queue.splice(0, now.length, ...again);
       if (refused >= 0) {
         renameSync(paths(p).payments, `${paths(p).payments}.stopped-${Date.now()}`);
         throw new t.Stop(`Stopped: the network refused a payment (${answers[refused].refused}). ${n(all.length - queue.length)} of ${n(all.length)} have been sent. Run this again: it checks everything afresh and uses the reserve in place of any that can't be paid.`);
       }
-      if (again.length) tell("Network fees have risen above what some of these pay. Waiting for them to fall, and trying again every minute. Nothing is lost by waiting.");
+      paused = again.length > 0;
+      if (paused) tell(PAUSED);
       else { complained = null; if (!queue.length || Date.now() - told > 10 * MINUTE) { told = Date.now(); t.say(`  Sent ${n(all.length - queue.length)} of ${n(all.length)}`); } }
       if (queue.length) await wait(MINUTE);
     }
@@ -196,7 +221,7 @@ export async function bigPurchases(t, { crowdlock, options, cores, explorerChain
     const chain = chainFrom(got), complete = await completerFor(words);
     const payments = [];
     for (const [i, record] of records.entries()) {
-      payments.push({ id: commitmentTxid(record), txid: coins[i].txid, vout: coins[i].vout, hex: await complete({ record, chain }) });
+      payments.push({ id: commitmentTxid(record), txid: coins[i].txid, vout: coins[i].vout, rate: take[i].rate, hex: await complete({ record, chain }) });
       if (records.length > 2000 && (i + 1) % 20000 === 0) t.say(`  Signed ${n(i + 1)} of ${n(records.length)}`);
     }
     // Would the network take each one? Asked of all of them before any is sent.
@@ -204,7 +229,7 @@ export async function bigPurchases(t, { crowdlock, options, cores, explorerChain
     const bad = tried.filter((x) => x.error || !x.result?.[0]?.allowed);
     if (bad.length) throw new t.Stop(`Nothing was sent: the network would refuse ${n(bad.length)} of these payments today (${String(bad[0].error?.message ?? bad[0].result?.[0]?.["reject-reason"])}).`);
     writeWhole(paths(p).payments, lines(payments));
-    await send(p, payments, payments);
+    await send(c, p, payments, payments);
   };
 
   /**
@@ -233,7 +258,7 @@ export async function bigPurchases(t, { crowdlock, options, cores, explorerChain
       const root = add(x.keep.map((k) => [memberAddressForOwnerKey(k.record.lock.owner_pubkey, hrp), shortId(k.id), k.sats]));
       result.proposals.push({ hash: p.hash, count: x.count, sats: x.sats, sent: x.sent, sentCount: x.sentCount, paid: x.paid, paidCount: x.paidCount, root });
     }
-    t.say(`\n${c.crowdlock.name}\n  Members: ${n(result.members)}\n  Locked and counted: ${t.btc(result.sats)} in ${n(result.locks)} locks, by ${n(result.lockers)} members${result.proposals.map((r) => { const p = c.proposals.find((x) => x.hash === r.hash); return `\n  ${p.title}: ${t.btc(r.sats + r.sent + r.paid)} of ${t.btc(p.target.sats)}, ${n(r.count + r.sentCount + r.paidCount)} commitments`; }).join("")}`);
+    t.say(`\n${c.crowdlock.name}\n  Members: ${n(result.members)}\n  Locked and counted: ${t.btc(result.sats)} in ${n(result.locks)} locks, by ${n(result.lockers)} members${result.proposals.map((r) => { const p = c.proposals.find((x) => x.hash === r.hash); return `\n  ${p.title}: ${t.btc(r.sats + r.sent + r.paid)} of ${t.btc(p.target_sats)}, ${n(r.count + r.sentCount + r.paidCount)} commitments`; }).join("")}`);
     if (!isLarge(result)) throw new t.Stop(`Phones add this up for themselves, so it needs no count until it has ${n(LARGE)} members or locks. Nothing was posted.`);
     // Pages posted lately are still up, and are the same until what they say changes.
     const file = join(t.folder(), "pages-posted.json"), now = Date.now() / 1000;
@@ -249,7 +274,7 @@ export async function bigPurchases(t, { crowdlock, options, cores, explorerChain
     t.say(`\nPosted. ${r.took} of ${relays.length} relays have it. Run this again whenever the figures should be brought up to date: once a day is plenty.`);
   };
 
-  return { pile, waiting, send, finish, count };
+  return { pile, waiting, forget, declaredDead, send, finish, count };
 }
 
 function howLong(hours) {

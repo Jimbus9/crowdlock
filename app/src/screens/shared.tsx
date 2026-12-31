@@ -7,8 +7,8 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { ComponentRef } from "react";
 import type { TextInputProps } from "react-native";
 // @ts-ignore — plain module shared with the command-line tool
-import { minorDigits, parseBtc } from "../cosigning.mjs";
-export { minorDigits, parseBtc };
+import { parseBtc } from "../cosigning.mjs";
+export { parseBtc };
 // @ts-ignore — plain module shared with the chain tests
 import { accountFromWords, ledgerAccountFrom } from "../wallet/core.mjs";
 import { isLedgerWallet, readLedgerWallet, ledgerUser, ledgerAppFor } from "../ledgerDevice";
@@ -331,11 +331,6 @@ export function lengthLabel(years: number) {
   if (years >= 1) return `${years} year${years === 1 ? "" : "s"}`;
   if (hours >= 24) return `${Math.round(hours / 24)} day${Math.round(hours / 24) === 1 ? "" : "s"} (test)`;
   return `${hours} hour${hours === 1 ? "" : "s"} (test)`;
-}
-
-export function money(minor: number, currency: string) {
-  const d = minorDigits(currency);
-  return `${(minor / 10 ** d).toFixed(d)} ${currency}`;
 }
 
 export const atUtc = (iso: string) => iso.slice(0, 16).replace("T", " ") + " UTC";

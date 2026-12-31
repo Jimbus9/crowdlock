@@ -194,34 +194,39 @@ export function destinationIsPermitted({
   if (!chain.ok) return { permitted: false, reason: `the list itself is broken: ${chain.reason}` };
 
   const mine = entries.filter((e) => canonicalAddress(e.address) === canonicalAddress(address));
-  const added = mine.filter((e) => e.op === "add").pop();
-  if (!added) return { permitted: false, reason: "not on the published destinations list" };
-
-  const revoked = mine.filter((e) => e.op === "revoke" && e.index > added.index).pop();
-  if (revoked) return { permitted: false, reason: `revoked by entry ${revoked.index}` };
-
-  // Approval is checked on the entry that put this address on the list.
-  // A revocation is believed without them: it can only stop a payment, never
-  // allow one, and whoever can write a revocation into the file can stop a
-  // payment in simpler ways.
-  const stamped = stampedAt(added, stamps?.[added.stamp] ?? null);
-  const approved = approvalIsValid(added, { approvers, retired, hrp, at: stamped.at });
-  if (!approved.ok) return { permitted: false, reason: approved.reason };
-  if (!stamped.ok) return { permitted: false, reason: stamped.reason };
-
+  const newest = mine.filter((e) => e.op === "add").pop();
+  if (!newest) return { permitted: false, reason: "not on the published destinations list" };
+  const revoked = mine.filter((e) => e.op === "revoke").pop();
+  if (revoked && revoked.index > newest.index) return { permitted: false, reason: `revoked by entry ${revoked.index}` };
   const opens = Date.parse(opensAt);
-  if (Number.isNaN(opens)) return { permitted: false, reason: "the proposal's opening is not a readable date" };
-
-  const ageDays = (opens - stamped.at * 1000) / 86_400_000;
-  // A miner may set a block's time up to two hours ahead, so a stamp can look
-  // younger than it is, never older. With no waiting period, being in a block
-  // is enough (17 November 2026: a test destination was refused for five
-  // minutes because its block's clock ran fast).
-  if (minimumAgeDays > 0 && !(ageDays >= minimumAgeDays)) {
-    return { permitted: false, reason: `only ${ageDays.toFixed(1)} days old at the proposal's opening, needs ${minimumAgeDays}` };
+  // Any entry since the last revocation will do. Until 31 December 2026 only the
+  // newest was asked about, so listing an address twice restarted its waiting
+  // period and stopped a purchase already gathering.
+  let refused = null;
+  for (const added of mine.filter((e) => e.op === "add" && e.index > (revoked?.index ?? 0))) {
+    const reason = entryProblem(added);
+    if (!reason) return { permitted: true, reason: "" };
+    refused ??= reason;
   }
+  return { permitted: false, reason: refused };
 
-  return { permitted: true, reason: "" };
+  /** Why this entry doesn't permit it, or null. */
+  function entryProblem(added) {
+    // Its age is counted from its stamp's block, which nobody can backdate,
+    // never from a date written into the file. A revocation is believed without
+    // an approval of its own: it can only stop a payment.
+    const stamped = stampedAt(added, stamps?.[added.stamp] ?? null);
+    const approved = approvalIsValid(added, { approvers, retired, hrp, at: stamped.at });
+    if (!approved.ok) return approved.reason;
+    if (!stamped.ok) return stamped.reason;
+    if (Number.isNaN(opens)) return "the proposal's opening is not a readable date";
+    // A miner may set a block's time up to two hours ahead, so a stamp can look
+    // younger than it is, never older. With no waiting period, being in a block
+    // is enough.
+    const ageDays = (opens - stamped.at * 1000) / 86_400_000;
+    if (minimumAgeDays > 0 && !(ageDays >= minimumAgeDays)) return `only ${ageDays.toFixed(1)} days old at the proposal's opening, needs ${minimumAgeDays}`;
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -250,42 +255,17 @@ export function destinationIsPermitted({
  * proposal wants to say belongs in its prose, which is linked by `document`
  * and hashed as part of this line.
  *
- * `requires` is somebody else's invoice, so it is in THEIR money, and the
- * currency is named in the line beside it. It was pence with no currency
- * field until 2 November, which quietly made this a British document: a
- * Crowdlock run anywhere else could not state its own price at all. The
- * currency is an ISO 4217 three-letter code, and the amount is a whole
- * number of that currency's minor units — pence for GBP, cents for USD and
- * EUR, whole yen for JPY (which has none), thousandths for KWD. Integers
- * because floating-point money does not hash reliably.
- *
- * Note which way round that cuts. A currency belongs in the line precisely
- * because it NEVER MOVES once the proposal is written, the same as the
- * price. `target` — the equivalent in satoshis — is indicative and restated
- * as bitcoin moves, so it is NOT in this line. A proposal whose hash changed
- * every time bitcoin moved would invalidate every commitment gathered so
- * far, which is the exact failure that sank the assurance-contract design.
+ * The target is in sats and nothing else: bitcoin is the unit of account, and
+ * a price in some currency would need a rate, which moves. Whoever agrees the
+ * deal with the seller sets it. It is in the line, so it can't be changed once
+ * published. Until 31 December 2026 the line held a price and a currency, and a
+ * target in sats sat outside it, restated as bitcoin moved.
  */
-export function proposalLine({ instance, destination, requiresMinor, currency, document, opens, closes, settlesBy, declarationVersion }) {
-  if (!/^[0-9a-f]{64}$/.test(instance ?? "")) {
-    throw new Error("instance must be a 64-character hex declaration hash");
-  }
-  if (!/^[0-9a-f]{64}$/.test(document ?? "")) {
-    throw new Error("document must be the 64-character hex hash of the proposal's prose");
-  }
-  if (!Number.isInteger(requiresMinor) || requiresMinor <= 0) {
-    throw new Error("requires must be a positive whole number of the currency's minor units");
-  }
-  // Three uppercase letters, and no list of real codes. A hard-coded list
-  // ages into refusing a currency that exists, which is a worse failure than
-  // accepting one that does not — a wrong code is visible to every reader of
-  // the proposal, whereas a refusal would be ours and permanent. Lowercase is
-  // refused rather than quietly upper-cased: silently rewriting the writer's
-  // input would mean the document they published and the line we hashed were
-  // not the same bytes, which is the whole thing this function exists to stop.
-  if (!/^[A-Z]{3}$/.test(currency ?? "")) {
-    throw new Error("currency must be an ISO 4217 three-letter code in capitals, e.g. GBP");
-  }
+export function proposalLine({ instance, destination, targetSats, document, opens, closes, settlesBy, declarationVersion }) {
+  if (!/^[0-9a-f]{64}$/.test(instance ?? "")) throw new Error("instance must be a 64-character hex declaration hash");
+  if (!/^[0-9a-f]{64}$/.test(document ?? "")) throw new Error("document must be the 64-character hex hash of the proposal's title and text");
+  if (!Number.isSafeInteger(targetSats) || targetSats <= 0) throw new Error("the target must be a positive whole number of sats");
+  if (targetSats > 21e14) throw new Error("the target is more bitcoin than there will ever be");
   for (const [name, v] of [["destination", destination], ["opens", opens], ["closes", closes], ["settlesBy", settlesBy]]) {
     if (typeof v !== "string" || !v) throw new Error(`${name} is required`);
     if (/[|\n\r]/.test(v)) throw new Error(`${name} may not contain | or a newline`);
@@ -300,7 +280,7 @@ export function proposalLine({ instance, destination, requiresMinor, currency, d
   }
   const tail = declarationVersion > 1 ? `|v${declarationVersion}` : "";
 
-  return `${instance}|proposal|${destination}|${requiresMinor}|${currency}|${document}|${opens}|${closes}|${settlesBy}${tail}`;
+  return `${instance}|proposal|${destination}|${targetSats}|${document}|${opens}|${closes}|${settlesBy}${tail}`;
 }
 
 /** The hash a commitment names, and the only thing that identifies a proposal. */

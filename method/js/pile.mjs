@@ -18,7 +18,7 @@
 // records naming a member's lock then used up its places, and the member's own
 // commitment was never looked at on any phone, the co-signer's included.
 
-import { noticeIsGenuine, plausibleCommitments, phaseOf } from "./proposals.mjs";
+import { noticeIsGenuine, plausibleCommitments, phaseOf, cancellationOf } from "./proposals.mjs";
 import { memberAddressForOwnerKey } from "./verify.mjs";
 import { hrpFor, listedAt } from "./lockrecord.mjs";
 import { keyWasInUse } from "./counted.mjs";
@@ -50,7 +50,7 @@ export async function readPile({ crowdlock, register, proposal: p, relayItems, s
   const hrp = hrpFor(crowdlock?.network);
   const genuine = (n) => { try { return noticeIsGenuine(n, { crowdlock, hash: p.hash, hrp, addressOf: memberAddressForOwnerKey }).ok === true; } catch { return false; } };
   const { items: found, complete } = await relayItems();
-  const pile = { sent: 0, sentCount: 0, count: 0, sats: 0, mine: [], good: [], completed: 0, refused: [], paid: 0, paidCount: 0, notice: null, uncertain: 0, keep: [], noticeEvent: null,
+  const pile = { sent: 0, sentCount: 0, count: 0, sats: 0, mine: [], good: [], completed: 0, refused: [], paid: 0, paidCount: 0, notice: null, cancelled: cancellationOf(p, crowdlock?.destinations), uncertain: 0, keep: [], noticeEvent: null,
     unreadable: complete ? null : "more has been posted for this proposal than could be read just now" };
 
   const notices = found.filter((x) => x.type === "notice");
@@ -127,7 +127,7 @@ export async function readPile({ crowdlock, register, proposal: p, relayItems, s
   // target is shown for what it is: contradicted.
   const phase = phaseOf(p, now);
   if (pile.notice && (phase === "soon" || phase === "gathering")) pile.notice = null;
-  if (pile.notice && pile.sats + pile.paid + pile.sent >= p.target.sats) pile.noticeContradicted = true;
+  if (pile.notice && pile.sats + pile.paid + pile.sent >= p.target_sats) pile.noticeContradicted = true;
   return pile;
 }
 

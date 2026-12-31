@@ -110,9 +110,9 @@ r = await run(["complete", link, ...words.split(" ")]);
 check("Words put after the command are refused, and it says why", r.code === 1 && /Never put the words after the command/.test(r.out));
 
 // --- Propose -------------------------------------------------------------------
-const typed = ["1", "The freehold", "The whole pub, from its owner.", "1000", "GBP", "0.0170", "10", "5"];
+const typed = ["1", "The freehold", "The whole pub, from its owner.", "0.0170", "10", "5"];
 r = await run(["propose", link], [...typed, "no"]);
-check("A proposal is shown in full, and no means no", r.code === 1 && /Pays: the seller/.test(r.out) && /1000\.00 GBP/.test(r.out) && revision() === 3, r.out.slice(-500));
+check("A proposal is shown in full, and no means no", r.code === 1 && /Pays: the seller/.test(r.out) && /Target: 0\.01700000 BTC/.test(r.out) && revision() === 3, r.out.slice(-500));
 r = await run(["propose", link], [...typed, "yes", words]);
 const p = newest().file.proposals?.proposals?.[0];
 check("Yes signs it into the rules", r.code === 0 && revision() === 4 && p?.title === "The freehold" && p.destination === seller.address, r.out.slice(-400));
@@ -190,7 +190,7 @@ check("With both, the old key hands over and is recorded as retired", r.code ===
 r = await run(["lock", link], [longest, secondWords, "0.004", "yes"]);
 check("A new lock names the new key", r.code === 0 && kinds("lock").at(-1).cosigner_pubkey === next.publicKey, r.out.slice(-300));
 confirm();
-r = await run(["propose", link], ["1", "The garden", "The garden behind the pub.", "500", "GBP", "0.0075", "10", "5", "yes", nextWords]);
+r = await run(["propose", link], ["1", "The garden", "The garden behind the pub.", "0.0075", "10", "5", "yes", nextWords]);
 check("The new key signs a proposal", r.code === 0 && newest().file.proposals.proposals.length === 2, r.out.slice(-400));
 r = await run(["commit", link], ["2", ownerWords, "", "no"]);
 check("A commitment is shown first, and no posts nothing", r.code === 1 && !kinds("commitment").some((x) => x.proposal === newest().file.proposals.proposals[1].hash), r.out.slice(-400));
@@ -243,7 +243,7 @@ r = await run(["dead", link], ["yes", nextWords]);
 check("Nothing has fallen short, so nothing can be declared dead", r.code === 1 && /nothing to declare dead/.test(r.out), r.out.slice(-300));
 {
   const { draftProposal } = await import("../src/cosigning.mjs"), { rulesWithProposal } = await import("../src/crowdlocks.mjs");
-  const old = draftProposal(newest().file, { title: "The car park", text: "Behind the pub.", destination: seller.address, price: "100", currency: "GBP", target: "0.5", gatherDays: "2", settleDays: "1" }, Date.now() - 9 * 86400000);
+  const old = draftProposal(newest().file, { title: "The car park", text: "Behind the pub.", destination: seller.address, target: "0.5", gatherDays: "2", settleDays: "1" }, Date.now() - 9 * 86400000);
   const was = newest(), b = signFileWith({ file: rulesWithProposal(was.file, old.p), previous: was, anchor: key, declarations: was.declarations, words: nextWords });
   add([post(fileEventTemplate(b, Math.floor(Date.now() / 1000)))]);
   r = await run(["dead", link, "--explorer", "nonsense"], ["no"]);
@@ -252,6 +252,25 @@ check("Nothing has fallen short, so nothing can be declared dead", r.code === 1 
   check("One that fell short is, and only the newest key can say so", r.code === 0 && /Those words don't make/.test(r.out) && kinds("notice").length === 1, r.out.slice(-400));
   r = await run(["show", link]);
   check("Show then says it, with the total and the co-signer's record", /The car park: declared dead/.test(r.out) && /Locked: [\d.]+ BTC in/.test(r.out) && /Released early by the co-signer: none/.test(r.out), r.out.slice(-700));
+}
+
+// --- Cancel ---------------------------------------------------------------------------
+{
+  r = await run(["cancel", link], ["1"]);
+  check("A purchase already sent can't be cancelled", r.code === 1 && /already been sent/.test(r.out), r.out.slice(-300));
+  const barn = accountFromWords(newWords(), "testnet4");
+  fund(owner.address, 90000);
+  r = await run(["destination", link], [barn.address, "the barn's owner", nextWords, ownerWords, "yes"]);
+  confirm();
+  r = await run(["propose", link], ["2", "The barn", "The barn next door.", "0.5", "10", "5", "yes", nextWords]);
+  check("A second seller, and a proposal paying them", r.code === 0 && newest().file.proposals.proposals.at(-1).title === "The barn", r.out.slice(-400));
+  const open = newest().file.proposals.proposals.filter((x) => Date.parse(x.settles_by) > Date.now()), at = String(open.findIndex((x) => x.title === "The barn") + 1), before = revision();
+  r = await run(["cancel", link], [at, nextWords, "no"]);
+  check("Cancelling says what it stops, and no does nothing", r.code === 1 && /This stops: The barn/.test(r.out) && /can't undo the signatures/.test(r.out) && revision() === before, r.out.slice(-400));
+  r = await run(["cancel", link], [at, nextWords, "yes"]);
+  check("Yes withdraws the seller's address in the signed rules, with nothing paid on the chain", r.code === 0 && revision() === before + 1 && newest().file.destinations.entries.at(-1).op === "revoke" && !newest().file.destinations.entries.at(-1).stamp, r.out.slice(-400));
+  r = await run(["show", link]);
+  check("Show then says it is cancelled", /The barn: cancelled by the co-signer/.test(r.out), r.out.slice(-500));
 }
 
 // --- Make a key: the one job that shows words. Kept out of what is searched below ---------

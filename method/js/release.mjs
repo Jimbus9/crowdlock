@@ -54,21 +54,19 @@ export function isListedDestination(address, destinations, { crowdlock = null, s
   if (!/^[0-9a-f]{64}$/.test(String(rules.instance ?? ""))) return false;
   if (!chainIsIntact(entries, rules.instance).ok) return false;
   const mine = entries.filter((e) => canonicalAddress(e.address) === canonicalAddress(address));
-  const added = mine.filter((e) => e.op === "add").pop();
-  if (!added) return false;
-  // A revocation stops payments from when it was published. One stamped on
-  // the chain after this spend doesn't make a payment made before it a
-  // release. One with no readable stamp counts from the start: when it was
-  // made can't be shown.
-  if (mine.some((e) => {
-    if (e.op !== "revoke" || !(e.index > added.index)) return false;
-    const s = stampedAt(e, stamps?.[e.stamp] ?? null);
-    return !s.ok || s.at <= at;
-  })) return false;
-  const stamped = stampedAt(added, stamps?.[added.stamp] ?? null);
-  if (!stamped.ok || !approvalIsValid(added, { ...rules, at: stamped.at }).ok) return false;
   const wait = Number.isInteger(crowdlock.destination_wait_days) ? crowdlock.destination_wait_days : 0;
-  return at - stamped.at >= wait * 86400;
+  // Each time it was listed, until it was next withdrawn.
+  return mine.some((added) => {
+    if (added.op !== "add") return false;
+    // A revocation stops payments from when it was published. One stamped on
+    // the chain after this spend doesn't make a payment made before it a
+    // release. One with no readable stamp counts from the start: when it was
+    // made can't be shown.
+    const ended = mine.find((e) => e.op === "revoke" && e.index > added.index);
+    if (ended) { const x = stampedAt(ended, stamps?.[ended.stamp] ?? null); if (!x.ok || x.at <= at) return false; }
+    const stamped = stampedAt(added, stamps?.[added.stamp] ?? null);
+    return stamped.ok && approvalIsValid(added, { ...rules, at: stamped.at }).ok && at - stamped.at >= wait * 86400;
+  });
 }
 
 /**

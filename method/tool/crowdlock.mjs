@@ -24,9 +24,9 @@ import { loadCrowdlock, connectSignedFiles, signedTargetOf, fileUrlFromOpenLink,
 import { cosignerKeyFromWords, signFileWith, tidyWords, wordsAreValid } from "../../app/src/wallet/core.mjs";
 import { esploraChain, EXPLORERS, BACKUP_EXPLORERS } from "../../app/src/wallet/esplora.mjs";
 import { fetchSignedFiles, fetchRecords, repostRecords, postSignedFile } from "../../app/src/relays.mjs";
-import { draftProposal, usableDestinations, pileOf, settleProposal, parseBtc, minorDigits } from "../../app/src/cosigning.mjs";
+import { draftProposal, usableDestinations, pileOf, settleProposal, parseBtc } from "../../app/src/cosigning.mjs";
 import { planFor } from "../js/pile.mjs";
-import { stampsFor, phaseOf } from "../js/proposals.mjs";
+import { stampsFor, phaseOf, cancellationOf } from "../js/proposals.mjs";
 import { signerOf } from "../js/rulebook.mjs";
 import * as member from "./member.mjs";
 import * as founder from "./founder.mjs";
@@ -54,6 +54,7 @@ For founders and co-signers
   destination <link>           add an address a purchase may pay
   propose <link>               publish a proposal
   complete <link>              complete a funded proposal and send every payment
+  cancel <link>                cancel an open purchase, before anything is sent
   dead <link>                  declare a proposal that fell short dead
   count <link> --node          add up a very large Crowdlock (2,000 members or locks) and sign it, for phones
   cosigner <link>              change the co-signer key
@@ -70,7 +71,7 @@ Options:
   --explorer <address>   ask another block explorer (https://…/api)
   --batch <n>            complete: payments sent at a time (25)
   --pause <seconds>      complete: wait between batches (15)
-  --node                 complete, count, dead: ask Bitcoin Core on this computer, for any size
+  --node                 complete, count, cancel, dead: ask Bitcoin Core on this computer, for any size
   --node <address>       the same, for a node elsewhere: http://name:password@address:port,
                          or the folder Bitcoin Core keeps its files in
   --per-hour <n>         with --node: payments sent an hour (spread over half the settling time)
@@ -93,7 +94,6 @@ ${join(homedir(), ".crowdlock.json")}.`;
 class Stop extends Error {}
 const say = (...x) => console.log(...x);
 const btc = (sats) => `${(Number(sats) / 1e8).toFixed(8)} BTC`;
-const money = (minor, cur) => `${(minor / 10 ** minorDigits(cur)).toFixed(minorDigits(cur))} ${cur}`;
 const day = (iso) => `${iso.slice(0, 16).replace("T", " ")} UTC`;
 
 let lines = null, hidden = false;
@@ -135,8 +135,8 @@ async function wordsFor(keys, what = "The co-signer key's 12 words", { blank = f
 
 const STORE = process.env.CROWDLOCK_STORE || join(homedir(), ".crowdlock.json");
 function store() {
-  if (!existsSync(STORE)) return { files: {}, anchors: {}, registers: {} };
-  try { const s = JSON.parse(readFileSync(STORE, "utf8")); return { ...s, files: s.files ?? {}, anchors: s.anchors ?? {}, registers: s.registers ?? {} }; }
+  if (!existsSync(STORE)) return { files: {}, anchors: {}, links: {}, registers: {} };
+  try { const s = JSON.parse(readFileSync(STORE, "utf8")); return { ...s, files: s.files ?? {}, anchors: s.anchors ?? {}, links: s.links ?? {}, registers: s.registers ?? {} }; }
   catch { throw new Stop(`${STORE} can't be read. It holds the newest rules this computer has seen and the terms of locks made on it, and nothing secret. Move it aside, don't delete it, and try again.`); }
 }
 function keep(change) {
@@ -164,6 +164,7 @@ function connect(options) {
     load: async (fp) => store().files[fp] ?? null,
     save: async (fp, _url, bundle) => keep((s) => { s.files[fp] = bundle; }),
     loadAnchor: async (fp) => store().anchors[fp] ?? null,
+    loadNewestLink: async (fp) => store().links[fp] ?? null,
     fingerprintFor: async () => null,
     fetch: async (fp, relays) => { const got = await fetchSignedFiles(fp, relays, 10000); seenOnRelays = got.length; return got; },
     records: fetchRecords,
@@ -183,7 +184,7 @@ function chainFor(network, options) {
 async function open(link) {
   if (!link) throw new Stop("Say which Crowdlock: paste its own link after the command, in quotes.");
   const t = signedTargetOf(link);
-  if (t) keep((s) => { s.anchors[t.fingerprint] ??= t.key; });
+  if (t) keep((s) => { s.anchors[t.fingerprint] ??= t.key; s.links[t.fingerprint] = t.key; });
   const url = fileUrlFromOpenLink(link) ?? link;
   say("Reading it from the relays…");
   const load = () => loadCrowdlock(url);
@@ -272,9 +273,10 @@ function status(p, pile) {
   const done = pile.paid + pile.sent;
   const total = done + pile.sats;
   const unsure = pile.unreadable || pile.uncertain ? " (may be incomplete: not everything could be checked)" : "";
-  if (done >= p.target.sats) return `funded, ${btc(done)} sent to the seller${unsure}`;
+  if (done >= p.target_sats) return `funded, ${btc(done)} sent to the seller${unsure}`;
+  if (pile.cancelled) return `cancelled by the co-signer${done ? `, yet ${btc(done)} was sent` : ""}${unsure}`;
   if (pile.notice) return `declared dead by the co-signer${unsure}`;
-  return `${{ soon: "not open yet", gathering: "gathering", settling: "closed, settling", over: "over" }[phaseOf(p)]}, ${btc(total)} of ${btc(p.target.sats)}${total >= p.target.sats ? ", target met" : ""}${unsure}`;
+  return `${{ soon: "not open yet", gathering: "gathering", settling: "closed, settling", over: "over" }[phaseOf(p)]}, ${btc(total)} of ${btc(p.target_sats)}${total >= p.target_sats ? ", target met" : ""}${unsure}`;
 }
 
 async function start() {
@@ -338,8 +340,7 @@ async function choose(list, write, question) {
 async function propose(link, _changes, options) {
   const { c } = await open(link);
   const chain = chainFor(c.crowdlock.network, options);
-  const adds = c.destinations.entries.filter((e) => e.op === "add");
-  const stamps = Object.assign({}, ...(await Promise.all(adds.map((e) => stampsFor([e], [e.address], (id) => chain.tx(id))))));
+  const list = c.destinations.entries, stamps = await stampsFor(list, list.map((e) => e.address), (id) => chain.tx(id));
   const usable = usableDestinations(c, stamps);
   if (!usable.length) throw new Stop("No destination is ready, so there is nowhere for a proposal to pay. Add one with the destination command. It then waits before a proposal can use it.");
   say("\nWho does it pay? Check the address with the seller, not from a message.");
@@ -349,15 +350,14 @@ async function propose(link, _changes, options) {
   const text = path && path.length < 300 && existsSync(path) ? readFileSync(path, "utf8") : path;
   const r = draftProposal(c.crowdlock, {
     title, text, destination: to.address,
-    price: await ask("Price, like 250000 or 250000.00:"), currency: (await ask("Currency, like GBP:")).toUpperCase(),
-    target: await ask("What that is in BTC today:"),
+    target: await ask("The target in BTC. It can't be changed later, so if the seller wants another currency, set it a bit above the price today:"),
     gatherDays: await ask(`Days to gather commitments (at most ${c.crowdlock.gathering_window_max_days}):`),
     settleDays: await ask(`Days to settle after that (at most ${c.crowdlock.settlement_window_max_days}):`),
   });
   if (r.problem) throw new Stop(`${r.problem} Nothing was done.`);
   const p = r.p;
   await signInto(c, (prev) => rulesWithProposal(prev, p), () => say(
-    `\n${p.title}\n\n${p.text}\n\n  Pays: ${to.text}\n        ${p.destination}\n  Price: ${money(p.requires, p.currency)}\n  Target: ${btc(p.target.sats)} (${p.target.rate})\n  Gathers until ${day(p.closes)}, settles by ${day(p.settles_by)}\n\nOnce published it can't be changed.`));
+    `\n${p.title}\n\n${p.text}\n\n  Pays: ${to.text}\n        ${p.destination}\n  Target: ${btc(p.target_sats)}\n  Gathers until ${day(p.closes)}, settles by ${day(p.settles_by)}\n\nOnce published it can't be changed.`));
 }
 
 /** What works with Bitcoin Core on this computer, for a Crowdlock of any size. */
@@ -374,10 +374,12 @@ async function complete(link, _changes, options) {
   const network = c.crowdlock.network, chain = chainFor(network, options);
   const big = options.node === null ? null : await bigOf(c, options);
   for (const p of big ? c.proposals : []) {
-    const w = phaseOf(p) === "over" ? null : await big.waiting(p);
+    if (phaseOf(p) === "over" || cancellationOf(p, c.destinations)) { big.forget(p); continue; }
+    const w = await big.waiting(p);
     if (!w?.left.length) continue;
+    if (await big.declaredDead(c, p)) throw new Stop(`${p.title} has been declared dead, so the payments signed on this computer weren't sent.`);
     await yes(`${p.title}: ${w.left.length} of ${w.all.length} payments you signed on this computer haven't been sent yet. Carry on sending them?`);
-    return big.send(p, w.all, w.left);
+    return big.send(c, p, w.all, w.left);
   }
   say("Checking what is committed to each open proposal…");
   const open_ = [];
@@ -385,7 +387,7 @@ async function complete(link, _changes, options) {
     if (!["gathering", "settling"].includes(phaseOf(p))) continue;
     const pile = big ? await big.pile(c, p) : await pileOf({ loaded: c, proposal: p, chain, network });
     say(`  ${p.title}: ${status(p, pile)}`);
-    if (pile.paid + pile.sent < p.target.sats && pile.paid + pile.sent + pile.sats >= p.target.sats && !pile.notice) open_.push({ p, pile });
+    if (pile.paid + pile.sent < p.target_sats && pile.paid + pile.sent + pile.sats >= p.target_sats && !pile.notice && !pile.cancelled) open_.push({ p, pile });
   }
   if (!open_.length) throw new Stop("\nNo open proposal has reached its target with payments still to send, so there is nothing to complete.");
   const { p, pile } = open_.length === 1 ? open_[0] : await choose(open_, (x) => x.p.title, "Which number?");
@@ -393,12 +395,12 @@ async function complete(link, _changes, options) {
   // A lock can only be completed with the co-signer key it names. If the key has
   // been changed, some may name an older one, whose words may be lost.
   let using = null;
-  for (const k of planFor(pile, p.target.sats).needs.length > 1 ? c.crowdlock.cosigner_keys.filter((x) => pile.good.some((g) => g.record.lock.cosigner_pubkey === x)) : []) {
+  for (const k of planFor(pile, p.target_sats).needs.length > 1 ? c.crowdlock.cosigner_keys.filter((x) => pile.good.some((g) => g.record.lock.cosigner_pubkey === x)) : []) {
     if ((await ask(`Some of these locks name co-signer key ${k}. Do you have its words? (yes/no)`)).toLowerCase() !== "yes") using = (using ?? c.crowdlock.cosigner_keys).filter((x) => x !== k);
   }
-  const { settled, take, sum, low, without } = planFor(pile, p.target.sats, { keys: using });
-  if (sum < p.target.sats) throw new Stop(without ? `\nNothing can be completed: without the ${without} commitment${without === 1 ? "" : "s"} that need${without === 1 ? "s" : ""} the other key, the target isn't reached.` : `\nNothing can be completed: ${low} commitment${low === 1 ? " pays" : "s pay"} a lower fee than the network takes today, and without ${low === 1 ? "it" : "them"} the target isn't reached. Fees may fall before settling ends.`);
-  say(`\n${p.title}\n  Pays: ${p.destination}\n  Target: ${btc(p.target.sats)}${settled ? `\n  Already sent: ${btc(settled)}` : ""}\n  To complete: ${take.length} commitment${take.length === 1 ? "" : "s"}, oldest first, coming to ${btc(sum - settled)}\n  Held in reserve: ${pile.good.length - low - without - take.length}${low ? `\n  Left out, paying a lower fee than the network takes today: ${low}` : ""}\n  Settles by ${day(p.settles_by)}`);
+  const { settled, take, sum, low, without } = planFor(pile, p.target_sats, { keys: using });
+  if (sum < p.target_sats) throw new Stop(without ? `\nNothing can be completed: without the ${without} commitment${without === 1 ? "" : "s"} that need${without === 1 ? "s" : ""} the other key, the target isn't reached.` : `\nNothing can be completed: ${low} commitment${low === 1 ? " pays" : "s pay"} a lower fee than the network takes today, and without ${low === 1 ? "it" : "them"} the target isn't reached. Fees may fall before settling ends.`);
+  say(`\n${p.title}\n  Pays: ${p.destination}\n  Target: ${btc(p.target_sats)}${settled ? `\n  Already sent: ${btc(settled)}` : ""}\n  To complete: ${take.length} commitment${take.length === 1 ? "" : "s"}, oldest first, coming to ${btc(sum - settled)}\n  Held in reserve: ${pile.good.length - low - without - take.length}${low ? `\n  Left out, paying a lower fee than the network takes today: ${low}` : ""}\n  Settles by ${day(p.settles_by)}`);
   await yes("\nThis completes them and sends the bitcoin to the seller. It can't be undone. Do it only if the proposal is genuine.");
   if (big) return big.finish(c, p, take);
   const r = await settleProposal({
@@ -438,7 +440,7 @@ async function main(argv) {
   if (!Object.hasOwn(jobs, job ?? "")) { say(HELP); if (job && job !== "--help" && job !== "help") process.exitCode = 1; return; }
   // Words typed after a command would stay in the computer's history.
   if ([1, 2].some((n) => wordsAreValid(tidyWords(rest.slice(n).join(" "))))) throw new Stop("Never put the words after the command: your computer keeps a list of what you typed. Clear that list, and run it again with only the link.");
-  if (options.node !== null && !["complete", "count", "dead"].includes(job)) throw new Stop("--node is for complete, count and dead.");
+  if (options.node !== null && !["complete", "count", "cancel", "dead"].includes(job)) throw new Stop("--node is for complete, count, cancel and dead.");
   connect(options);
   try { await jobs[job](); } finally { await cores?.stop(); }
 }

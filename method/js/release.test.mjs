@@ -103,7 +103,7 @@ async function makeList(specs) {
     const e = { instance: INSTANCE, index: i + 1, op: sp.op, address: sp.address, text: "t", added: "2029-01-01T00:00:00Z",
       prev: entries.length ? destinationHash(entries[entries.length - 1]) : ZERO_PREV };
     if (sp.op === "add" && sp.approved !== false) e.attestations = [{ address: coAddress, signature: await sign(attestationStatement(e)) }];
-    if (sp.op === "add" && sp.stampedAt) {
+    if (sp.stampedAt) {
       e.stamp = (i + 1).toString(16).padStart(2, "0").repeat(32);
       stamps[e.stamp] = { txid: e.stamp, status: { confirmed: true, block_time: sp.stampedAt }, vout: [{ scriptpubkey: stampScript(e), value: 0 }] };
     }
@@ -127,6 +127,15 @@ check("One approved by a key retired before it was stamped doesn't count as list
   !isListedDestination(shop, list, { crowdlock: { ...crowdlock, cosigner_retired: { [cosHex]: longAgo - 2 * 86400 } }, stamps, at: before }));
 check("A revoked destination doesn't count as listed", !listed(revoked) && listed(list));
 check("Re-added after a revocation, it does", listed(readded));
+{
+  const after = await makeList([{ op: "add", address: shop, stampedAt: longAgo }, { op: "revoke", address: shop, stampedAt: before + 86400 }]);
+  check("Withdrawn, with a stamp, after the payment: the purchase stays a purchase", listed(after));
+  const late = !listed(after, before + 2 * 86400);
+  const stampedEarlier = await makeList([{ op: "add", address: shop, stampedAt: longAgo }, { op: "revoke", address: shop, stampedAt: before - 86400 }]);
+  check("…and one paid after the stamp of the withdrawal is a release", late && !listed(stampedEarlier));
+  const twice = await makeList([{ op: "add", address: shop, stampedAt: longAgo }, { op: "add", address: shop, stampedAt: before + 86400 }]);
+  check("Listed a second time after the payment, the first still counts", listed(twice));
+}
 check("Other addresses' spends in the same history are ignored",
   earlyReleases({ ...L, address: elsewhere }, [asExplorer(coSignedAway, before)]).length === 0);
 check("No history, or a broken one, finds nothing rather than failing",

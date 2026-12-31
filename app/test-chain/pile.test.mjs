@@ -9,7 +9,7 @@ import { Transaction, address as baddress } from "bitcoinjs-lib";
 import { newWords, accountFromWords, approveDestination, newCosignerWords, cosignerKeyFromWords, signStatement, lockFor, buildCommitment, commitmentCost, checkCommitment, commitmentPayment, commitmentTxid,
   commitmentsToComplete, signedByOwners, completeAndSend, NETWORKS } from "../src/wallet/core.mjs";
 import { readPile, planFor } from "../../method/js/pile.mjs";
-import { pileOf, postsToKeep } from "../src/cosigning.mjs";
+import { pileOf, postsToKeep, cancelPlan, rulesWithDestination, settleProposal } from "../src/cosigning.mjs";
 import { connectSignedFiles, keepPileAlive } from "../src/crowdlocks.mjs";
 import { membershipStatement } from "../../method/js/crowdlock.mjs";
 import { nextDestination, stampScript } from "../../method/js/proposals.mjs";
@@ -55,7 +55,7 @@ let stampN = 9;
 const stamped = (e) => { const t = new Transaction(); t.version = 2; t.addInput(Buffer.alloc(32, 9), stampN++); t.addOutput(Buffer.from(stampScript(e), "hex"), 0n); return { ...e, stamp: put(t) }; };
 const entry = stamped(approveDestination({ words: coWords, crowdlock, entry: drawn }));
 const destinations = { ...list, entries: [entry] };
-const proposal = { hash: "ab".repeat(32), destination: seller.address, opens: iso(now - 3 * day), closes: iso(now - day), settles_by: iso(now + 10 * day), target: { sats: 100000 } };
+const proposal = { hash: "ab".repeat(32), destination: seller.address, opens: iso(now - 3 * day), closes: iso(now - day), settles_by: iso(now + 10 * day), target_sats: 100000 };
 const T0 = now - 2 * day;
 const lockOf = (n) => lockFor({ account: owner, cosignerPubkey: coKey, locktime: now + 300 * day + n });
 const regLock = (l) => ({ member: owner.address, address: l.address, owner_pubkey: l.ownerPubkey, cosigner_pubkey: l.cosignerPubkey, locktime: l.locktime });
@@ -200,10 +200,10 @@ check("…and they cost the explorer one question about the lock's coins, not 40
   const records = [];
   for (let i = 1; i <= 60; i++) { const l = lockOf(i); register.locks.push(regLock(l)); records.push(await commit(l, fund(l.address, 60000))); }
   const items = records.map((r, i) => post(r, T0 + i));
-  const big = { ...proposal, target: { sats: 60 * 59000 } };
+  const big = { ...proposal, target_sats: 60 * 59000 };
   const p1 = await read(items);
   check("Sixty commitments are counted", p1.count === 60, `${p1.count}, ${p1.refused[0] ?? ""}`);
-  const plan = await commitmentsToComplete({ words: coWords, records: planFor(p1, big.target.sats).take.map((g) => g.record), crowdlock, register, proposal: big, destinations, chain, network: NET });
+  const plan = await commitmentsToComplete({ words: coWords, records: planFor(p1, big.target_sats).take.map((g) => g.record), crowdlock, register, proposal: big, destinations, chain, network: NET });
   check("…and planned", plan.ok && plan.still.length > 25, plan.problems[0] ?? "");
   const waits = [], published = [], progress = [];
   let busy = 2;
@@ -278,6 +278,36 @@ check("…and they cost the explorer one question about the lock's coins, not 40
   check("Nor is one with more in a single second than it gives at once", (await readBack(relay(same, 300), 100)).complete === false);
   const none = await readBack(relay([], 300), 100);
   check("A relay with nothing is complete, and empty", none.complete && none.events.length === 0);
+}
+
+// --- Cancelling a purchase before anything is sent ---
+{
+  const other = accountFromWords(newWords(), NET), two = (await import("../../method/js/proposals.mjs")).nextDestination(destinations, { address: other.address, text: "another seller" }).entry;
+  const listed = { ...destinations, entries: [...destinations.entries, stamped(approveDestination({ words: coWords, crowdlock, entry: two }))] };
+  const mk = (n, title) => ({ ...proposal, hash: n.repeat(32), title, destination: other.address });
+  const one_ = mk("c1", "One"), also = mk("c2", "Also"), sent = { ...proposal, title: "Sent" };
+  const loaded = { ok: true, crowdlock: { ...crowdlock, destinations: listed }, register, destinations: listed, proposals: [one_, also, sent] };
+  const l = lockOf(4000); register.locks.push(regLock(l));
+  const c = fund(l.address, 120000), mine = (await buildCommitment({ account: owner, chain, lock: l, coin: c, proposalHash: one_.hash, destination: other.address, amount: "all", feeRate: 2, maxFee: 0.02 })).record;
+  const slow = { ...chain, feeFloor: async () => 1 }, fetch = async (_c, x) => ({ items: x.hash === one_.hash ? [post(mine, T0)] : x.hash === sent.hash ? [post(real, T0)] : [], complete: true, byRelay: [] });
+  const pileFor = (x) => pileOf({ loaded, proposal: x, chain: slow, network: NET, fetch });
+  const plan = await cancelPlan({ loaded, proposal: one_, chain, pileFor });
+  check("Cancelling names every open purchase paying that address, and needs no stamp for one never paid", plan.entry?.op === "revoke" && plan.titles.join() === "One,Also" && plan.stamp === false, plan.problem ?? "");
+  check("One with payments already sent can't be cancelled", /already been sent/.test((await cancelPlan({ loaded, proposal: sent, chain, pileFor })).problem ?? ""));
+  check("Nor one whose payments couldn't be checked", /couldn't be checked/.test((await cancelPlan({ loaded, proposal: one_, chain, pileFor: async () => ({ sent: 0, paid: 0, uncertain: 1, unreadable: null }) })).problem ?? ""));
+  const file = rulesWithDestination({ ...crowdlock, revision: 1, destinations: listed }, approveDestination({ words: coWords, crowdlock, entry: plan.entry }));
+  const after = { ...loaded, crowdlock: file, destinations: file.destinations };
+  const gone = await pileOf({ loaded: after, proposal: one_, chain: slow, network: NET, ownerPubkey: owner.publicKey, fetch });
+  check("Cancelled, its commitments stop counting, and every phone can say so", !!gone.cancelled && gone.count === 0 && /cancelled this proposal/.test(gone.refused[0]), gone.refused[0] ?? "");
+  const was = await pileFor(one_);
+  check("…it had counted until then", was.count === 1 && was.cancelled === null);
+  const r = await settleProposal({ load: async () => after, proposal: one_, take: was.good, words: async () => { throw new Error("asked for words"); }, chain: slow, network: NET, fetch, post: async () => ({ ok: true }) });
+  check("…and the co-signer's own phone won't send it, or ask for the words", !r.ok && r.sent === 0 && /has been cancelled/.test(r.text), r.text);
+  check("It can't be cancelled twice", /already been cancelled/.test((await cancelPlan({ loaded: after, proposal: one_, chain, pileFor })).problem ?? ""));
+  // A dishonest co-signer sends it all the same.
+  await completeAndSend({ words: coWords, records: [mine], chain, sleep: async () => {} });
+  const broken = await pileOf({ loaded: after, proposal: one_, chain: slow, network: NET, fetch });
+  check("Sent after being cancelled, it shows as cancelled and as sent", !!broken.cancelled && broken.sentCount === 1 && broken.sent > 118000, JSON.stringify([broken.sentCount, broken.refused[0]]));
 }
 
 // --- The fee, said on the Commit page before anything is signed ---

@@ -156,22 +156,28 @@ const SIGNED_FILE_WAIT = 4000;
  * Every signed Crowdlock file posted for this fingerprint (spec/signed-file.md),
  * from every relay asked, each once. Says nothing about whether any is
  * genuine: the caller checks them (chooseFile in method/js/rulebook.mjs).
+ *
+ * Reads back past the newest: until 31 December 2026 it took one answer of 50,
+ * so 50 junk posts hid the real rules from a new phone.
  */
 export async function fetchSignedFiles(fingerprint, relays, ms = SIGNED_FILE_WAIT) {
-  const seen = new Map(), MOST = 50;
+  const seen = new Map(), PAGE = 100, PAGES = 8;
   const byRelay = await Promise.all(plus(relays).map(async (u) => {
     const held = { url: u, complete: false, posted: new Map() };
-    let relay, events = 0;
-    const started = Date.now();
+    let relay, cut = false;
     try {
       relay = await withTimeout(Relay.connect(u), ms);
-      await withTimeout(new Promise((resolve) => {
-        const sub = relay.subscribe([{ kinds: [FILE_KIND], "#x": [fingerprint], limit: MOST }], {
-          onevent(e) { events++; const b = keepBundle(seen, e, fingerprint); if (b) notePosted(held.posted, JSON.stringify(b), e.created_at); },
-          oneose() { sub.close(); resolve(); },
+      const take = (e) => { const b = keepBundle(seen, e, fingerprint); if (b) notePosted(held.posted, JSON.stringify(b), e.created_at); };
+      const ask = (filter) => withTimeout(new Promise((resolve) => {
+        const events = [], started = Date.now();
+        const sub = relay.subscribe([{ kinds: [FILE_KIND], "#x": [fingerprint], ...filter }], {
+          // Kept as it comes: a relay that never says it has finished still helps.
+          onevent(e) { events.push({ id: e.id, created_at: e.created_at }); take(e); },
+          oneose() { if (Date.now() - started >= SAID_NOTHING) cut = true; sub.close(); resolve(events); },
         });
       }), ms);
-      held.complete = events < MOST && Date.now() - started < SAID_NOTHING;
+      const read = await readBack(ask, 0, { limit: PAGE, maxPages: PAGES, budget: ms });
+      held.complete = read.complete && !cut;
     } catch {}
     finally { try { relay?.close(); } catch {} }
     return held;

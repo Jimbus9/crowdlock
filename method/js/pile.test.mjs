@@ -16,7 +16,7 @@ const check = (what, ok, detail = "") => { if (!ok) failures++; console.log(`${o
 
 const crowdlock = JSON.parse(readFileSync(new URL("../../crowdlocks/kop-fund-testnet4.json", import.meta.url)));
 const HASH = "ef".repeat(32);
-const proposal = { hash: HASH, opens: "2027-01-01T00:00:00Z", closes: "2027-01-29T00:00:00Z", settles_by: "2027-02-12T00:00:00Z", target: { sats: 100000 } };
+const proposal = { hash: HASH, opens: "2027-01-01T00:00:00Z", closes: "2027-01-29T00:00:00Z", settles_by: "2027-02-12T00:00:00Z", target_sats: 100000 };
 const NOW = Date.parse("2027-02-01T00:00:00Z"); // settling
 
 const priv = utils.randomSecretKey ? utils.randomSecretKey() : utils.randomPrivateKey();

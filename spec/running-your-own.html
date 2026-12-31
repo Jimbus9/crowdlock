@@ -213,7 +213,7 @@ the last column is the code it calls.</p>
 <tr><td>Make a co-signer key</td><td><code>key</code></td><td><code>method/cosigner/generate.mjs</code>, Sparrow or Electrum</td><td></td></tr>
 <tr><td>Start one, change its rules</td><td><code>start</code>, <code>rules</code></td><td></td><td><code>buildCrowdlock</code> in <code>app/src/start.mjs</code>, <code>rulesWithSettings</code> in <code>app/src/crowdlocks.mjs</code></td></tr>
 <tr><td>Add a destination, a co-signer key, a declaration version</td><td><code>destination</code>, <code>cosigner</code>, <code>version</code></td><td></td><td>The <code>rulesWith…</code> functions in <code>app/src/crowdlocks.mjs</code>, and <code>signFileWith</code></td></tr>
-<tr><td>Publish a proposal, complete it, or declare it dead</td><td><code>propose</code>, <code>complete</code>, <code>dead</code></td><td></td><td><code>app/src/cosigning.mjs</code></td></tr>
+<tr><td>Publish a proposal, complete it, cancel it, or declare it dead</td><td><code>propose</code>, <code>complete</code>, <code>cancel</code>, <code>dead</code></td><td></td><td><code>app/src/cosigning.mjs</code></td></tr>
 </tbody></table></div>
 <h3 id="a-large-purchase">A large purchase</h3>
 <p>The app and the ordinary <code>complete</code> ask a website&#39;s block explorer about each
@@ -337,6 +337,22 @@ before you are large rather than after.</li>
 cannot be replaced for locks that already name it: no purchase those locks
 were meant to fund can ever complete, though every one of them still goes home
 on its date. That is the whole case for the paper, twice, in two places.</p>
+<h2 id="if-the-founder-or-the-co-signer-disappears">If the founder or the co-signer disappears</h2>
+<p>Tell your members this before they lock.</p>
+<ul>
+<li><strong>Everybody&#39;s bitcoin still comes home on its date.</strong> That needs only the member&#39;s own
+words or Ledger and the Crowdlock&#39;s link. It doesn&#39;t need the founder, the co-signer, a
+website or a company.</li>
+<li><strong>Nothing can come home sooner.</strong> Opening a lock before its date takes the co-signer.</li>
+<li><strong>No purchase can be completed</strong>, and nobody can change the rules, publish a proposal or name a new
+co-signer key: each needs the co-signer key.</li>
+<li>The rules, the register and the total can still be read for as long as anybody&#39;s phone
+posts them again to a relay.</li>
+</ul>
+<p>So decide now who would take over. Keep the co-signer&#39;s words on paper in two places,
+and make sure somebody you trust can find one of them. Whoever holds them can
+co-sign, but can&#39;t take anybody&#39;s coins alone. If there is nobody, say so to your members, and
+prefer shorter locks.</p>
 <h2 id="several-crowdlocks-side-by-side">Several Crowdlocks side by side</h2>
 <p>One app can carry as many Crowdlocks as people add. Three rules keep them apart:</p>
 <ul>

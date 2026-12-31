@@ -35,6 +35,7 @@
 <main class="wrap doc">
 <h1 id="published-destinations-format">Published destinations format</h1>
 <p><strong>Version 2 · 23 December 2026</strong> (version 1: 24 October 2026)</p>
+<p><strong>31 December 2026.</strong> An address listed twice keeps the age of its earlier entry, and revoking an address is how a purchase is cancelled (&quot;Revocation&quot;). The format is unchanged.</p>
 <p><strong>23 December 2026, version 2.</strong> An entry is approved by the Crowdlock&#39;s <strong>co-signer key</strong>. Version 1 had separate <em>attestor</em> keys for this. Once the co-signer key signed the whole list, whoever held it could name an attestor of their own, so the second key protected nobody. What protects members now is said plainly under &quot;What stands between a thief and members&#39; money&quot;. No Crowdlock on real bitcoin had an attestor or a destination. On a test Crowdlock started earlier, entries its attestors approved stand.</p>
 <p><strong>17 November 2026:</strong> two checks that had been left to whoever read the list are now part of reading it. An entry&#39;s approval is checked against the Crowdlock&#39;s own file, whatever the list says of itself; and every entry must carry this Crowdlock&#39;s fingerprint, not merely the same one as its neighbours.</p>
 <p><strong>17 November 2026, later:</strong> an entry&#39;s age is now counted from its <strong>stamp on the chain</strong> (see &quot;The waiting period&quot;), not from <code>firstSeen</code>. <code>firstSeen</code> was a date written into the file by whoever added the entry, so it could be backdated, which is the one thing the waiting period exists to prevent. An entry without a stamp can no longer be paid.</p>
@@ -135,7 +136,7 @@ there is a second person to hold one.</p>
 waiting period before a proposal naming it may open.</strong> The waiting period is the Crowdlock&#39;s own
 choice, its <code>destination_wait_days</code>, recorded in the list as
 <code>minimum_age_days</code>. <strong>We recommend at least seven days on real bitcoin</strong>, which
-is The Kop Fund&#39;s. A test Crowdlock may set it to zero, so a proposal can be
+is The Kop Fund&#39;s, and the app and the tool won&#39;t set less than one. A test Crowdlock may set it to zero, so a proposal can be
 tried in one sitting. (Until 10 November 2026 this document required fourteen
 days of every Crowdlock. The Kop Fund&#39;s founder judged a fortnight longer than
 needed, and that the length is each Crowdlock&#39;s to choose, not the method&#39;s.)</p>
@@ -194,17 +195,28 @@ direction needs no delay.</p>
 <p>Existing commitments already signed for a revoked address are a different matter.
 They remain cryptographically valid, and the co-signer must not complete them.
 This is one of the places where the co-signer&#39;s refusal is doing real work.</p>
+<p><strong>Revoking an address cancels every open proposal that pays it</strong> (proposal and
+settlement, &quot;Cancelling&quot;). It is what the app&#39;s &quot;Cancel this purchase&quot; and the tool&#39;s <code>cancel</code> do.</p>
+<p><strong>A revocation is stamped only if the address has ever been paid.</strong> Whether a
+payment out of a lock was a purchase is judged by whether its destination was listed at
+that moment (<code>method/js/release.mjs</code>). A revocation with no stamp has no provable date, so
+it would make an earlier, honest purchase look like an early release. With a stamp, it counts from
+its block. An address never paid needs none.</p>
+<p><strong>An address may be listed again after a revocation.</strong> It then waits its full time
+from its new stamp.</p>
 <h2 id="what-the-co-signer-checks">What the co-signer checks</h2>
 <p>Before completing any commitment, for the destination named in its proposal:</p>
 <ol>
 <li>The hash chain is intact from entry 1 to the head of the list.</li>
-<li>There is an <code>add</code> entry for the destination.</li>
+<li>There is an <code>add</code> entry for the destination, after any <code>revoke</code> of it.</li>
 <li>It is approved by this Crowdlock&#39;s co-signer key, one not retired when it was
 stamped, and every signature on it verifies.</li>
 <li>The entry&#39;s stamp is in a block at least the waiting period
 (<code>minimum_age_days</code>) before the proposal opened.</li>
 <li>There is no later <code>revoke</code> entry for that address.</li>
 </ol>
+<p>If the address was added more than once since it was last revoked, one entry passing 3
+and 4 is enough: adding it again can&#39;t make it younger.</p>
 <p>Any check failing means the commitment is not completed. All five are mechanical;
 none is a judgement call.</p>
 <p><strong>All five run in code</strong>: <code>destinationIsPermitted</code> in <code>method/lock/commitment.mjs</code>

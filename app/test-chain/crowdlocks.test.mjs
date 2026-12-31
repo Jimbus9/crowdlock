@@ -61,7 +61,7 @@ check("…which is all that was asked of any website", askedOfWebsites.join() ==
 
 const test = await loadCrowdlock(TEST_URL, websites());
 check("The test Crowdlock loads from its signed rules and passes every check", test.ok && test.crowdlock.network === "testnet4", test.ok ? `revision ${test.signed.revision}` : test.problems.join("; "));
-check("…with its proposals and destinations, which travel inside them", test.ok && test.proposals.length === 8 && test.destinations.entries.length === 3 && test.proposalProblems.length === 0, `${test.proposals?.length} and ${test.destinations?.entries.length}`);
+check("…with its destinations inside them, and its old proposals, which had prices, passed over", test.ok && test.proposals.length === 0 && test.destinations.entries.length === 3 && test.proposalProblems.length === 0, `${test.proposals?.length} and ${test.destinations?.entries.length}`);
 check("…and a different declaration from The Kop Fund", test.ok && kop.ok && test.statement !== kop.statement);
 const { LISTED_BEFORE } = await import("../src/build.mjs");
 check("Both keep the names every phone has filed their locks by, and older phones keep the one they listed",
@@ -283,24 +283,17 @@ check("The link points at the counting rule's section on the minimum", COUNTING_
   check("A revocation cut off the end of the list is", /shorter/.test(rulesChanges(seen, rulesOf({ ...base, destinations: { entries: [e1] } })).notes.join(" ")));
   check("An earlier entry rewritten is", /rewritten/.test(rulesChanges(seen, rulesOf({ ...base, destinations: { entries: [{ ...e1, address: "tb1qmine" }, e2] } })).notes.join(" ")));
   {
-    // Security loop, round 3. Two numbers a file's writer could change unseen:
-    // the largest fee a commitment may leave (which also decides what the
-    // early-release record lets pass), and a proposal's target, which is
-    // outside its hash and decides "the target is met" and the co-signer's button.
-    const { rulesKept } = await import("../src/crowdlocks.mjs");
-    const withFee = { ...base, crowdlock: { ...base.crowdlock, max_commitment_fee: 0.01 }, proposals: [{ hash: "aa".repeat(32), title: "A stake", target: { sats: 1515152 } }] };
+    // Security loop, round 3: the largest fee a commitment may leave, which a
+    // file's writer could change unseen, also decides what the early-release
+    // record lets pass. (A proposal's target is in its fingerprint.)
+    const withFee = { ...base, crowdlock: { ...base.crowdlock, max_commitment_fee: 0.01 } };
     const seen3 = rulesOf(withFee);
-    check("The same fee limit and targets: no warning", !rulesChanges(seen3, rulesOf(structuredClone(withFee))).changed);
+    check("The same fee limit: no warning", !rulesChanges(seen3, rulesOf(structuredClone(withFee))).changed);
     check("The largest fee a commitment may leave being changed is a change",
       /fee/.test(rulesChanges(seen3, rulesOf({ ...withFee, crowdlock: { ...withFee.crowdlock, max_commitment_fee: 0.999 } })).notes.join(" ")));
-    const cut = (sats) => rulesOf({ ...withFee, proposals: [{ ...withFee.proposals[0], target: { sats } }] });
-    check("A target restated a little, as the price moves, is not a change", !rulesChanges(seen3, cut(1400000)).changed && !rulesChanges(seen3, cut(1700000)).changed);
-    check("A target cut to under half of what this phone has seen is", /target/.test(rulesChanges(seen3, cut(40000)).notes.join(" ")), rulesChanges(seen3, cut(40000)).notes.join(" ").slice(0, 80));
-    const stepped = rulesKept(rulesKept(seen3, cut(1000000)), cut(700000));
-    check("…and so is one walked down in small steps: the highest seen is what is remembered",
-      stepped.targets["aa".repeat(32)] === 1515152 && rulesChanges(stepped, cut(600000)).changed);
-    const { fee: _fee, targets: _targets, titles: _titles, ...older } = seen;   // as a phone kept them before round 3
-    check("Rules remembered before these were kept say nothing about them", !rulesChanges(older, rulesOf(withFee)).changed);
+    const { fee: _fee, ...older } = seen;   // as a phone kept them before round 3
+    check("Rules remembered before this was kept say nothing about it", !rulesChanges(older, rulesOf(withFee)).changed);
+    check("Targets remembered from before proposals were in bitcoin only are ignored", !rulesChanges({ ...seen3, targets: { ["aa".repeat(32)]: 1515152 }, titles: {} }, rulesOf(withFee)).changed);
   }
 }
 // An explorer that never answers: the app must give up and say so, not spin forever.

@@ -11,7 +11,7 @@ import { join, dirname } from "node:path";
 import { newCosignerWords, cosignerKeyFromWords, signFileWith } from "../src/wallet/core.mjs";
 import { loadCrowdlock, connectSignedFiles, DEFAULT_RELAYS, ANCHORS, memberSince, memberSinceText, rulesWithProposal, destinationsOf, rulesWithDestinations, idFor, fingerprintOfId, signedTargetOf, signedLinksFor, fileUrlFromOpenLink, rulesWithCosignerKey, rulesWithDeclarationVersion, rulesWithSettings, repostPlan, signedCandidates, originOf, markCopies } from "../src/crowdlocks.mjs";
 import { declarationHash, canonicalise } from "../../method/js/crowdlock.mjs";
-import { proposalHash, fieldsOf } from "../../method/js/proposals.mjs";
+import { proposalHash, fieldsOf, PROPOSALS_FORMAT } from "../../method/js/proposals.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SITE = "https://crowdlock.org/";
@@ -234,7 +234,9 @@ const otherMember = realRegister.members.find((m) => !realRegister.locks.some((l
 if (otherMember) check("A member whose locks never held money has no date", (await memberSince(base, realRegister, otherMember.address, emptyExplorer)) === null);
 
 // --- Proposals and destinations inside the signed rules --------------------
-const realProposals = JSON.parse(readFileSync(join(REPO, base.register.proposals), "utf8"));
+const oldProposals = JSON.parse(readFileSync(join(REPO, base.register.proposals), "utf8"));
+// The published test proposals are in the first format, with prices: the same ones in this one.
+const realProposals = { ...oldProposals, format: PROPOSALS_FORMAT, proposals: oldProposals.proposals.map(({ requires: _r, currency: _c, target, hash: _h, ...x }) => { const p = { ...x, target_sats: target.sats }; return { ...p, hash: proposalHash(fieldsOf(p, fp)) }; }) };
 const realDestinations = JSON.parse(readFileSync(join(REPO, base.register.destinations), "utf8"));
 reset();
 const withProps = signFileWith({ file: { ...rulesWith([...base.cosigner_keys, keyA]), proposals: realProposals, destinations: realDestinations }, previous: null, anchor: keyA, declarations, words: wordsA });
@@ -251,13 +253,20 @@ let dupeErr = "";
 try { rulesWithProposal(withProps.file, realProposals.proposals[0]); } catch (e) { dupeErr = e.message; }
 check("A proposal already published can't be published again", /already published/.test(dupeErr));
 const newProp = { ...realProposals.proposals[0], title: "A new test purchase", opens: "2026-12-20T00:00:00Z", closes: "2026-12-27T00:00:00Z", settles_by: "2026-12-30T00:00:00Z" };
-delete newProp.hash; delete newProp.target;
+delete newProp.hash;
 newProp.hash = proposalHash(fieldsOf(newProp, fp));
-newProp.target = { sats: 10000, rate: "1 BTC = 100000.00 GBP", at: newProp.opens };
 const r3p = signFileWith({ file: rulesWithProposal(withProps.file, newProp), previous: withProps, anchor: keyA, declarations, words: wordsA });
 reset(); onRelays = [withProps, r3p]; records = asRelay(recordsFromRegister(realRegister), nowS - 86400);
 const afterPub = await loadCrowdlock(URL_, site({ down: true, registerDown: true }));
 check("A proposal signed into the rules appears, with no website", afterPub.ok && afterPub.signed.revision === 2 && afterPub.proposals.some((x) => x.hash === newProp.hash), afterPub.problems?.[0] ?? "");
+{
+  // Rules still holding the first format: opened as if there were none, and left behind by the next proposal.
+  const was = signFileWith({ file: { ...rulesWith([...base.cosigner_keys, keyA]), proposals: oldProposals, destinations: realDestinations }, previous: null, anchor: keyA, declarations, words: wordsA });
+  reset(); onRelays = [was]; records = asRelay(recordsFromRegister(realRegister), nowS - 86400);
+  const o = await loadCrowdlock(URL_, site({ down: true, registerDown: true })), next = rulesWithProposal(was.file, newProp);
+  check("Proposals in the first format, with prices, are passed over, and nothing breaks", o.ok && o.proposals.length === 0 && !(o.proposalProblems ?? []).length, o.problems?.[0] ?? "");
+  check("…and the next proposal starts a new list", next.proposals.format === PROPOSALS_FORMAT && next.proposals.proposals.length === 1);
+}
 check("…and the earlier ones are all still there", afterPub.ok && afterPub.proposals.length === realProposals.proposals.length + 1);
 const d0 = destinationsOf(r3p.file);
 const extraEntry = { ...d0.entries.at(-1), index: d0.entries.length + 1, text: "copied entry" };
@@ -323,12 +332,13 @@ check("…and its text travels with the signed rules, so members see it", afterV
   check("A fee limit over 5% is refused", /at most 0.05/.test(no(at, { max_commitment_fee: 0.06 })));
   check("Keys and lists can't be changed this way", /can't be changed here/.test(no(at, { cosigner_keys: [keyThief] })) && /can't be changed here/.test(no(at, { network: "mainnet" })));
   const day = 86400000;
-  const withP = { ...at, max_commitment_fee: 0.02, proposals: JSON.parse(readFileSync(join(REPO, "crowdlocks/test/proposals.json"), "utf8")) };
+  const withP = { ...at, max_commitment_fee: 0.02, proposals: realProposals };
   check("With proposals, the fee limit can go up but not down", /can't be lowered/.test(no(withP, { max_commitment_fee: 0.01 })) && no(withP, { max_commitment_fee: 0.03 }) === "", no(withP, { max_commitment_fee: 0.03 }));
   const longest = Math.max(...withP.proposals.proposals.map((p) => (Date.parse(p.closes) - Date.parse(p.opens)) / day));
   check("…nor the gathering limit below a proposal already published", longest <= 1 || /break a proposal/.test(no(withP, { gathering_window_max_days: 1 })), `longest ${longest} days`);
   const dest = { minimum_age_days: at.destination_wait_days, entries: [] };
   check("The waiting period moves its empty destinations list with it", rulesWithSettings({ ...at, destinations: dest }, { destination_wait_days: 9 }).destinations.minimum_age_days === 9);
+  check("On real bitcoin a new destination can't be made to wait no time at all", /at least 1 day/.test(no({ ...at, network: "mainnet", destination_wait_days: 7, destinations: { ...dest, minimum_age_days: 7 } }, { destination_wait_days: 0 })));
   check("…and is fixed once there are destinations", /can't change once/.test(no({ ...at, destinations: { ...dest, entries: [{}] } }, { destination_wait_days: 9 })));
   const years = { ...at, network: "testnet4", lock_lengths_years: [1, 3, 5] };
   check("A long lock length can be dropped, and a shorter one added", no(years, { lock_lengths_years: [1, 3] }) === "" && no(years, { lock_lengths_years: [0.5, 1, 3] }) === "", no(years, { lock_lengths_years: [1, 3] }));

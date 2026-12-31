@@ -22,13 +22,13 @@ import { chooseFile, signerOf } from "../../method/js/rulebook.mjs";
 import { rebuildRegister, recordsFromRegister } from "../../method/js/rebuild.mjs";
 import { checkCrowdlock, checkRegisterFiles, membershipStatement, versionsOf, currentVersion, signedVersions, hasSigned } from "../../method/js/crowdlock.mjs";
 import { proposalVersion, stampsFor, destinationHash } from "../../method/js/proposals.mjs";
-import { checkProposals } from "../../method/js/proposals.mjs";
+import { checkProposals, PROPOSALS_FORMAT } from "../../method/js/proposals.mjs";
 import { esploraChain, EXPLORERS, BACKUP_EXPLORERS } from "./wallet/esplora.mjs";
 import { earlyReleases, readHistory, clocksFor, locksToWatch as watchLocks, locksSeen as seenLocks, everHeld } from "../../method/js/release.mjs";
 import { checkCosignerXpubs, isPublicKey, keyFromXpub, xpubForKey, NETWORKS } from "./wallet/core.mjs";
 import { lockIsGenuine, hrpFor } from "../../method/js/lockrecord.mjs";
 import { runsLongEnough, keyWasInUse } from "../../method/js/counted.mjs";
-import { newestCount, isLarge, entryAt, entriesOf } from "../../method/js/tally.mjs";
+import { newestCount, isLarge, LARGE, entryAt, entriesOf } from "../../method/js/tally.mjs";
 import { memberOf } from "../../method/js/records.mjs";
 
 // The prefix a Crowdlock's addresses carry, as the wallet knows its network.
@@ -137,12 +137,15 @@ async function newestSignedFile(fingerprint, relays, { anchor: forced = null, bu
   // co-signer key from the link it was opened by.
   let linked = null;
   if (!forced && !ANCHORS[fingerprint] && !stored && signedFiles?.loadAnchor) { try { linked = await signedFiles.loadAnchor(fingerprint); } catch {} }
+  // The key in the newest link opened here: it only settles which side of a fork is real (chooseFile).
+  let newestLink = ANCHORS[fingerprint] ?? null;
+  if (!newestLink && !peek && signedFiles?.loadNewestLink) { try { newestLink = await signedFiles.loadNewestLink(fingerprint); } catch {} }
   const anchor = forced ?? ANCHORS[fingerprint] ?? (stored ? signerOf(stored.file) : null) ?? linked;
   if (!anchor) return null;
   const asked = [...new Set([...(relays ?? []), ...(stored?.file?.relays ?? []), ...DEFAULT_RELAYS])];
   let found = given ?? [];
   if (!given) { try { found = await signedFiles.fetch(fingerprint, asked); } catch {} }
-  const pick = chooseFile(found, { anchor, fingerprint, current: stored });
+  const pick = chooseFile(found, { anchor, fingerprint, current: stored, linked: newestLink });
   if (!pick.ok) return pick.conflict ? { conflict: pick.problems[0] } : null;
   // byRelay: what each relay holds, to keep these rules there.
   return { ...pick.chosen, newer: pick.newer, byRelay: found.byRelay ?? [] };
@@ -268,7 +271,7 @@ export function signedCandidates(bundles, network = null) {
   const out = [];
   for (const [k, list] of groups) {
     const [fingerprint, anchor] = k.split("|");
-    const pick = chooseFile(list, { anchor, fingerprint });
+    const pick = chooseFile(list, { anchor, fingerprint, linked: ANCHORS[fingerprint] ?? null });
     if (pick.ok) out.push({ fingerprint, anchor, bundles: list, revision: pick.chosen.revision, signer: pick.chosen.signer, name: pick.chosen.bundle.file.name });
   }
   return out;
@@ -291,6 +294,21 @@ async function spareRecords(fileUrl, crowdlock, fetchImpl, waitMs) {
   } catch { return []; }
 }
 
+const LARGE_KNOWN_FOR = 7 * 86400;
+
+/**
+ * Do these records, as fetchRecords read them, show a Crowdlock too small to
+ * need its co-signer's count? Only if at least half its relays were read to
+ * the end: relays that didn't answer prove nothing.
+ */
+export function tooFewToBeLarge(records) {
+  const { byRelay = [], asked = 0 } = records;
+  if (!asked || byRelay.filter((r) => r.complete).length * 2 < asked) return false;
+  const joined = new Set(), locks = new Set();
+  for (const { record: r } of records) if (r.type === "join") joined.add(String(r.address).toLowerCase()); else locks.add(`${r.owner_pubkey}|${r.cosigner_pubkey}|${r.locktime}`);
+  return Math.max(joined.size, locks.size) < LARGE;
+}
+
 /**
  * The register, rebuilt from every copy of its records this phone can find:
  * the relays, its own last copy, and a website's spare copy. Saves the result,
@@ -306,10 +324,19 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
   const read = (members) => Promise.resolve(members && !members.length ? [] : signedFiles?.records?.(fp, relays, undefined, members ? { members } : {})).then((x) => x ?? []).catch(() => []);
   const found = signedFiles?.mostRecords || !signedFiles?.counts ? null
     : newestCount([...await Promise.resolve(signedFiles.counts(fp, relays)).catch(() => []), ...(saved?.count ? [saved.count] : [])], crowdlock);
-  const count = found && isLarge(found.count) ? found.count : null, members = count ? [...ours] : null;
+  let count = found && isLarge(found.count) ? found.count : null, large = saved?.large ?? 0, whole = null;
+  // The co-signer's word alone doesn't make it large, or a co-signer could have
+  // a small Crowdlock's phones stop adding up for themselves. Once a week the
+  // records are read as for any other, and enough of them must be there.
+  const today = Math.floor(Date.now() / 1000);
+  if (count && !(large > today - LARGE_KNOWN_FOR && large <= today)) {
+    whole = await read(null);
+    if (tooFewToBeLarge(whole)) count = null; else large = today;
+  }
+  const members = count ? [...ours] : null;
   const own = ({ record }) => !members || members.includes(memberOf(record));
   const [onRelays, spare, proven] = await Promise.all([
-    read(members),
+    whole && !count ? whole : read(members),
     peek ? [] : spareRecords(fileUrl, crowdlock, fetchImpl, spareWaitMs),
     // The locks this phone has seen holding bitcoin: junk can't crowd those out.
     Promise.resolve(signedFiles?.seenLocks?.(fileUrl)).catch(() => null),
@@ -345,7 +372,7 @@ async function rebuildFromEverywhere(crowdlock, fileUrl, fetchImpl, { peek = fal
   // and nothing is completed from a register that isn't whole.
   const incomplete = left > 0 ? "it has more members than can be read here, so some are missing" : null;
   if (peek || !signedFiles?.saveRegister) return { registrations: register, destinations, incomplete, count };
-  try { await signedFiles.saveRegister(fp, { registrations: register, destinations, ...(count ? { count: found.content } : {}) }); } catch {}
+  try { await signedFiles.saveRegister(fp, { registrations: register, destinations, ...(count ? { count: found.content, large } : {}) }); } catch {}
 
   // Keep them alive. A lock nobody signed and never seen holding bitcoin may be
   // junk: it is left to whoever posted it.
@@ -428,7 +455,8 @@ export function memberSinceText(at) {
 /** The rules of the last signed revision, with this proposal added. Throws if it can't be published. */
 export function rulesWithProposal(previousFile, proposal) {
   const { revision: _r, ...rules } = previousFile;
-  const file = rules.proposals ?? { format: "crowdlock-proposals/1", instance: rules.declaration.sha256, proposals: [] };
+  // A list in the first format (only test Crowdlocks have one) is left behind.
+  const file = rules.proposals?.format === PROPOSALS_FORMAT ? rules.proposals : { format: PROPOSALS_FORMAT, instance: rules.declaration.sha256, proposals: [] };
   if (file.proposals.some((p) => p.hash === proposal.hash)) throw new Error("That proposal is already published.");
   const after = { ...file, proposals: [...file.proposals, proposal] };
   const r = checkProposals(after, rules);
@@ -519,7 +547,7 @@ export function rulesWithSettings(previousFile, changes, now = undefined) {
   }
   if (!changed) throw new Error("Nothing has been changed.");
   if (typeof next.name !== "string" || !next.name.trim()) throw new Error("It needs a name.");
-  const proposals = rules.proposals?.proposals ?? [];
+  const proposals = rules.proposals ? checkProposals(rules.proposals, rules).proposals : [];
   if (proposals.length && next.max_commitment_fee < rules.max_commitment_fee) {
     throw new Error("The fee limit can't be lowered once there are proposals: commitments already signed under the old limit would stop counting.");
   }
@@ -531,6 +559,7 @@ export function rulesWithSettings(previousFile, changes, now = undefined) {
     throw new Error("The smallest amount that counts can't be raised: smaller locks already made would stop counting. It can be lowered.");
   }
   if (next.destination_wait_days !== rules.destination_wait_days) {
+    if (next.network === "mainnet" && next.destination_wait_days < 1) throw new Error("A new destination must wait at least 1 day. The wait is what gives members time to see an address they don't know.");
     if ((rules.destinations?.entries ?? []).length) throw new Error("The waiting period can't change once there are destinations: each was approved under it.");
     if (rules.destinations) next.destinations = { ...rules.destinations, minimum_age_days: next.destination_wait_days };
   }
@@ -1115,30 +1144,11 @@ export function rulesOf(loaded) {
     hashes: entries.map((e) => { try { return destinationHash(e); } catch { return "unreadable"; } }),
     // What each entry says, for naming one that is new.
     names: entries.map((e) => (e?.op === "add" ? `${String(e.text ?? "").slice(0, 80)}, ${e.address}` : null)),
-    // Two more numbers the file's writer could change unseen: the largest fee
-    // a commitment may leave, which also decides
-    // what the early-release record lets pass as a purchase; and each
-    // proposal's target, which is outside its hash and decides "the target
-    // is met" and whether the co-signer's button is live.
+    // The largest fee a commitment may leave, which also decides what the
+    // early-release record lets pass as a purchase. (A proposal's target is in
+    // its fingerprint, so it can't change.)
     fee: typeof c.max_commitment_fee === "number" ? c.max_commitment_fee : null,
-    targets: Object.fromEntries((Array.isArray(loaded?.proposals) ? loaded.proposals : [])
-      .filter((p) => typeof p?.hash === "string" && Number.isInteger(p?.target?.sats))
-      .map((p) => [p.hash, p.target.sats])),
-    titles: Object.fromEntries((Array.isArray(loaded?.proposals) ? loaded.proposals : [])
-      .filter((p) => typeof p?.hash === "string").map((p) => [p.hash, String(p.title ?? "a proposal").slice(0, 60)])),
   };
-}
-
-/**
- * What to remember when nothing changed: the rules as they are now, with
- * each proposal's target kept at the HIGHEST this phone has seen. A target is
- * restated as the price moves, so a small fall is ordinary; remembering the
- * highest means one walked down in small steps is still noticed.
- */
-export function rulesKept(seen, now) {
-  const targets = { ...(now.targets ?? {}) };
-  for (const [hash, sats] of Object.entries(seen?.targets ?? {})) if (hash in targets && sats > targets[hash]) targets[hash] = sats;
-  return { ...now, targets };
 }
 
 /**
@@ -1160,12 +1170,6 @@ export function rulesChanges(seen, now) {
   if ("fee" in seen && seen.fee !== now.fee) {
     const pc = (v) => (typeof v === "number" ? `${+(v * 100).toFixed(4)}%` : "not set");
     notes.push(`The largest network fee a commitment may leave went from ${pc(seen.fee)} to ${pc(now.fee)} of what it commits. The same limit decides what the co-signer's record lets pass as a purchase.`);
-  }
-  for (const [hash, was] of Object.entries(seen.targets ?? {})) {
-    const is = now.targets?.[hash];
-    if (Number.isInteger(is) && is * 2 < was) {
-      notes.push(`The target of "${now.titles?.[hash] ?? "a proposal"}" was cut from ${was} to ${is} sats, to less than half. A target is restated as the price moves, but not by that much: with a lower target, far less has to be committed before the co-signer completes.`);
-    }
   }
   return { changed: notes.length > 0, notes };
 }
