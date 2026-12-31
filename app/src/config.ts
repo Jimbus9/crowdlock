@@ -5,8 +5,6 @@
 // screen, and each only ever opens Crowdlocks on its own network.
 // @ts-ignore — plain module shared with the chain tests
 import { esploraChain, EXPLORERS, BACKUP_EXPLORERS } from "./wallet/esplora.mjs";
-// @ts-ignore — plain module
-import { STARTING_LIST } from "./build.mjs";
 
 // The real-bitcoin build sets EXPO_PUBLIC_NETWORK=mainnet when it is built (see
 // .github/workflows/app-mainnet.yml); every other build is the test app.
@@ -31,14 +29,14 @@ export function explorersNow(): { first: string; backup: string | null } {
 }
 
 // What "Check the connection" asks (see ./connection.mjs): the block
-// explorer, its backup where there is one, and the site the first Crowdlock on
-// the starting list is read from, which shows whether the phone is online at all.
+// explorer, its backup where there is one, and the method's own site, which
+// shows whether the phone is online at all.
 const host = (url: string) => url.replace(/^https?:\/\//, "").split("/")[0];
 export function connectionTargets(): { name: string; url: string; explorer?: boolean }[] {
   const { first, backup } = explorersNow();
   return [
     { name: host(first), url: `${first}/blocks/tip/height`, explorer: true },
     ...(backup ? [{ name: host(backup), url: `${backup}/blocks/tip/height`, explorer: true }] : []),
-    { name: host(STARTING_LIST[0]), url: STARTING_LIST[0] },
+    { name: "crowdlock.org", url: "https://crowdlock.org/" },
   ];
 }

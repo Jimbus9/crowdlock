@@ -6,9 +6,9 @@
 // home need the wallet's words here, because an ordinary wallet doesn't know
 // how to open a lock. (A Ledger does both in the app.)
 
-import { membershipOf, mayCommitTo, newestCosigner, locksOnRegister, rulesOf, rulesChanges, rulesKept, signedTargetOf } from "../../app/src/crowdlocks.mjs";
+import { cosignersInLink, cosignersOf, membershipOf, mayCommitTo, newestCosigner, locksOnRegister, rulesOf, rulesChanges, rulesKept, signedTargetOf } from "../../app/src/crowdlocks.mjs";
 import { coinsToCommit, parseBtc } from "../../app/src/cosigning.mjs";
-import { accountFromWords, buildCommitment, buildLock, checkCommitment, lockFor, lockState, signStatement, signedLockRecord, takeHome, waitingBalance } from "../../app/src/wallet/core.mjs";
+import { accountFromWords, buildCommitment, buildLock, checkCommitment, findOwnLocks, homeCost, lockFor, lockState, signStatement, signedLockRecord, takeHome, waitingBalance } from "../../app/src/wallet/core.mjs";
 import { postCommitment, postToRelays } from "../../app/src/relays.mjs";
 import { phaseOf, proposalVersion } from "../js/proposals.mjs";
 import { currentVersion, hasSigned } from "../js/crowdlock.mjs";
@@ -170,11 +170,11 @@ export async function home(t, link, _more, options) {
   // the wallet's words and the lock's address are all it takes.
   let c = null;
   try { c = (await t.open(link)).c; }
-  catch (e) { if (!(e instanceof t.Stop) || !signedTargetOf(link)) throw e; t.say(`${e.message}\nGoing on without it: you will need the lock's address.`); }
+  catch (e) { if (!(e instanceof t.Stop) || !signedTargetOf(link)) throw e; t.say(`${e.message}\nGoing on without it, with the co-signer keys in the link.`); }
   let network = c?.crowdlock.network;
   if (!network) network = (await t.ask("Real bitcoin or test bitcoin? (real/test)")).toLowerCase() === "test" ? "testnet4" : "mainnet";
   const chain = t.chainFor(network, options), account = accountFromWords(await t.wordsFor(null, HOW), network);
-  const cosigners = c ? c.crowdlock.cosigner_keys : [signedTargetOf(link).key];
+  const keys = [...(c ? cosignersOf(c.crowdlock) : []), ...cosignersInLink(link)], cosigners = [...new Set(keys.map((k) => k.key))];
   const locks = new Map([...ownLocks(t, account, network), ...(c ? locksOnRegister(c.register, account.address, c.crowdlock) : [])].map((l) => [l.address, l]));
   const medianTime = await chain.medianTime(), ready = [];
   const look = async (l) => {
@@ -183,6 +183,12 @@ export async function home(t, link, _more, options) {
     else if (st.confirmed + st.arriving > 0n) t.say(`  ${t.btc(st.confirmed + st.arriving)} in ${l.address}: opens ${date(l.locktime)}`);
   };
   t.say("");
+  t.say("Looking through this wallet's payments for its locks…");
+  try {
+    const r = await findOwnLocks({ chain, account, cosigners: keys, longest: Math.max(11, ...(c?.crowdlock.lock_lengths_years ?? [])) });
+    for (const l of r.locks) if (!locks.has(l.address)) locks.set(l.address, l);
+    if (!r.complete) t.say("Not all of its payments could be read, so there may be more.");
+  } catch (e) { t.say(`They couldn't be read just now: ${e.message}`); }
   for (const l of locks.values()) await look(l);
   while (!ready.length) {
     const typed = await t.ask("No lock of this wallet's that has opened was found. If you know one's address, type it (Enter to stop):");
@@ -198,8 +204,9 @@ export async function home(t, link, _more, options) {
   }
   const one = ready.length === 1 ? ready[0] : await t.choose(ready, (x) => `${t.btc(x.sats)} in ${x.l.address}`, "Which to take home? (Run this again for another.) Which number?");
   const to = (await t.ask(`${t.btc(one.sats)} can come home. Where to? (Enter for this wallet, ${account.address}):`)) || account.address;
-  const tx = await takeHome({ account, chain, lock: one.l, feeRate: await chain.feeRate(), medianTime, to });
-  await t.yes(`\nSend ${t.btc(tx.sent)}\n  To: ${to}\n  Network fee: ${t.btc(tx.fee)}\nIt can't be undone.`);
+  const feeRate = await chain.feeRate(), { dear, total } = await homeCost({ account, chain, lock: one.l, feeRate, to });
+  const tx = await takeHome({ account, chain, lock: one.l, feeRate, medianTime, to });
+  await t.yes(`\nSend ${t.btc(tx.sent)}\n  To: ${to}\n  Network fee: ${t.btc(tx.fee)}${dear ? `\n\nWARNING: that fee is ${Math.round(Number(tx.fee * 100n / total))}% of the lock. Fees rise and fall, and the lock is safe where it is: you can do this on any later day.` : ""}\nIt can't be undone.`);
   await chain.broadcast(tx.hex);
   t.say(`On its way home, in payment ${tx.txid}.`);
 }

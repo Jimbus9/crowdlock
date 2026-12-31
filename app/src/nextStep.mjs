@@ -13,21 +13,27 @@ const RANK = { takeHome: 5, commit: 4, lock: 3, blocked: 2, getBitcoin: 2, rest:
  * @param {{
  *   waiting: bigint,
  *   crowdlocks: Array<{
- *     url: string, name: string, member: boolean, canLock: boolean, minimum: bigint,
+ *     url: string, name: string, member: boolean, loaded?: boolean, canLock: boolean, minimum: bigint,
  *     locks: Array<{ state: string, confirmed: bigint, arriving: bigint, locktime: number }>,
  *     openProposal: null | { title: string, hash?: string }, committed: boolean,
  *   }>,
- * }} state  Crowdlocks on this app's network that passed their checks, in list order.
+ * }} state  Crowdlocks on this app's network that passed their checks, in list order, and
+ *   (loaded: false) any that couldn't be loaded whose locks this phone holds.
  * @returns {{ step: number, kind: string, url?: string, name?: string, sats?: bigint, need?: bigint, title?: string, opens?: number, options?: Array<{ url: string, name: string }> }}
  */
 export function nextStep({ waiting, crowdlocks }) {
-  if (crowdlocks.length === 0) return { step: 1, kind: "find" };
   const joined = crowdlocks.filter((c) => c.member);
-  if (joined.length === 0) return { step: 1, kind: "understand", url: crowdlocks[0].url, name: crowdlocks[0].name };
+  if (joined.length === 0) {
+    // A lock past its date is its owner's to take home, whatever the register or the relays say.
+    for (const c of crowdlocks) { const one = forCrowdlock(c, waiting); if (one.kind === "takeHome") return one; }
+    const first = crowdlocks.find((c) => c.loaded !== false);
+    return first ? { step: 1, kind: "understand", url: first.url, name: first.name } : { step: 1, kind: "find" };
+  }
 
   let best = null;
-  for (const c of joined) {
+  for (const c of crowdlocks) {
     const one = forCrowdlock(c, waiting);
+    if (!c.member && one.kind !== "takeHome") continue;
     if (!best || RANK[one.kind] > RANK[best.kind]) best = one;
   }
   // Waiting money belongs to no Crowdlock until its owner picks one. If more

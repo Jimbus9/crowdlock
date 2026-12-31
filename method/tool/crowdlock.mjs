@@ -300,8 +300,8 @@ async function start() {
   });
   if (!built.ok) throw new Stop(`It can't be started yet:\n  ${built.problems.join("\n  ")}`);
   const { file, declarationText } = built;
-  const fp = file.declaration.sha256, links = signedLinksFor(fp, signerOf(file));
-  file.site = links.web;
+  const fp = file.declaration.sha256, links = signedLinksFor(fp, signerOf(file), file);
+  file.site = signedLinksFor(fp, signerOf(file)).web;
   say(`\n${file.name}\n  ${file.about}`);
   for (const [, [k, label, , write]] of Object.entries(RULES)) if (k !== "name" && k !== "about") say(`  ${label}: ${write(file[k])}`);
   say(`  Co-signer key: ${key.publicKey}\n\nThe declaration can never be changed, only followed by a new version. This is what members will sign:\n\n${declarationText}`);

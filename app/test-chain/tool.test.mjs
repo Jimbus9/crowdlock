@@ -51,7 +51,7 @@ r = await run(["start"], answers.slice(0, 4).concat(""));
 check("With no declaration it writes one to fill in", existsSync(join(dir, "declaration.txt")) && net().events.length === 0);
 r = await run(["start"], [...answers, words, "yes"]);
 const link = /https:\/\/crowdlock\.org\/open\/#\S+/.exec(r.out)?.[0];
-check("Yes signs its rules, posts them and gives its link", r.code === 0 && !!link && net().events.length === 1 && link.endsWith(`k=${key}`), r.out.slice(-600));
+check("Yes signs its rules, posts them and gives its link", r.code === 0 && !!link && net().events.length === 1 && link.includes(`&k=${key}&o=xpub`), r.out.slice(-600));
 const fp = /c=([0-9a-f]{64})/.exec(link)[1];
 const newest = () => net().events.map((e) => bundleFromEvent(e, fp)).filter(Boolean).sort((a, b) => b.file.revision - a.file.revision)[0];
 
@@ -218,6 +218,15 @@ confirm();
   check("With no relay answering, and a link naming an older co-signer key, it asks for the key the lock names", r.code === 1 && /another co-signer key/.test(r.out) && /0\.00250000 BTC can come home/.test(r.out), r.out.slice(-500));
   r = await run(["home", `https://crowdlock.org/open/#c=${fp}&k=${co}`], ["test", secondWords, l.address, to, "yes"], { FAKE_OFFLINE: "1", CROWDLOCK_STORE: join(dir, "empty2.json") });
   check("RELAYS GONE: words, the lock's address and the link are enough to bring it home", r.code === 0 && holds(to) > 240000, r.out.slice(-600));
+  // One this wallet paid for itself: found from its payment, with no address.
+  const l2 = lockFor({ account: second, cosignerPubkey: co, locktime: past - 86400 }), to2 = accountFromWords(newWords(), "testnet4").address;
+  const from = Transaction.fromHex(net().txs.find((x) => Transaction.fromHex(x.hex).outs.some((o) => { try { return baddress.fromOutputScript(o.script, networks.testnet) === second.address; } catch { return false; } }))?.hex ?? (fund(second.address, 400000), net().txs.at(-1).hex));
+  const pay = new Transaction(); pay.version = 2;
+  pay.addInput(Buffer.from(from.getId(), "hex").reverse(), from.outs.findIndex((o) => { try { return baddress.fromOutputScript(o.script, networks.testnet) === second.address; } catch { return false; } }));
+  pay.addOutput(baddress.toOutputScript(l2.address, networks.testnet), 260000n);
+  add([], [{ hex: pay.toHex(), confirmed: true, time: past - 5 * 86400 }]);
+  r = await run(["home", `https://crowdlock.org/open/#c=${fp}&k=${key}&o=${co}`], ["test", secondWords, to2, "yes"], { FAKE_OFFLINE: "1", CROWDLOCK_STORE: join(dir, "empty3.json") });
+  check("RELAYS GONE, AND NO ADDRESS: words and the full link are enough", r.code === 0 && holds(to2) > 250000, r.out.slice(-600));
   r = await run(["home", link], [secondWords, "", ""]);
   check("Locks still shut are listed with their dates, and can't be opened", r.code === 1, r.out.slice(-400));
 }

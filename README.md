@@ -64,7 +64,7 @@ Each app lists, opens and starts only Crowdlocks on its own network. Which one a
 | Starting a Crowdlock (its file and declaration, before its co-signer key signs them) | `app/src/start.mjs` |
 | What the phone keeps (in the system keystore), and refiling it when a Crowdlock's address moves | `app/src/storage.ts`, `app/src/moves.mjs` |
 | Which money this build uses and where it reads the chain | `app/src/config.ts` |
-| This build's own settings: the Crowdlocks it starts with, addresses that have moved | `app/src/build.mjs` (the one file that differs between builds) |
+| This build's own settings: addresses that have moved, and what older phones listed | `app/src/build.mjs` (the one file that differs between builds) |
 | "Check the connection" | `app/src/connection.mjs` |
 | Tests, including a private test chain and a pretend Ledger | `app/test-chain/` |
 

@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { esploraChain } from "../src/wallet/esplora.mjs";
 import { fileURLToPath } from "node:url";
 import { join, dirname } from "node:path";
-import { loadCrowdlock, connectSignedFiles, PINNED, ANCHORS, idFor, signedLinksFor, membershipOf, committedTotal, STARTING_LIST, shortBtc, poundsPerBtc, COUNTING_RULE_URL, locksOnRegister, fileUrlFromOpenLink, rankFound, matchesSearch } from "../src/crowdlocks.mjs";
+import { loadCrowdlock, connectSignedFiles, PINNED, ANCHORS, idFor, signedLinksFor, membershipOf, committedTotal, shortBtc, poundsPerBtc, COUNTING_RULE_URL, locksOnRegister, fileUrlFromOpenLink, rankFound, matchesSearch } from "../src/crowdlocks.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SITE = "https://crowdlock.org/";
@@ -63,8 +63,9 @@ const test = await loadCrowdlock(TEST_URL, websites());
 check("The test Crowdlock loads from its signed rules and passes every check", test.ok && test.crowdlock.network === "testnet4", test.ok ? `revision ${test.signed.revision}` : test.problems.join("; "));
 check("…with its proposals and destinations, which travel inside them", test.ok && test.proposals.length === 8 && test.destinations.entries.length === 3 && test.proposalProblems.length === 0, `${test.proposals?.length} and ${test.destinations?.entries.length}`);
 check("…and a different declaration from The Kop Fund", test.ok && kop.ok && test.statement !== kop.statement);
-check("Both are on the app's starting list, under the names every phone has filed their locks by",
-  STARTING_LIST.length === 2 && STARTING_LIST[0] === KOP_URL && STARTING_LIST[1] === TEST_URL && Object.values(PINNED).join() === STARTING_LIST.join());
+const { LISTED_BEFORE } = await import("../src/build.mjs");
+check("Both keep the names every phone has filed their locks by, and older phones keep the one they listed",
+  Object.values(PINNED).join() === [KOP_URL, TEST_URL].join() && LISTED_BEFORE.mainnet === KOP_URL && LISTED_BEFORE.testnet4 === TEST_URL);
 
 console.log("-".repeat(80));
 console.log("REFUSING WHAT IT SHOULD");
@@ -822,6 +823,15 @@ check("The Kop Fund's own link opens it under the name every phone files it by, 
   fileUrlFromOpenLink(kopLinks.app) === KOP_URL && fileUrlFromOpenLink(kopLinks.web) === KOP_URL);
 check("…whatever co-signer key a link pairs with it: its own is built in",
   fileUrlFromOpenLink(signedLinksFor(KOP.file.declaration.sha256, "02" + "ab".repeat(32)).app) === KOP_URL && ANCHORS[KOP.file.declaration.sha256] === KOP.file.cosigner_keys.at(-1));
+{
+  const f = KOP.file, [older, newer] = f.cosigner_keys, full = signedLinksFor(f.declaration.sha256, newer, f);
+  const { cosignersInLink, cosignersOf, signedTargetOf } = await import("../src/crowdlocks.mjs");
+  const got = cosignersInLink(full.web);
+  check("The link to keep carries every co-signer key it has had, with its xpub", got.length === 2 && [older, newer].every((k) => got.find((x) => x.key === k)?.xpub) && JSON.stringify(got) === JSON.stringify(cosignersOf(f)) && JSON.stringify(cosignersInLink(full.app)) === JSON.stringify(got));
+  check("…and still opens it by its newest key, as a short one does", JSON.stringify(signedTargetOf(full.web)) === JSON.stringify(signedTargetOf(kopLinks.web)) && fileUrlFromOpenLink(full.app) === KOP_URL);
+  check("Rubbish in the extra keys is passed over, and at most twenty are read", cosignersInLink(`${kopLinks.web}&o=xpubNOPE,02zz,,%00`).length === 1 && cosignersInLink(`${kopLinks.web}&o=${Array(500).fill(older).join(",")}`).length === 2);
+  check("A link that isn't a Crowdlock's gives none", cosignersInLink("https://example.com/?o=" + older).length === 0 && cosignersInLink(null).length === 0);
+}
 const addLink = (u) => `crowdlock://add?url=${encodeURIComponent(u)}`;
 check("The older kind of link, which its join page and printed codes carry, still opens it", fileUrlFromOpenLink(addLink(KOP_URL)) === KOP_URL);
 check("…and one to anything but an https link is ignored",
@@ -870,9 +880,9 @@ console.log("-".repeat(80));
   const { MOVED_ADDRESSES } = await import("../src/build.mjs");
   const OLD_KOP = "https://jimbus9.github.io/the-kop-fund/crowdlocks/kop-fund.json";
   const OLD_TEST = "https://jimbus9.github.io/fanfund/crowdlocks/kop-fund-testnet4.json";
-  const NEW_KOP = STARTING_LIST[0], NEW_TEST = STARTING_LIST[1];
+  const NEW_KOP = KOP_URL, NEW_TEST = TEST_URL;
   const OTHER = "https://somefan.github.io/the-pub-fund/crowdlocks/the-pub-fund.json";
-  check("Both old addresses move to the ones on the starting list",
+  check("Both old addresses move to the names they have now",
     movedUrl(OLD_KOP, MOVED_ADDRESSES) === NEW_KOP && movedUrl(OLD_TEST, MOVED_ADDRESSES) === NEW_TEST);
   check("…and nothing else moves", movedUrl(OTHER, MOVED_ADDRESSES) === OTHER && movedUrl(NEW_KOP, MOVED_ADDRESSES) === NEW_KOP);
   check("The github.io test address moves to crowdlock.org too (and fanfund follows both moves)",
@@ -890,7 +900,7 @@ console.log("-".repeat(80));
     expected: { [OLD_TEST]: ["02t2"] },
     added: [OTHER, OLD_TEST],
   };
-  const moved = moveRecords(phone, MOVED_ADDRESSES, STARTING_LIST);
+  const moved = moveRecords(phone, MOVED_ADDRESSES);
   check("The real lock is refiled under The Kop Fund's new address, terms untouched",
     moved.changed && JSON.stringify(moved.locks[0]) === JSON.stringify({ ...realLock, crowdlock: NEW_KOP }));
   check("…the test lock under the test Crowdlock's new address",
@@ -900,23 +910,24 @@ console.log("-".repeat(80));
   check("The co-signer keys seen move too, so a key change still warns",
     JSON.stringify(moved.seen) === JSON.stringify({ [OTHER]: ["02o1"], [NEW_KOP]: ["02k1"], [NEW_TEST]: ["02t1"] }));
   check("…and so do the keys this phone is waiting to see", JSON.stringify(moved.expected) === JSON.stringify({ [NEW_TEST]: ["02t2"] }));
-  check("An added Crowdlock that moved onto the starting list isn't listed twice", JSON.stringify(moved.added) === JSON.stringify([OTHER]));
+  check("An added Crowdlock that moved is listed under its new name, once", JSON.stringify(moved.added) === JSON.stringify([OTHER, NEW_TEST])
+    && moveRecords({ added: [OLD_TEST, NEW_TEST] }, MOVED_ADDRESSES).added.join() === NEW_TEST);
 
-  const again = moveRecords(moved, MOVED_ADDRESSES, STARTING_LIST);
+  const again = moveRecords(moved, MOVED_ADDRESSES);
   check("Running it again changes nothing, so it can run at every start",
     !again.changed && JSON.stringify(again.locks) === JSON.stringify(moved.locks) && JSON.stringify(again.seen) === JSON.stringify(moved.seen));
-  check("A phone with nothing saved is fine", !moveRecords({}, MOVED_ADDRESSES, STARTING_LIST).changed);
+  check("A phone with nothing saved is fine", !moveRecords({}, MOVED_ADDRESSES).changed);
 
-  const both = moveRecords({ seen: { [OLD_KOP]: ["02old"], [NEW_KOP]: ["02new"] }, expected: { [OLD_KOP]: ["02a"], [NEW_KOP]: ["02b"] } }, MOVED_ADDRESSES, STARTING_LIST);
+  const both = moveRecords({ seen: { [OLD_KOP]: ["02old"], [NEW_KOP]: ["02new"] }, expected: { [OLD_KOP]: ["02a"], [NEW_KOP]: ["02b"] } }, MOVED_ADDRESSES);
   check("If both addresses have keys, the newer list wins for 'seen'", JSON.stringify(both.seen) === JSON.stringify({ [NEW_KOP]: ["02new"] }));
   check("…and a key waiting under either still waits", JSON.stringify(both.expected[NEW_KOP]?.slice().sort()) === JSON.stringify(["02a", "02b"]));
 
   const shared = fileUrlFromOpenLink(addLink(OLD_KOP));
   check("An app link shared before the move opens the new address", shared === NEW_KOP);
 
-  const twice = moveRecords({ locks: [{ crowdlock: idFor(KOP.file.declaration.sha256), address: "bc1qx" }], added: [idFor(KOP.file.declaration.sha256), idFor("cd".repeat(32))] }, MOVED_ADDRESSES, STARTING_LIST);
+  const twice = moveRecords({ locks: [{ crowdlock: idFor(KOP.file.declaration.sha256), address: "bc1qx" }], added: [idFor(KOP.file.declaration.sha256), idFor("cd".repeat(32))] }, MOVED_ADDRESSES);
   check("One the app ships with that was also filed under its fingerprint is listed once, its locks kept",
-    twice.locks[0].crowdlock === NEW_KOP && twice.added.join() === idFor("cd".repeat(32)), JSON.stringify(twice));
+    twice.locks[0].crowdlock === NEW_KOP && twice.added.join() === [NEW_KOP, idFor("cd".repeat(32))].join(), JSON.stringify(twice));
 }
 
 console.log("-".repeat(80));

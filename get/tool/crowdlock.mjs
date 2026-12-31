@@ -54151,6 +54151,182 @@ var ledgerApi4 = __toESM(require_ledger2(), 1);
 var import_descriptors3 = __toESM(require_dist7(), 1);
 var ecc3 = __toESM(require_dist5(), 1);
 var ledgerApi3 = __toESM(require_ledger2(), 1);
+
+// method/js/release.mjs
+function isListedDestination(address, destinations, { crowdlock = null, stamps = {}, at = Infinity, hrp } = {}) {
+  const entries = Array.isArray(destinations?.entries) ? destinations.entries : [];
+  if (!crowdlock || !entries.length) return false;
+  const rules2 = approversOf(crowdlock, hrp ?? void 0);
+  if (!/^[0-9a-f]{64}$/.test(String(rules2.instance ?? ""))) return false;
+  if (!chainIsIntact(entries, rules2.instance).ok) return false;
+  const mine2 = entries.filter((e) => canonicalAddress(e.address) === canonicalAddress(address));
+  const added = mine2.filter((e) => e.op === "add").pop();
+  if (!added) return false;
+  if (mine2.some((e) => {
+    if (e.op !== "revoke" || !(e.index > added.index)) return false;
+    const s = stampedAt(e, stamps?.[e.stamp] ?? null);
+    return !s.ok || s.at <= at;
+  })) return false;
+  const stamped = stampedAt(added, stamps?.[added.stamp] ?? null);
+  if (!stamped.ok || !approvalIsValid(added, { ...rules2, at: stamped.at }).ok) return false;
+  const wait3 = Number.isInteger(crowdlock.destination_wait_days) ? crowdlock.destination_wait_days : 0;
+  return at - stamped.at >= wait3 * 86400;
+}
+function staysLocked(address, lock2, { crowdlock, register, hrp }) {
+  const a = String(address ?? "").toLowerCase();
+  if (!a || !lock2?.owner_pubkey) return false;
+  const own = String(lock2.cosigner_pubkey ?? "").toLowerCase();
+  if (a === String(lock2.address ?? "").toLowerCase() && (crowdlock?.cosigner_keys ?? []).some((k) => String(k).toLowerCase() === own)) return true;
+  return (register?.locks ?? []).some((r) => String(r.address).toLowerCase() === a && r.owner_pubkey === lock2.owner_pubkey && r.locktime >= lock2.locktime && lockIsGenuine(r, { crowdlock, register, hrp }).ok);
+}
+function holdsNothing(o) {
+  return /^6a20[0-9a-f]{64}$/.test(String(o?.scriptpubkey ?? "")) && Number(o?.value) === 0;
+}
+var CLOCK_WINDOW = 7 * 86400;
+function needsClock(lock2, tx) {
+  if (!tx?.status?.confirmed || !Number.isInteger(tx.status.block_time)) return false;
+  const address = String(lock2.address).toLowerCase();
+  if (!(tx.vin ?? []).some((v) => String(v.prevout?.scriptpubkey_address ?? "").toLowerCase() === address)) return false;
+  const after = tx.status.block_time - lock2.locktime;
+  return after >= 0 && after < CLOCK_WINDOW;
+}
+async function clocksFor(lock2, txs, getBlock) {
+  const out = {};
+  for (const tx of Array.isArray(txs) ? txs : []) {
+    if (!needsClock(lock2, tx)) continue;
+    const hash = tx.status.block_hash;
+    if (!hash || hash in out) continue;
+    try {
+      const prev = (await getBlock(hash))?.previousblockhash;
+      const mtp = prev ? (await getBlock(prev))?.mediantime : void 0;
+      if (Number.isInteger(mtp)) out[hash] = mtp;
+    } catch {
+    }
+  }
+  return out;
+}
+function earlyReleases(lock2, txs, context = {}, now = Math.floor(Date.now() / 1e3)) {
+  const { destinations = null, crowdlock = null, register = null, stamps = {}, clocks = {} } = context ?? {};
+  const hrp = context?.hrp ?? hrpFor(crowdlock?.network) ?? "bc";
+  const maxFee = typeof crowdlock?.max_commitment_fee === "number" ? Math.min(crowdlock.max_commitment_fee, 0.05) : 0.01;
+  const address = String(lock2.address).toLowerCase();
+  const found = [];
+  const when = (tx) => tx?.status?.confirmed ? tx.status.block_time : now;
+  const inOrder = (Array.isArray(txs) ? txs : []).map((tx, i3) => ({ tx, i: i3 })).sort((a, b) => when(a.tx) - when(b.tx) || b.i - a.i).map((x) => x.tx);
+  let movedAsFees = 0;
+  for (const tx of inOrder) {
+    const at = tx.status?.confirmed ? tx.status.block_time : now;
+    const accounted = (o) => holdsNothing(o) || !!o?.scriptpubkey_address && isListedDestination(o.scriptpubkey_address, destinations, { crowdlock, stamps, at, hrp }) || staysLocked(o?.scriptpubkey_address, lock2, { crowdlock, register, hrp });
+    const ins = Array.isArray(tx.vin) ? tx.vin : [];
+    const outs = Array.isArray(tx.vout) ? tx.vout : [];
+    const spent = ins.reduce((n2, v) => n2 + (Number(v?.prevout?.value) || 0), 0);
+    const fromHere = ins.reduce((n2, v) => n2 + (String(v?.prevout?.scriptpubkey_address ?? "").toLowerCase() === address ? Number(v?.prevout?.value) || 0 : 0), 0);
+    const paid = outs.reduce((n2, o) => n2 + (Number(o?.value) || 0), 0);
+    const markers = outs.filter(holdsNothing).length;
+    const toDestinations = outs.reduce((n2, o) => n2 + (o?.scriptpubkey_address && isListedDestination(o.scriptpubkey_address, destinations, { crowdlock, stamps, at, hrp }) ? Number(o?.value) || 0 : 0), 0);
+    if (toDestinations === 0 && !ins.some((v) => String(v?.prevout?.scriptpubkey_address ?? "").toLowerCase() === address) && outs.some((o) => String(o?.scriptpubkey_address ?? "").toLowerCase() === address) && ins.length > 0 && ins.every((v) => staysLocked(v?.prevout?.scriptpubkey_address, { ...lock2, locktime: 0 }, { crowdlock, register, hrp }))) {
+      movedAsFees += Math.max(0, spent - paid);
+    }
+    for (const vin of ins) {
+      if (String(vin.prevout?.scriptpubkey_address ?? "").toLowerCase() !== address) continue;
+      let undecided = false;
+      if (!(at < lock2.locktime)) {
+        if (!needsClock(lock2, tx)) continue;
+        const mtp = clocks?.[tx.status.block_hash];
+        if (Number.isInteger(mtp)) {
+          if (mtp > lock2.locktime) continue;
+        } else undecided = true;
+      }
+      const stray = outs.find((o) => !accounted(o));
+      const fee = spent - paid;
+      let feeTooBig;
+      if (toDestinations > 0) feeTooBig = fee > toDestinations * maxFee;
+      else {
+        movedAsFees += Math.max(0, fee);
+        feeTooBig = movedAsFees > fromHere * maxFee;
+      }
+      const markersRight = toDestinations > 0 ? markers === 1 : markers === 0;
+      if (outs.length > 0 && !stray && !feeTooBig && markersRight && paid > 0) continue;
+      found.push({
+        txid: tx.txid,
+        at,
+        sats: vin.prevout?.value ?? 0,
+        paidTo: stray?.scriptpubkey_address ?? null,
+        confirmed: !!tx.status?.confirmed,
+        cosigner: lock2.cosigner_pubkey ?? null,
+        ...undecided ? { undecided: true } : {}
+      });
+    }
+  }
+  return found;
+}
+var PAGE = 25;
+var MOST_PAGES = 40;
+async function readHistory(first, after, { mostPages = MOST_PAGES } = {}) {
+  const page = await first();
+  const list = Array.isArray(page) ? page : [];
+  const txs = [...list];
+  const seen = new Set(list.map((t) => t.txid));
+  let complete2 = list.filter((t) => !t.status?.confirmed).length < 50;
+  let confirmed = list.filter((t) => t.status?.confirmed);
+  for (let pages = 1; confirmed.length >= PAGE; pages++) {
+    if (pages >= mostPages) {
+      complete2 = false;
+      break;
+    }
+    const next = await after(confirmed[confirmed.length - 1].txid);
+    confirmed = (Array.isArray(next) ? next : []).filter((t) => t.status?.confirmed && !seen.has(t.txid));
+    for (const t of confirmed) {
+      seen.add(t.txid);
+      txs.push(t);
+    }
+  }
+  return { txs, complete: complete2 };
+}
+var TERMS_KEY = /^0[23][0-9a-f]{64}$/;
+var termsOf = (l) => ({ owner_pubkey: l.owner_pubkey, cosigner_pubkey: l.cosigner_pubkey, locktime: l.locktime });
+function locksToWatch({ crowdlock, register, remembered = null, hrp = hrpFor(crowdlock?.network) }) {
+  const kept = Array.isArray(remembered) ? remembered : Array.isArray(remembered?.locks) ? remembered.locks : [];
+  const now = /* @__PURE__ */ new Map();
+  for (const lock2 of register?.locks ?? []) {
+    const address = String(lock2?.address ?? "").toLowerCase();
+    if (now.has(address) || !lockIsGenuine(lock2, { crowdlock, register, hrp }).ok) continue;
+    now.set(address, lock2);
+  }
+  const gone = /* @__PURE__ */ new Map();
+  for (const r of kept) {
+    if (!r || typeof r !== "object" || !TERMS_KEY.test(String(r.owner_pubkey)) || !TERMS_KEY.test(String(r.cosigner_pubkey)) || !Number.isInteger(r.locktime)) continue;
+    let address;
+    try {
+      address = lockAddress({ ownerPubkey: r.owner_pubkey, cosignerPubkey: r.cosigner_pubkey, locktime: r.locktime }, hrp);
+    } catch {
+      continue;
+    }
+    if (now.has(address) || gone.has(address)) continue;
+    gone.set(address, { address, ...termsOf(r), removed: true });
+  }
+  const current = [...now.values()];
+  return { locks: [...current, ...gone.values()], gone: [...gone.values()], current };
+}
+function everHeld(address, txs) {
+  const a = String(address).toLowerCase();
+  return (Array.isArray(txs) ? txs : []).some((t) => t?.status?.confirmed && [...t.vout ?? [], ...(t.vin ?? []).map((v) => v?.prevout)].some((o) => String(o?.scriptpubkey_address ?? "").toLowerCase() === a));
+}
+function coinsFromHistory(address, txs) {
+  const a = String(address).toLowerCase();
+  const at = (x) => String(x ?? "").toLowerCase() === a;
+  const spent = /* @__PURE__ */ new Set();
+  const made = [];
+  for (const tx of Array.isArray(txs) ? txs : []) {
+    for (const v of tx?.vin ?? []) if (at(v?.prevout?.scriptpubkey_address)) spent.add(`${v.txid}:${v.vout}`);
+    (tx?.vout ?? []).forEach((o, n2) => {
+      if (at(o?.scriptpubkey_address)) made.push({ txid: tx.txid, vout: n2, value: o.value, confirmed: !!tx.status?.confirmed, at: tx.status?.confirmed ? tx.status.block_time ?? null : null });
+    });
+  }
+  return made.filter((c) => !spent.has(`${c.txid}:${c.vout}`));
+}
+
+// app/src/wallet/locks.mjs
 var YEAR2 = 365.25 * 86400;
 var DAY3 = 86400;
 var PUBKEY3 = /^0[23][0-9a-f]{64}$/;
@@ -54209,14 +54385,20 @@ async function lockState({ chain, lock: lock2, medianTime, quick = false, finish
   }
   return { state, confirmed, arriving };
 }
-async function takeHome({ account, chain, lock: lock2, feeRate, medianTime, to, ignoreDate = false }) {
+var FAKE = "DANGEROUSLY_USE_FAKE_SIGNATURES";
+var checkRate = (feeRate) => {
+  if (!Number.isFinite(feeRate) || feeRate < 1 || feeRate > 1e3) throw new Error("fee rate must be between 1 and 1000 sats per vbyte");
+};
+var checkAgreed = (fee, agreed) => {
+  if (agreed !== void 0 && fee !== agreed) throw new Error("the fee has changed since it was worked out, so nothing was sent. Look at the new fee, then decide again");
+};
+async function homeCost(args) {
+  const { fee, sent, total } = await homeParts(args);
+  return { fee, sent, total, dear: fee * 10n > total };
+}
+async function homeParts({ account, chain, lock: lock2, feeRate, to }) {
   const net = account.network;
-  if (!Number.isFinite(feeRate) || feeRate < 1 || feeRate > 1e3) {
-    throw new Error("fee rate must be between 1 and 1000 sats per vbyte");
-  }
-  if (!ignoreDate && !(medianTime > lock2.locktime)) {
-    throw new Error("this lock's date has not passed yet on the network's clock");
-  }
+  checkRate(feeRate);
   const check15 = lockFor({ account, cosignerPubkey: lock2.cosignerPubkey, locktime: lock2.locktime });
   if (check15.address !== lock2.address) throw new Error("those lock terms do not make that address \u2014 refusing");
   const descriptor = lockDescriptor(account, check15.cosignerPubkey, lock2.locktime, lock2.cosignerXpub);
@@ -54229,15 +54411,23 @@ async function takeHome({ account, chain, lock: lock2, feeRate, medianTime, to, 
   }
   const everyCoin = (await chain.utxos(lock2.address)).filter((c) => c.confirmed);
   if (everyCoin.length === 0) throw new Error("there is no confirmed money in this lock");
-  const coins = worthSpending(everyCoin, out.inputWeight(true, "DANGEROUSLY_USE_FAKE_SIGNATURES"), feeRate);
+  const coins = worthSpending(everyCoin, out.inputWeight(true, FAKE), feeRate);
   if (coins.length === 0) throw new Error(TOO_SMALL);
   const total = coins.reduce((s, c) => s + BigInt(c.value), 0n);
-  const weight = 44 + coins.length * out.inputWeight(true, "DANGEROUSLY_USE_FAKE_SIGNATURES") + dest.outputWeight();
+  const weight = 44 + coins.length * out.inputWeight(true, FAKE) + dest.outputWeight();
   const fee = BigInt(Math.ceil(weight / 4 * feeRate));
   const sent = total - fee;
   if (sent < DUST_SATS) throw new Error("the fee would take almost all of it \u2014 too little to bring home");
   if (fee * 2n > total) throw new Error("the fee would be more than half of the lock \u2014 refusing");
-  const psbt = new import_descriptors3.Psbt({ network: net });
+  return { fee, sent, total, coins, out, dest, descriptor };
+}
+async function takeHome({ account, chain, lock: lock2, feeRate, medianTime, to, agreedFee, ignoreDate = false }) {
+  if (!ignoreDate && !(medianTime > lock2.locktime)) {
+    throw new Error("this lock's date has not passed yet on the network's clock");
+  }
+  const { fee, sent, coins, out, dest, descriptor } = await homeParts({ account, chain, lock: lock2, feeRate, to });
+  checkAgreed(fee, agreedFee);
+  const psbt = new import_descriptors3.Psbt({ network: account.network });
   const finalizers = [];
   for (const c of coins) {
     finalizers.push(out.updatePsbtAsInput({ psbt, txHex: await coinSource(chain, c), vout: c.vout }));
@@ -54247,6 +54437,58 @@ async function takeHome({ account, chain, lock: lock2, feeRate, medianTime, to, 
   for (const finalize of finalizers) finalize({ psbt });
   const tx = psbt.extractTransaction();
   return { hex: tx.toHex(), txid: tx.getId(), fee, sent };
+}
+async function findOwnLocks({ chain, account, cosigners, longest = 11, now = Math.floor(Date.now() / 1e3) }) {
+  const keys = [...new Map(cosigners.map((c) => [String(c.key).toLowerCase(), c])).values()].filter((c) => PUBKEY3.test(String(c.key).toLowerCase()) && String(c.key).slice(2).toLowerCase() !== account.publicKey.slice(2));
+  const known = /* @__PURE__ */ new Map();
+  let from = null, to = null;
+  const workOut2 = async (first, last) => {
+    let n2 = 0;
+    for (const c of keys) for (let t = first; t <= last; t += DAY3) {
+      known.set(lockAddress({ ownerPubkey: account.publicKey, cosignerPubkey: String(c.key).toLowerCase(), locktime: t }, account.network.bech32), { cosigner: c, locktime: t });
+      if (++n2 % 200 === 0) await new Promise((r) => setTimeout(r, 0));
+    }
+  };
+  const reach = async (time) => {
+    const first = Math.floor(time / DAY3) * DAY3, last = Math.ceil((time + (longest + 0.1) * YEAR2) / DAY3) * DAY3;
+    if (from === null) {
+      await workOut2(first, last);
+      from = first;
+      to = last;
+      return;
+    }
+    if (first < from) {
+      await workOut2(first, from - DAY3);
+      from = first;
+    }
+    if (last > to) {
+      await workOut2(to + DAY3, last);
+      to = last;
+    }
+  };
+  const found = /* @__PURE__ */ new Map(), asked = /* @__PURE__ */ new Set(), todo = [account.address];
+  let complete2 = true;
+  while (keys.length && todo.length) {
+    const address = todo.pop();
+    if (asked.has(address)) continue;
+    asked.add(address);
+    const h = await readHistory(() => chain.txs(address), (last) => chain.txsAfter(address, last), { mostPages: 400 });
+    if (!h.complete) complete2 = false;
+    for (const tx of h.txs) {
+      if (!(tx.vin ?? []).some((i3) => i3.prevout?.scriptpubkey_address === address)) continue;
+      for (const o of tx.vout ?? []) {
+        if (!/^0020[0-9a-f]{64}$/.test(o.scriptpubkey ?? "") || found.has(o.scriptpubkey_address)) continue;
+        await reach(tx.status?.block_time ?? now);
+        const hit = known.get(o.scriptpubkey_address);
+        if (!hit) continue;
+        const l = lockFor({ account, cosignerPubkey: hit.cosigner.key, locktime: hit.locktime });
+        if (l.address !== o.scriptpubkey_address) continue;
+        found.set(l.address, { address: l.address, locktime: l.locktime, cosignerPubkey: l.cosignerPubkey, ...hit.cosigner.xpub ? { cosignerXpub: hit.cosigner.xpub } : {} });
+        todo.push(l.address);
+      }
+    }
+  }
+  return { locks: [...found.values()].sort((a, b) => a.locktime - b.locktime), complete: complete2 };
 }
 function lockRecordFor(account, crowdlock, { address, cosigner_pubkey, locktime }) {
   const record2 = { type: "lock", owner_pubkey: account.publicKey, cosigner_pubkey, locktime, address };
@@ -54640,180 +54882,6 @@ function bundleFromEvent(event, fingerprint) {
   } catch {
     return null;
   }
-}
-
-// method/js/release.mjs
-function isListedDestination(address, destinations, { crowdlock = null, stamps = {}, at = Infinity, hrp } = {}) {
-  const entries = Array.isArray(destinations?.entries) ? destinations.entries : [];
-  if (!crowdlock || !entries.length) return false;
-  const rules2 = approversOf(crowdlock, hrp ?? void 0);
-  if (!/^[0-9a-f]{64}$/.test(String(rules2.instance ?? ""))) return false;
-  if (!chainIsIntact(entries, rules2.instance).ok) return false;
-  const mine2 = entries.filter((e) => canonicalAddress(e.address) === canonicalAddress(address));
-  const added = mine2.filter((e) => e.op === "add").pop();
-  if (!added) return false;
-  if (mine2.some((e) => {
-    if (e.op !== "revoke" || !(e.index > added.index)) return false;
-    const s = stampedAt(e, stamps?.[e.stamp] ?? null);
-    return !s.ok || s.at <= at;
-  })) return false;
-  const stamped = stampedAt(added, stamps?.[added.stamp] ?? null);
-  if (!stamped.ok || !approvalIsValid(added, { ...rules2, at: stamped.at }).ok) return false;
-  const wait3 = Number.isInteger(crowdlock.destination_wait_days) ? crowdlock.destination_wait_days : 0;
-  return at - stamped.at >= wait3 * 86400;
-}
-function staysLocked(address, lock2, { crowdlock, register, hrp }) {
-  const a = String(address ?? "").toLowerCase();
-  if (!a || !lock2?.owner_pubkey) return false;
-  const own = String(lock2.cosigner_pubkey ?? "").toLowerCase();
-  if (a === String(lock2.address ?? "").toLowerCase() && (crowdlock?.cosigner_keys ?? []).some((k) => String(k).toLowerCase() === own)) return true;
-  return (register?.locks ?? []).some((r) => String(r.address).toLowerCase() === a && r.owner_pubkey === lock2.owner_pubkey && r.locktime >= lock2.locktime && lockIsGenuine(r, { crowdlock, register, hrp }).ok);
-}
-function holdsNothing(o) {
-  return /^6a20[0-9a-f]{64}$/.test(String(o?.scriptpubkey ?? "")) && Number(o?.value) === 0;
-}
-var CLOCK_WINDOW = 7 * 86400;
-function needsClock(lock2, tx) {
-  if (!tx?.status?.confirmed || !Number.isInteger(tx.status.block_time)) return false;
-  const address = String(lock2.address).toLowerCase();
-  if (!(tx.vin ?? []).some((v) => String(v.prevout?.scriptpubkey_address ?? "").toLowerCase() === address)) return false;
-  const after = tx.status.block_time - lock2.locktime;
-  return after >= 0 && after < CLOCK_WINDOW;
-}
-async function clocksFor(lock2, txs, getBlock) {
-  const out = {};
-  for (const tx of Array.isArray(txs) ? txs : []) {
-    if (!needsClock(lock2, tx)) continue;
-    const hash = tx.status.block_hash;
-    if (!hash || hash in out) continue;
-    try {
-      const prev = (await getBlock(hash))?.previousblockhash;
-      const mtp = prev ? (await getBlock(prev))?.mediantime : void 0;
-      if (Number.isInteger(mtp)) out[hash] = mtp;
-    } catch {
-    }
-  }
-  return out;
-}
-function earlyReleases(lock2, txs, context = {}, now = Math.floor(Date.now() / 1e3)) {
-  const { destinations = null, crowdlock = null, register = null, stamps = {}, clocks = {} } = context ?? {};
-  const hrp = context?.hrp ?? hrpFor(crowdlock?.network) ?? "bc";
-  const maxFee = typeof crowdlock?.max_commitment_fee === "number" ? Math.min(crowdlock.max_commitment_fee, 0.05) : 0.01;
-  const address = String(lock2.address).toLowerCase();
-  const found = [];
-  const when = (tx) => tx?.status?.confirmed ? tx.status.block_time : now;
-  const inOrder = (Array.isArray(txs) ? txs : []).map((tx, i3) => ({ tx, i: i3 })).sort((a, b) => when(a.tx) - when(b.tx) || b.i - a.i).map((x) => x.tx);
-  let movedAsFees = 0;
-  for (const tx of inOrder) {
-    const at = tx.status?.confirmed ? tx.status.block_time : now;
-    const accounted = (o) => holdsNothing(o) || !!o?.scriptpubkey_address && isListedDestination(o.scriptpubkey_address, destinations, { crowdlock, stamps, at, hrp }) || staysLocked(o?.scriptpubkey_address, lock2, { crowdlock, register, hrp });
-    const ins = Array.isArray(tx.vin) ? tx.vin : [];
-    const outs = Array.isArray(tx.vout) ? tx.vout : [];
-    const spent = ins.reduce((n2, v) => n2 + (Number(v?.prevout?.value) || 0), 0);
-    const fromHere = ins.reduce((n2, v) => n2 + (String(v?.prevout?.scriptpubkey_address ?? "").toLowerCase() === address ? Number(v?.prevout?.value) || 0 : 0), 0);
-    const paid = outs.reduce((n2, o) => n2 + (Number(o?.value) || 0), 0);
-    const markers = outs.filter(holdsNothing).length;
-    const toDestinations = outs.reduce((n2, o) => n2 + (o?.scriptpubkey_address && isListedDestination(o.scriptpubkey_address, destinations, { crowdlock, stamps, at, hrp }) ? Number(o?.value) || 0 : 0), 0);
-    if (toDestinations === 0 && !ins.some((v) => String(v?.prevout?.scriptpubkey_address ?? "").toLowerCase() === address) && outs.some((o) => String(o?.scriptpubkey_address ?? "").toLowerCase() === address) && ins.length > 0 && ins.every((v) => staysLocked(v?.prevout?.scriptpubkey_address, { ...lock2, locktime: 0 }, { crowdlock, register, hrp }))) {
-      movedAsFees += Math.max(0, spent - paid);
-    }
-    for (const vin of ins) {
-      if (String(vin.prevout?.scriptpubkey_address ?? "").toLowerCase() !== address) continue;
-      let undecided = false;
-      if (!(at < lock2.locktime)) {
-        if (!needsClock(lock2, tx)) continue;
-        const mtp = clocks?.[tx.status.block_hash];
-        if (Number.isInteger(mtp)) {
-          if (mtp > lock2.locktime) continue;
-        } else undecided = true;
-      }
-      const stray = outs.find((o) => !accounted(o));
-      const fee = spent - paid;
-      let feeTooBig;
-      if (toDestinations > 0) feeTooBig = fee > toDestinations * maxFee;
-      else {
-        movedAsFees += Math.max(0, fee);
-        feeTooBig = movedAsFees > fromHere * maxFee;
-      }
-      const markersRight = toDestinations > 0 ? markers === 1 : markers === 0;
-      if (outs.length > 0 && !stray && !feeTooBig && markersRight && paid > 0) continue;
-      found.push({
-        txid: tx.txid,
-        at,
-        sats: vin.prevout?.value ?? 0,
-        paidTo: stray?.scriptpubkey_address ?? null,
-        confirmed: !!tx.status?.confirmed,
-        cosigner: lock2.cosigner_pubkey ?? null,
-        ...undecided ? { undecided: true } : {}
-      });
-    }
-  }
-  return found;
-}
-var PAGE = 25;
-var MOST_PAGES = 40;
-async function readHistory(first, after, { mostPages = MOST_PAGES } = {}) {
-  const page = await first();
-  const list = Array.isArray(page) ? page : [];
-  const txs = [...list];
-  const seen = new Set(list.map((t) => t.txid));
-  let complete2 = list.filter((t) => !t.status?.confirmed).length < 50;
-  let confirmed = list.filter((t) => t.status?.confirmed);
-  for (let pages = 1; confirmed.length >= PAGE; pages++) {
-    if (pages >= mostPages) {
-      complete2 = false;
-      break;
-    }
-    const next = await after(confirmed[confirmed.length - 1].txid);
-    confirmed = (Array.isArray(next) ? next : []).filter((t) => t.status?.confirmed && !seen.has(t.txid));
-    for (const t of confirmed) {
-      seen.add(t.txid);
-      txs.push(t);
-    }
-  }
-  return { txs, complete: complete2 };
-}
-var TERMS_KEY = /^0[23][0-9a-f]{64}$/;
-var termsOf = (l) => ({ owner_pubkey: l.owner_pubkey, cosigner_pubkey: l.cosigner_pubkey, locktime: l.locktime });
-function locksToWatch({ crowdlock, register, remembered = null, hrp = hrpFor(crowdlock?.network) }) {
-  const kept = Array.isArray(remembered) ? remembered : Array.isArray(remembered?.locks) ? remembered.locks : [];
-  const now = /* @__PURE__ */ new Map();
-  for (const lock2 of register?.locks ?? []) {
-    const address = String(lock2?.address ?? "").toLowerCase();
-    if (now.has(address) || !lockIsGenuine(lock2, { crowdlock, register, hrp }).ok) continue;
-    now.set(address, lock2);
-  }
-  const gone = /* @__PURE__ */ new Map();
-  for (const r of kept) {
-    if (!r || typeof r !== "object" || !TERMS_KEY.test(String(r.owner_pubkey)) || !TERMS_KEY.test(String(r.cosigner_pubkey)) || !Number.isInteger(r.locktime)) continue;
-    let address;
-    try {
-      address = lockAddress({ ownerPubkey: r.owner_pubkey, cosignerPubkey: r.cosigner_pubkey, locktime: r.locktime }, hrp);
-    } catch {
-      continue;
-    }
-    if (now.has(address) || gone.has(address)) continue;
-    gone.set(address, { address, ...termsOf(r), removed: true });
-  }
-  const current = [...now.values()];
-  return { locks: [...current, ...gone.values()], gone: [...gone.values()], current };
-}
-function everHeld(address, txs) {
-  const a = String(address).toLowerCase();
-  return (Array.isArray(txs) ? txs : []).some((t) => t?.status?.confirmed && [...t.vout ?? [], ...(t.vin ?? []).map((v) => v?.prevout)].some((o) => String(o?.scriptpubkey_address ?? "").toLowerCase() === a));
-}
-function coinsFromHistory(address, txs) {
-  const a = String(address).toLowerCase();
-  const at = (x) => String(x ?? "").toLowerCase() === a;
-  const spent = /* @__PURE__ */ new Set();
-  const made = [];
-  for (const tx of Array.isArray(txs) ? txs : []) {
-    for (const v of tx?.vin ?? []) if (at(v?.prevout?.scriptpubkey_address)) spent.add(`${v.txid}:${v.vout}`);
-    (tx?.vout ?? []).forEach((o, n2) => {
-      if (at(o?.scriptpubkey_address)) made.push({ txid: tx.txid, vout: n2, value: o.value, confirmed: !!tx.status?.confirmed, at: tx.status?.confirmed ? tx.status.block_time ?? null : null });
-    });
-  }
-  return made.filter((c) => !spent.has(`${c.txid}:${c.vout}`));
 }
 
 // app/src/wallet/commitments.mjs
@@ -56497,8 +56565,27 @@ function signedTargetOf(link) {
   const fp = String(q.get("c") ?? "").toLowerCase(), key2 = String(q.get("k") ?? "").toLowerCase();
   return /^[0-9a-f]{64}$/.test(fp) && PUBKEY5.test(key2) ? { fingerprint: fp, key: key2 } : null;
 }
-function signedLinksFor(fingerprint, key2) {
-  const q = `c=${fingerprint}&k=${key2}`;
+function cosignersOf(rules2) {
+  return [...rules2?.cosigner_keys ?? []].reverse().map((k) => ({ key: String(k).toLowerCase(), xpub: xpubForKey(rules2, k) }));
+}
+var MOST_LINK_KEYS = 20;
+function cosignersInLink(link) {
+  const target = signedTargetOf(link);
+  const pinned = pinnedFingerprintFor(fileUrlFromOpenLink(link) ?? "");
+  const all = /* @__PURE__ */ new Map();
+  if (target) {
+    const q = new URLSearchParams(String(link).trim().replace(/^[^?#]*[?#]/, ""));
+    for (const x of String(q.get("o") ?? "").split(",").slice(0, MOST_LINK_KEYS)) {
+      const key2 = keyFromXpub(x) ?? (isPublicKey(x) ? x.trim().toLowerCase() : null);
+      if (key2 && !all.get(key2)?.xpub) all.set(key2, { key: key2, xpub: keyFromXpub(x) ? x.trim() : null });
+    }
+  }
+  for (const key2 of [target?.key, ANCHORS[pinned]]) if (key2 && !all.has(key2)) all.set(key2, { key: key2, xpub: null });
+  return [...all.values()];
+}
+function signedLinksFor(fingerprint, key2, rules2 = null) {
+  const others = cosignersOf(rules2).map((c) => c.xpub ?? c.key).filter((x) => x !== key2);
+  const q = `c=${fingerprint}&k=${key2}${others.length ? `&o=${others.join(",")}` : ""}`;
   return { app: `crowdlock://open?${q}`, web: `https://crowdlock.org/open/#${q}` };
 }
 function fileUrlFromOpenLink(link) {
@@ -57920,12 +58007,12 @@ async function home(t, link, _more, options) {
   } catch (e) {
     if (!(e instanceof t.Stop) || !signedTargetOf(link)) throw e;
     t.say(`${e.message}
-Going on without it: you will need the lock's address.`);
+Going on without it, with the co-signer keys in the link.`);
   }
   let network = c?.crowdlock.network;
   if (!network) network = (await t.ask("Real bitcoin or test bitcoin? (real/test)")).toLowerCase() === "test" ? "testnet4" : "mainnet";
   const chain = t.chainFor(network, options), account = accountFromWords(await t.wordsFor(null, HOW), network);
-  const cosigners = c ? c.crowdlock.cosigner_keys : [signedTargetOf(link).key];
+  const keys = [...c ? cosignersOf(c.crowdlock) : [], ...cosignersInLink(link)], cosigners = [...new Set(keys.map((k) => k.key))];
   const locks = new Map([...ownLocks(t, account, network), ...c ? locksOnRegister(c.register, account.address, c.crowdlock) : []].map((l) => [l.address, l]));
   const medianTime = await chain.medianTime(), ready2 = [];
   const look = async (l) => {
@@ -57934,6 +58021,14 @@ Going on without it: you will need the lock's address.`);
     else if (st.confirmed + st.arriving > 0n) t.say(`  ${t.btc(st.confirmed + st.arriving)} in ${l.address}: opens ${date(l.locktime)}`);
   };
   t.say("");
+  t.say("Looking through this wallet's payments for its locks\u2026");
+  try {
+    const r = await findOwnLocks({ chain, account, cosigners: keys, longest: Math.max(11, ...c?.crowdlock.lock_lengths_years ?? []) });
+    for (const l of r.locks) if (!locks.has(l.address)) locks.set(l.address, l);
+    if (!r.complete) t.say("Not all of its payments could be read, so there may be more.");
+  } catch (e) {
+    t.say(`They couldn't be read just now: ${e.message}`);
+  }
   for (const l of locks.values()) await look(l);
   while (!ready2.length) {
     const typed = await t.ask("No lock of this wallet's that has opened was found. If you know one's address, type it (Enter to stop):");
@@ -57949,11 +58044,14 @@ Going on without it: you will need the lock's address.`);
   }
   const one = ready2.length === 1 ? ready2[0] : await t.choose(ready2, (x) => `${t.btc(x.sats)} in ${x.l.address}`, "Which to take home? (Run this again for another.) Which number?");
   const to = await t.ask(`${t.btc(one.sats)} can come home. Where to? (Enter for this wallet, ${account.address}):`) || account.address;
-  const tx = await takeHome({ account, chain, lock: one.l, feeRate: await chain.feeRate(), medianTime, to });
+  const feeRate = await chain.feeRate(), { dear, total } = await homeCost({ account, chain, lock: one.l, feeRate, to });
+  const tx = await takeHome({ account, chain, lock: one.l, feeRate, medianTime, to });
   await t.yes(`
 Send ${t.btc(tx.sent)}
   To: ${to}
-  Network fee: ${t.btc(tx.fee)}
+  Network fee: ${t.btc(tx.fee)}${dear ? `
+
+WARNING: that fee is ${Math.round(Number(tx.fee * 100n / total))}% of the lock. Fees rise and fall, and the lock is safe where it is: you can do this on any later day.` : ""}
 It can't be undone.`);
   await chain.broadcast(tx.hex);
   t.say(`On its way home, in payment ${tx.txid}.`);
@@ -59086,8 +59184,8 @@ It needs a co-signer key of its own: 12 words made for this and nothing else, on
   if (!built.ok) throw new Stop(`It can't be started yet:
   ${built.problems.join("\n  ")}`);
   const { file, declarationText } = built;
-  const fp = file.declaration.sha256, links = signedLinksFor(fp, signerOf(file));
-  file.site = links.web;
+  const fp = file.declaration.sha256, links = signedLinksFor(fp, signerOf(file), file);
+  file.site = signedLinksFor(fp, signerOf(file)).web;
   say(`
 ${file.name}
   ${file.about}`);

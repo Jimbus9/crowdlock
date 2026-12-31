@@ -142,6 +142,17 @@ const chain = {
       .filter((c) => !(c.coinbase && c.height !== -1 && tip - c.height < 100))
       .map((c) => ({ txid: c.txid(), vout: c.index, value: c.value, confirmed: c.height !== -1 }));
   },
+  // An address's transactions as an explorer gives them, newest first, all on one page.
+  async txs(address) {
+    const at = (o) => ({ scriptpubkey: o.script.toRaw().toString("hex"), scriptpubkey_address: o.getAddress()?.toString("regtest"), value: o.value });
+    const metas = await node.getMetaByAddress([bcoin.Address.fromString(address, "regtest")]);
+    return Promise.all(metas.reverse().map(async (m) => ({
+      txid: m.tx.txid(), status: m.height >= 0 ? { confirmed: true, block_time: m.time } : { confirmed: false },
+      vin: await Promise.all(m.tx.inputs.map(async (i) => { const from = i.isCoinbase() ? null : await node.getMeta(i.prevout.hash); return { prevout: from ? at(from.tx.outputs[i.prevout.index]) : null }; })),
+      vout: m.tx.outputs.map(at),
+    })));
+  },
+  async txsAfter() { return []; },
   async txHex(txid) { return (await node.getMeta(bcoin.util.revHex(txid))).tx.toRaw().toString("hex"); },
   async broadcast(hex) { await node.mempool.addTX(bcoin.TX.fromRaw(Buffer.from(hex, "hex"))); },
   async everFunded(address) {
@@ -368,6 +379,69 @@ check("…the old lock is emptied and the waiting balance with it",
 await refuses("Locking again before the date has passed",
   async () => relock({ account: saver, chain, lock: renewed, newLock: lockFor({ account: saver, cosignerPubkey: cosigner.publicKey, locktime: renewed.locktime + 86400 }), feeRate: 2, medianTime: await chain.medianTime() }),
   "not passed yet");
+
+// ---------------------------------------------------------------------------
+rule("A LOST PHONE: THE LOCKS FOUND AGAIN FROM THE WORDS AND THE LINK, NO RELAYS");
+{
+  const { findOwnLocks, homeCost, relockCost, keyFromXpub } = await import("../src/wallet/core.mjs");
+  const { signedLinksFor, cosignersInLink } = await import("../src/crowdlocks.mjs");
+  const { BIP32 } = await import("@bitcoinerlab/descriptors");
+  const { mnemonicToSeedSync } = await import("@scure/bip39");
+  const DAY = 86400, mine = async (n = 1) => { for (let i = 0; i < n; i++) await rpc("generatetoaddress", [1, miner.address]); };
+  const goTo = async (t) => { node.network.time.offset = t - Math.floor(Date.now() / 1000) + 3600; await mine(12); };
+  const midnight = async (days) => Math.ceil((await chain.medianTime()) / DAY) * DAY + days * DAY;
+  const lostWords = newWords(), before = accountFromWords(lostWords, net);
+  const xpub = BIP32.fromSeed(mnemonicToSeedSync(newWords()), net.network).derivePath("m/84'/1'/0'").neutered().toBase58();
+  const oldKey = keyFromXpub(xpub), newKey = accountFromWords(newWords(), net).publicKey, stranger = accountFromWords(newWords(), net);
+  // The rules as its founder last signed them: an older key with an xpub, a newer one without.
+  const link = signedLinksFor("ab".repeat(32), newKey, { cosigner_keys: [oldKey, newKey], cosigner_xpubs: [xpub] }).web;
+  await chain.broadcast((await buildSend({ account: miner, chain, to: before.address, amount: 900_000n, feeRate: 2 })).hex); await mine();
+  const at = await midnight(0);
+  const one = lockFor({ account: before, cosignerPubkey: oldKey, locktime: at + 3 * DAY }), far = lockFor({ account: before, cosignerPubkey: newKey, locktime: at + 3650 * DAY });
+  for (const l of [one, far]) { await chain.broadcast((await buildLock({ account: before, chain, lock: l, feeRate: 2, amount: 200_000n })).hex); await mine(); }
+  // An ordinary payment out, and a stranger's junk sent to the wallet, must confuse nothing.
+  await chain.broadcast((await buildSend({ account: before, chain, to: stranger.address, amount: 50_000n, feeRate: 2 })).hex); await mine();
+  await chain.broadcast((await buildSend({ account: miner, chain, to: before.address, amount: 10_000n, feeRate: 2 })).hex); await mine();
+  await goTo(one.locktime);
+  const renewed = lockFor({ account: before, cosignerPubkey: newKey, locktime: await midnight(5) });
+  await chain.broadcast((await relock({ account: before, chain, lock: one, newLock: renewed, feeRate: 2, medianTime: await chain.medianTime() })).hex); await mine();
+
+  // The new phone: the words and the link. Nothing above is used below but to compare.
+  const account = accountFromWords(lostWords, net), cosigners = cosignersInLink(link);
+  check("The link gives every co-signer key, and the older one's xpub", cosigners.length === 2 && cosigners.find((c) => c.key === oldKey)?.xpub === xpub && cosigners.some((c) => c.key === newKey), JSON.stringify(cosigners));
+  const now = await chain.medianTime();
+  const r = await findOwnLocks({ chain, account, cosigners, now });
+  const same = (a, b) => a && a.address === b.address && a.locktime === b.locktime && a.cosignerPubkey === b.cosignerPubkey;
+  check("Every lock is found: under the retired key, the new one, ten years long, and one locked again",
+    r.complete && r.locks.length === 3 && [one, far, renewed].every((l) => r.locks.some((x) => same(x, l))), JSON.stringify(r.locks));
+  check("…with the xpub a Ledger needs, for the key that has one", r.locks.find((l) => l.address === one.address)?.cosignerXpub === xpub);
+  check("A stranger's words find none of them", (await findOwnLocks({ chain, account: stranger, cosigners, now })).locks.length === 0);
+  check("…nor does a link naming other keys: none is made up", (await findOwnLocks({ chain, account, cosigners: [{ key: stranger.publicKey }], now })).locks.length === 0);
+  check("The older, short link finds the locks naming its key", (await findOwnLocks({ chain, account, cosigners: cosignersInLink(signedLinksFor("ab".repeat(32), newKey).web), now })).locks.length === 1);
+  const lying = { ...chain, txs: async (a) => [{ txid: "00".repeat(32), status: { confirmed: true, block_time: now }, vin: [{ prevout: { scriptpubkey_address: a } }], vout: [{ scriptpubkey: "0020" + "11".repeat(32), scriptpubkey_address: "rb1qnotalock", value: 5 }] }] };
+  check("An explorer that invents a payment can't invent a lock", (await findOwnLocks({ chain: lying, account, cosigners, now })).locks.length === 0);
+  await refuses("An explorer that doesn't answer is an error, never 'none found'", () => findOwnLocks({ chain: { ...chain, txs: async () => { throw new Error("no answer"); } }, account, cosigners, now }), "no answer");
+  const many = Array.from({ length: 25 }, (_, i) => ({ txid: String(i), status: { confirmed: true, block_time: now }, vin: [], vout: [] }));
+  let page = 0;
+  check("A history too long to read is said to be incomplete", (await findOwnLocks({ chain: { ...chain, txs: async () => many, txsAfter: async () => { page++; return many.map((t) => ({ ...t, txid: `${page}-${t.txid}` })); } }, account, cosigners, now })).complete === false);
+
+  await goTo(renewed.locktime);
+  const back = r.locks.find((l) => l.address === renewed.address), mt = await chain.medianTime();
+  const cost = await homeCost({ account, chain, lock: back, feeRate: 2 });
+  await refuses("A fee other than the one shown is refused: the rate rose after the tap", () => takeHome({ account, chain, lock: back, feeRate: 3, medianTime: mt, agreedFee: cost.fee }), "fee has changed");
+  const dear = await homeCost({ account, chain, lock: back, feeRate: 300 });
+  check("A fee over a tenth is marked dear, an ordinary one isn't", dear.dear && !cost.dear, `${dear.fee} and ${cost.fee}`);
+  await refuses("…and over half is still refused", () => homeCost({ account, chain, lock: back, feeRate: 1000 }), "more than half");
+  const homeTx = await takeHome({ account, chain, lock: back, feeRate: 2, medianTime: mt, agreedFee: cost.fee });
+  const waitingThen = (await waitingBalance(chain, account.address)).confirmed;
+  await chain.broadcast(homeTx.hex); await mine();
+  check("WORDS AND LINK ALONE: the lock comes home, and the network accepts it", (await lockState({ chain, lock: back, medianTime: mt })).state === "withdrawn" && (await waitingBalance(chain, account.address)).confirmed === waitingThen + cost.sent, `${homeTx.sent} sats`);
+  check("…for exactly the fee shown", homeTx.fee === cost.fee && homeTx.sent === cost.sent);
+  const farther = lockFor({ account, cosignerPubkey: newKey, locktime: far.locktime + DAY });
+  const rc = await relockCost({ account, chain, lock: far, newLock: farther, feeRate: 2, addWaiting: true });
+  await refuses("Locking again: a fee other than the one shown is refused too", () => relock({ account, chain, lock: far, newLock: farther, feeRate: 3, medianTime: far.locktime + 1, addWaiting: true, agreedFee: rc.fee }), "fee has changed");
+  check("…and the one shown is the one charged", (await relock({ account, chain, lock: far, newLock: farther, feeRate: 2, medianTime: far.locktime + 1, addWaiting: true, agreedFee: rc.fee })).fee === rc.fee);
+}
 
 // ---------------------------------------------------------------------------
 rule("MILESTONE 4: A LEDGER WALLET — JOIN, LOCK, TAKE IT HOME, LOCK AGAIN");

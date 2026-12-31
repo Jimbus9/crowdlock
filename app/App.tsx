@@ -23,8 +23,8 @@ import { StatusBar } from "expo-status-bar";
 // @ts-ignore — plain module shared with the chain tests
 import { takeHome } from "./src/wallet/core.mjs";
 // @ts-ignore — plain module shared with the chain tests
-import { STARTING_LIST, MOVED_ADDRESSES, fileUrlFromOpenLink, connectSignedFiles, signedTargetOf } from "./src/crowdlocks.mjs";
-import { loadFeeSpeed, loadLook, moveSavedRecords, loadSignedFile, saveSignedFile, fingerprintForLink, loadSavedRegister, saveRegisterCopy, lastRepostOf, setLastRepostOf, saveLinkedAnchor, loadLinkedAnchor, loadSeenLocks, loadOwnPosts, keepOwnPost } from "./src/storage";
+import { MOVED_ADDRESSES, fileUrlFromOpenLink, connectSignedFiles, signedTargetOf } from "./src/crowdlocks.mjs";
+import { loadFeeSpeed, loadLook, moveSavedRecords, keepOldList, loadSignedFile, saveSignedFile, fingerprintForLink, loadSavedRegister, saveRegisterCopy, lastRepostOf, setLastRepostOf, saveLinkedAnchor, loadLinkedAnchor, loadSeenLocks, loadOwnPosts, keepOwnPost } from "./src/storage";
 import { fetchSignedFiles, fetchRecords, repostRecords, postSignedFile, sendAgain, connectOwnPosts, fetchCounts, fetchPage } from "./src/relays.mjs";
 
 // Signed Crowdlock files: kept on this phone, read from relays (spec/signed-file.md).
@@ -43,6 +43,8 @@ async function noteLinkedAnchor(link: string | null) {
   if (t) { try { await saveLinkedAnchor(t.fingerprint, t.key); } catch {} }
 }
 import { NETWORK, IS_TEST_MONEY } from "./src/config";
+// @ts-ignore — plain module
+import { LISTED_BEFORE } from "./src/build.mjs";
 import { askAfresh } from "./src/wallet/esplora.mjs";
 // The look (one theme file) and the shared parts every screen is built from.
 import { setLook, useTheme } from "./src/ui/theme";
@@ -54,7 +56,7 @@ import { Welcome, LedgerSetup, ShowWords, CheckWords, Restore, AddMoney, Send, W
 import { Tabs, Help, About, Advanced, startAdvanced } from "./src/screens/home";
 import { SignScreen, LockFlow, HomeFlow } from "./src/screens/steps";
 import { ProposalScreen, CommitFlow } from "./src/screens/proposals";
-import { CrowdlockScreen, AllOf, ShareScreen, AddCrowdlock, FindCrowdlocks } from "./src/screens/crowdlock";
+import { CrowdlockScreen, AllOf, ShareScreen, AddCrowdlock, FindCrowdlocks, FindLocks } from "./src/screens/crowdlock";
 import { Founders, CosignerKey, StartCrowdlock, LookAfterScreen } from "./src/screens/founders";
 
 // Screens where pulling down checks again. Forms and word screens are left
@@ -147,16 +149,15 @@ export default function App() {
     // Refile anything saved under an address that has since moved, before
     // anything reads it (see src/moves.mjs).
     // Your own explorer and relays (More → Advanced) go into effect before anything asks the chain.
-    startAdvanced().catch(() => {}).then(() => moveSavedRecords(MOVED_ADDRESSES, STARTING_LIST)).catch(() => false).then(() => Linking.getInitialURL()).then(async (u) => {
+    startAdvanced().catch(() => {}).then(() => moveSavedRecords(MOVED_ADDRESSES)).catch(() => false).then(() => keepOldList(LISTED_BEFORE[NETWORK])).then(() => Linking.getInitialURL()).then(async (u) => {
       await noteLinkedAnchor(u ?? null);
-      pending.current = fileUrlFromOpenLink(u ?? null);
+      pending.current = u && fileUrlFromOpenLink(u) ? u : null; // the whole link: its keys find locks
       loadWallet().then((w) => setScreen(w ? { name: "home", words: w } : { name: "welcome" }));
     });
     const sub = Linking.addEventListener("url", async (e) => {
-      const file = fileUrlFromOpenLink(e.url);
-      if (!file) return;
+      if (!fileUrlFromOpenLink(e.url)) return;
       await noteLinkedAnchor(e.url);
-      pending.current = file;
+      pending.current = e.url;
       loadWallet().then((w) => { if (w) setScreen({ name: "home", words: w }); });
     });
     return () => sub.remove();
@@ -238,6 +239,7 @@ export default function App() {
                 {screen.options.map((o) => <NavRow key={o.url} title={o.name} sub="Lock for this one" onPress={() => setScreen({ name: "lock", words: screen.words, url: o.url })} />)}
               </View>
             )}
+            {screen.name === "findLocks" && <FindLocks words={screen.words} go={setScreen} />}
             {screen.name === "sign" && <SignScreen words={screen.words} url={screen.url} go={setScreen} />}
             {screen.name === "share" && <ShareScreen url={screen.url} />}
             {screen.name === "lookAfter" && <LookAfterScreen words={screen.words} url={screen.url} />}

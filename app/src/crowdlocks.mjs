@@ -5,17 +5,18 @@
 // every phone that follows it. There is no other way to run one: a website
 // never says what a Crowdlock's rules are (James, 21 December 2026).
 //
-// The app starts from two it ships with, and a fan can add any other by its
-// link or find it on the relays. Every one is checked here, before the app
-// shows it or lets anybody sign anything:
+// The app starts with none (James, 31 December 2026: it belongs to no one
+// Crowdlock). A fan adds one by its link or finds it on the relays. Every one is
+// checked here, before the app shows it or lets anybody sign anything:
 //
 //   * its rules are signed by a co-signer key this phone has reason to trust
 //   * the file is complete and coherent
 //   * its declaration really hashes to the fingerprint the file claims
 //   * every member and lock on its register is a record that checks out
 //
-// One that fails is refused, with the reason shown. So the starting list is a
-// convenience, not a permission: we decide nothing about which exist.
+// One that fails is refused, with the reason shown. We decide nothing about
+// which exist. (For two, PINNED and ANCHORS below hold the name older phones
+// filed them under and their newest key: protection, not a listing.)
 
 import { chooseFile, signerOf } from "../../method/js/rulebook.mjs";
 import { rebuildRegister, recordsFromRegister } from "../../method/js/rebuild.mjs";
@@ -24,7 +25,7 @@ import { proposalVersion, stampsFor, destinationHash } from "../../method/js/pro
 import { checkProposals } from "../../method/js/proposals.mjs";
 import { esploraChain, EXPLORERS, BACKUP_EXPLORERS } from "./wallet/esplora.mjs";
 import { earlyReleases, readHistory, clocksFor, locksToWatch as watchLocks, locksSeen as seenLocks, everHeld } from "../../method/js/release.mjs";
-import { checkCosignerXpubs, isPublicKey, NETWORKS } from "./wallet/core.mjs";
+import { checkCosignerXpubs, isPublicKey, keyFromXpub, xpubForKey, NETWORKS } from "./wallet/core.mjs";
 import { lockIsGenuine, hrpFor } from "../../method/js/lockrecord.mjs";
 import { runsLongEnough, keyWasInUse } from "../../method/js/counted.mjs";
 import { newestCount, isLarge, entryAt, entriesOf } from "../../method/js/tally.mjs";
@@ -35,7 +36,7 @@ const lockHrp = (crowdlock) => NETWORKS[crowdlock?.network]?.network?.bech32 ?? 
 
 // This build's starting list and counting-rule link live in ./build.mjs, the
 // one file that differs between builds of the app.
-export { STARTING_LIST, COUNTING_RULE_URL, MOVED_ADDRESSES } from "./build.mjs";
+export { COUNTING_RULE_URL, MOVED_ADDRESSES } from "./build.mjs";
 import { MOVED_ADDRESSES } from "./build.mjs";
 import { movedUrl } from "./moves.mjs";
 
@@ -656,6 +657,14 @@ export async function loadCrowdlock(url, fetchImpl = globalThis.fetch, { anchor 
 //   https://crowdlock.org/open/#c=<fingerprint>&k=<co-signer public key>
 // The key is already public: it is in the rules, on the register and in
 // every lock on the chain. A phone's own camera reads the first from a QR code.
+//
+// A link people keep also carries every co-signer key the Crowdlock has had:
+//   …&o=<key or xpub>,<key or xpub>
+// With those and a wallet's recovery words (or its Ledger, which needs the
+// xpub), a new phone finds the wallet's own locks from its payments, even when
+// no relay has the rules any more (findOwnLocks in wallet/locks.mjs). They are
+// used for finding locks and nothing else: never to believe rules, and never
+// to make a lock. An app from before this ignores them.
 // ---------------------------------------------------------------------------
 
 const ID = /^crowdlock:([0-9a-f]{64})$/;
@@ -677,9 +686,35 @@ export function signedTargetOf(link) {
   return /^[0-9a-f]{64}$/.test(fp) && PUBKEY.test(key) ? { fingerprint: fp, key } : null;
 }
 
-/** The links that open a signed Crowdlock: in the app, and on the web for people without it. */
-export function signedLinksFor(fingerprint, key) {
-  const q = `c=${fingerprint}&k=${key}`;
+/** Every co-signer key in a Crowdlock's rules, newest first, with its xpub where there is one: [{ key, xpub }]. */
+export function cosignersOf(rules) {
+  return [...(rules?.cosigner_keys ?? [])].reverse().map((k) => ({ key: String(k).toLowerCase(), xpub: xpubForKey(rules, k) }));
+}
+
+const MOST_LINK_KEYS = 20;
+/** The co-signer keys a link carries, for finding this wallet's own locks: [{ key, xpub }]. */
+export function cosignersInLink(link) {
+  const target = signedTargetOf(link);
+  const pinned = pinnedFingerprintFor(fileUrlFromOpenLink(link) ?? "");
+  const all = new Map();
+  if (target) {
+    const q = new URLSearchParams(String(link).trim().replace(/^[^?#]*[?#]/, ""));
+    for (const x of String(q.get("o") ?? "").split(",").slice(0, MOST_LINK_KEYS)) {
+      const key = keyFromXpub(x) ?? (isPublicKey(x) ? x.trim().toLowerCase() : null);
+      if (key && !all.get(key)?.xpub) all.set(key, { key, xpub: keyFromXpub(x) ? x.trim() : null });
+    }
+  }
+  for (const key of [target?.key, ANCHORS[pinned]]) if (key && !all.has(key)) all.set(key, { key, xpub: null });
+  return [...all.values()];
+}
+
+/**
+ * The links that open a signed Crowdlock: in the app, and on the web for people
+ * without it. Given its rules, they carry its co-signer keys too: the ones to keep.
+ */
+export function signedLinksFor(fingerprint, key, rules = null) {
+  const others = cosignersOf(rules).map((c) => c.xpub ?? c.key).filter((x) => x !== key);
+  const q = `c=${fingerprint}&k=${key}${others.length ? `&o=${others.join(",")}` : ""}`;
   return { app: `crowdlock://open?${q}`, web: `https://crowdlock.org/open/#${q}` };
 }
 

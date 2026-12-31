@@ -13,7 +13,7 @@ export { minorDigits, parseBtc };
 import { accountFromWords, ledgerAccountFrom } from "../wallet/core.mjs";
 import { isLedgerWallet, readLedgerWallet, ledgerUser, ledgerAppFor } from "../ledgerDevice";
 // @ts-ignore — plain module shared with the chain tests
-import { STARTING_LIST, memberSince, memberSinceText, noteOwnAddress } from "../crowdlocks.mjs";
+import { memberSince, memberSinceText, noteOwnAddress } from "../crowdlocks.mjs";
 import { loadAddedCrowdlocks, loadFeeSpeed, saveFeeSpeed, loadWalletText, loadOldEntry, saveWordsWallet, saveLedgerWallet, readWords, saveSentSignature, sentLately } from "../storage";
 import type { FeeSpeed } from "../storage";
 import { NETWORK, chain } from "../config";
@@ -53,6 +53,7 @@ export type Screen =
   | { name: "send"; words: string }
   | { name: "crowdlock"; words: string; url: string }
   | { name: "addCrowdlock"; words: string; link?: string }
+  | { name: "findLocks"; words: string }
   | { name: "startCrowdlock"; words: string }
   | { name: "findCrowdlocks"; words: string }
   | { name: "cosignerKey"; words: string; forStart?: boolean }
@@ -129,8 +130,7 @@ export async function markSignedJustNow(c: Extract<Loaded, { ok: true }>, addres
 export async function signedJustNow(c: Extract<Loaded, { ok: true }>, address: string) { return sentLately(signedKey(c, address)); }
 
 export async function allLinks(): Promise<string[]> {
-  const added = await loadAddedCrowdlocks();
-  return [...STARTING_LIST, ...added.filter((u) => !STARTING_LIST.includes(u))];
+  return loadAddedCrowdlocks();
 }
 
 // ---------------------------------------------------------------------------
@@ -349,15 +349,11 @@ export const SPEED_LABEL: Record<FeeSpeed, string> = { slow: "Slow", normal: "No
 const SPEED_WHEN: Record<FeeSpeed, string> = { slow: "about an hour", normal: "about half an hour", fast: "the next block or two" };
 
 /** Slow / Normal / Fast, with the network fee rate each means right now. */
-// Roughly how big each kind of payment is, in vbytes, for showing a fee
-// before anything is signed. The wallet works out the exact fee when it
-// builds the payment; these only say about what to expect. Measured from
-// real payments: taking one lock payment home is 122, and so is committing
-// all of one; a new lock as the destination adds 12; keeping part of a lock
-// back adds 43; each waiting payment swept in adds 68.
+// Roughly how big a commitment is, in vbytes, for showing a fee before one can
+// be worked out. Measured from real payments.
 // A commitment leaves a lock with two signatures and carries one more output,
 // naming its proposal: 183 vbytes for a whole lock, 226 for part of one.
-export const VB_HOME = 122, VB_AGAIN = 134, VB_WAITING = 68, VB_COMMIT = 183, VB_COMMIT_PART = 226;
+export const VB_COMMIT = 183, VB_COMMIT_PART = 226;
 
 /** The fee rate at the chosen speed, and a way to read it again after the speed changes. */
 export function useFeeRate(): [number | null, () => void] {

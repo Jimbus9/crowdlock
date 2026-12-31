@@ -242,6 +242,7 @@ export function Restore({ again, go }: { again?: string; go: Go }) {
       <Text style={s.h1}>{again ? "Type your recovery words again" : "Restore your wallet"}</Text>
       <Text style={s.p}>Type your recovery words, in order, with spaces between them. Usually 12 or 24.</Text>
       {again && <Text style={s.note}>This puts the key back on this phone for the wallet you already have here. Your locks and your bitcoin are untouched.</Text>}
+      {!again && <Text style={s.note}>Had bitcoin locked? Once this is done, open the link of the Crowdlock you locked for, and this phone looks for your locks.</Text>}
       <WordsInput value={text} onChange={(t) => { setText(t); setError(null); }} />
       {error && <Text style={s.error}>{error}</Text>}
       <Btn label={again ? "Use these words" : "Restore"} disabled={!valid} onPress={finish} />
@@ -366,7 +367,7 @@ export function WalletScreen({ words, go }: { words: string; go: Go }) {
       <Text style={s.h1}>Wallet</Text>
       <Text style={s.p}>{account.kind === "ledger"
         ? `This wallet signs on your Ledger (${account.ledgerName}). The key never leaves the Ledger.`
-        : "This wallet's key is kept on this phone. Your recovery words on paper are its only backup."}</Text>
+        : "This wallet's key is kept on this phone. Your recovery words on paper are the only backup of it. To find a lock on a new phone, also keep the link of the Crowdlock you locked for."}</Text>
       {account.kind !== "ledger" && <WordsLock words={words} account={account} go={go} />}
       <Text style={s.label}>Your address</Text>
       <Text style={s.mono} selectable>{account.address}</Text>

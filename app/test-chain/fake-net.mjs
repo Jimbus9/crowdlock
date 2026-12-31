@@ -34,6 +34,7 @@ globalThis.fetch = async (url, init = {}) => {
   const path = String(url).replace(/^https?:\/\/[^/]+(\/testnet4)?\/api/, ""), json = (x) => new Response(JSON.stringify(x), { status: 200 });
   if (init.method === "POST") return new Response(change((s) => { const id = Transaction.fromHex(init.body).getId(); if (!s.txs.some((t) => shape(t).txid === id)) s.txs.push({ hex: init.body, confirmed: false }); return id; }));
   const all = read().txs.map((t) => ({ ...shape(t), hex: t.hex }));
+  for (const t of all) for (const v of t.vin) v.prevout = all.find((x) => x.txid === v.txid)?.vout[v.vout] ?? null;
   let m;
   if ((m = /^\/tx\/([0-9a-f]+)\/merkleblock-proof$/.exec(path))) return new Response("00".repeat(80) + m[1]);
   if ((m = /^\/tx\/([0-9a-f]+)(\/hex)?$/.exec(path))) { const t = all.find((x) => x.txid === m[1]); return !t ? new Response("Transaction not found", { status: 404 }) : m[2] ? new Response(t.hex) : json(t); }

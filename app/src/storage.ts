@@ -175,7 +175,7 @@ export async function saveLook(v: SavedLook): Promise<void> {
   try { await SecureStore.setItemAsync(LOOK, v); } catch {}
 }
 
-// Crowdlocks the fan has added by link, beyond the starting list. Not secret,
+// The Crowdlocks on this phone, each added by the fan. Not secret,
 // but kept beside the words so removing the wallet removes them too.
 const ADDED = "crowdlock.added.v1";
 
@@ -187,6 +187,23 @@ export async function saveAddedCrowdlocks(urls: string[]): Promise<void> {
   await SecureStore.setItemAsync(ADDED, JSON.stringify(urls));
 }
 
+// Every install used to list one Crowdlock from the start (LISTED_BEFORE in
+// build.mjs). A phone that already has a wallet when this first runs is one of
+// those, and keeps it on its list. A new install starts with none. Runs once,
+// and is noted only when it is done, so one that fails is tried again.
+const LIST_KEPT = "crowdlock.listkept.v1";
+
+export async function keepOldList(listedBefore: string): Promise<void> {
+  try {
+    if (await SecureStore.getItemAsync(LIST_KEPT)) return;
+    if ((await SecureStore.getItemAsync(WALLET)) || (await SecureStore.getItemAsync(OLD))) {
+      const added = JSON.parse((await SecureStore.getItemAsync(ADDED)) ?? "[]");
+      if (!added.includes(listedBefore)) await saveAddedCrowdlocks([listedBefore, ...added]);
+    }
+    await SecureStore.setItemAsync(LIST_KEPT, "yes");
+  } catch {}
+}
+
 export async function forgetAddedCrowdlocks(): Promise<void> {
   await SecureStore.deleteItemAsync(ADDED);
 }
@@ -194,9 +211,9 @@ export async function forgetAddedCrowdlocks(): Promise<void> {
 // The terms of every lock this wallet makes: which Crowdlock, the address, the
 // date and the co-signer. Saved BEFORE the money is sent, because the terms
 // are what let the money come home: without the date nobody can rebuild the
-// lock. Once a lock is on the register its terms are public there too, so
-// restoring from the backup words finds it again; this copy covers the minutes
-// between sending and the register taking it.
+// lock. A new phone can find a lock again from the register, or from the
+// wallet's own payments and the co-signer key in the Crowdlock's link
+// (findOwnLocks); this copy means this phone needs neither.
 // A lock's terms, kept on the phone: with these and the wallet's own key, a
 // lock can be taken home after its date with nothing from anybody else, the
 // Crowdlock's own website included. `cosignerXpub` is what a Ledger needs to
@@ -402,7 +419,7 @@ export async function forgetOwnPosts(): Promise<void> {
 // kept under its old address (see ./moves.mjs). Run at every start, before
 // anything reads these records; running it again changes nothing. A failure
 // leaves the records as they were, under the old address, to try next start.
-export async function moveSavedRecords(moves: string[][], starting: string[]): Promise<boolean> {
+export async function moveSavedRecords(moves: string[][]): Promise<boolean> {
   try {
     const read = async (key: string, empty: string) => JSON.parse((await SecureStore.getItemAsync(key)) ?? empty);
     const before = {
@@ -411,7 +428,7 @@ export async function moveSavedRecords(moves: string[][], starting: string[]): P
       expected: await read(EXPECTED_KEYS, "{}"),
       added: await read(ADDED, "[]"),
     };
-    const after = moveRecords(before, moves, starting);
+    const after = moveRecords(before, moves);
     if (!after.changed) return false;
     // Lock terms first, and checked, because they are the ones that matter.
     await SecureStore.setItemAsync(LOCKS, JSON.stringify(after.locks));

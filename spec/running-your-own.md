@@ -257,10 +257,13 @@ backup words typed into the computer**, because an ordinary wallet can't open a
 lock; a hardware wallet does both in the app, not in the tool. And the wallet must
 be a standard one whose **first receiving address** is the one that joined.
 
-**A lock can be opened with no Crowdlock at all.** Your backup words, the lock's
-address and the co-signer's public key are enough once its date has passed. The key
-is in the Crowdlock's own link, so `home` works from the link when no relay
-answers. Keep the lock's address and that link with your words.
+**A lock can be opened with no Crowdlock at all.** Your backup words (or your
+Ledger, in the app) and the Crowdlock's link are enough once its date has passed. The
+link carries the co-signer's public keys, and with those the app and `home` find your
+locks from your wallet's own payments, when no relay answers too. A lock you paid for
+from another wallet isn't found that way: for that, keep the lock's address as well.
+The link and the address aren't secret. Never keep them with your words on a phone or
+computer.
 
 All of it runs in Node or a browser, under the MIT licence.
 

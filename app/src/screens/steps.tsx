@@ -6,15 +6,15 @@
 // Every screen here is presentation. The signing, saving and sending are
 // calls into src/wallet/core.mjs and src/crowdlocks.mjs.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Share, Text, View } from "react-native";
 // @ts-ignore — plain module shared with the chain tests
 import {
-  waitingBalance, lockFor, lockDate, buildLock, lockState, takeHome, relock, xpubForKey, signStatementWith,
+  waitingBalance, lockFor, lockDate, buildLock, lockState, takeHome, homeCost, relock, relockCost, xpubForKey, signStatementWith,
   signedLockRecord,
 } from "../wallet/core.mjs";
 // @ts-ignore — plain module shared with the chain tests
 import {
-  loadCrowdlock, membershipOf, shortBtc, locksOnRegister, newestCosigner, keyChanges, newVersionToSign,
+  loadCrowdlock, membershipOf, shortBtc, locksOnRegister, newestCosigner, keyChanges, newVersionToSign, signedLinksFor,
 } from "../crowdlocks.mjs";
 // @ts-ignore — plain module
 import { postToRelays } from "../relays.mjs";
@@ -23,8 +23,8 @@ import { NETWORK, chain } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
 import { Btn, NavRow, Warning } from "../ui/parts";
 import {
-  useMemberSince, whileOpen, finishedLocks, signedHere, markSignedJustNow, useBack, Input, walletAccount, LedgerHint, btc, when, lengthLabel, SPEED_LABEL, VB_HOME, VB_AGAIN,
-  VB_WAITING, useFeeRate, aboutFee, FeeChoice, SumRow, Changes, s, signingAccount,
+  useMemberSince, whileOpen, finishedLocks, signedHere, markSignedJustNow, useBack, Input, walletAccount, LedgerHint, btc, when, lengthLabel, SPEED_LABEL,
+  useFeeRate, FeeChoice, SumRow, Changes, s, signingAccount,
 } from "./shared";
 import type { Go, Loaded, LockTerms, LockRow } from "./shared";
 
@@ -270,7 +270,7 @@ export function LockFlow({ words, url, go }: { words: string; url: string; go: G
     setBusy(true); setError(null);
     try {
       const lock = { ...lockFor({ account, cosignerPubkey: cosigner, locktime }), cosignerXpub: xpubForKey(c.crowdlock, cosigner!) };
-      const feeRate = await chain.feeRate(whileOpen.feeSpeed);
+      const feeRate = rate!; // the rate the fee on this page was worked out from, never a new one
       const signer = await signingAccount(account);
       const tx = await buildLock({ account: signer, chain, lock, feeRate, amount: chosen.amount });
       // Signed now, with the same unlocked wallet or Ledger, before any money moves.
@@ -292,8 +292,12 @@ export function LockFlow({ words, url, go }: { words: string; url: string; go: G
       <Text style={s.kick}>Step 4 of 6: Lock</Text>
       <Text style={s.h1}>Locked</Text>
       <Text style={s.good}>Locked {btc(done.sent)} for {name} until {when(done.locktime)}. The network fee was {btc(done.fee)}.</Text>
-      <Text style={s.p}>Once it confirms it goes on the register by itself.{done.signed ? " You don't need to do anything." : ""}</Text>
+      <Text style={s.p}>Once it confirms it goes on the register by itself.</Text>
       {!done.signed && <Text style={s.p}>{UNSIGNED_RECORD}</Text>}
+      <Warning level="know" title="Keep this Crowdlock's link">
+        {`If you lose this phone, you need two things to find this lock: ${account.kind === "ledger" ? "your Ledger" : "your recovery words"}, and this Crowdlock's link. The link isn't secret. Keep it somewhere you can reach without this phone. Never keep recovery words on a phone or computer.`}
+      </Warning>
+      <Btn kind="second" label="Send myself the link" onPress={() => Share.share({ message: signedLinksFor(c.crowdlock.declaration.sha256, c.signed.signer, c.crowdlock).web })} />
       <Text style={s.note}>Steps 1 to 4 are done. Committing to a purchase and taking it home come later.</Text>
       <Btn label="Back to Home" onPress={() => go({ name: "home", words })} />
     </View>
@@ -361,7 +365,7 @@ export function LockFlow({ words, url, go }: { words: string; url: string; go: G
       <LedgerHint account={account} />
       {account.kind === "ledger" && <Text style={s.note}>Your Ledger will ask three times: the lock's rules, the payment, then a line of text that puts the lock on the register in your name. If you refuse either of the first two, nothing is sent.</Text>}
       {error && <Text style={s.error}>{error}</Text>}
-      <Btn label={busy ? (account.kind === "ledger" ? "Approve it on your Ledger…" : "Locking…") : "Lock my bitcoin"} disabled={busy} onPress={lockIt} />
+      <Btn label={busy ? (account.kind === "ledger" ? "Approve it on your Ledger…" : "Locking…") : "Lock my bitcoin"} disabled={busy || !rate} onPress={lockIt} />
     </View>
   );
 }
@@ -422,11 +426,38 @@ export function HomeFlow({ words, url, address, again, go }: { words: string; ur
     })();
   }, [url, account.address]);
 
+  // What it costs, exactly, worked out before the button can be pressed. The
+  // payment is then made at this rate and for this fee, or not at all.
+  const [costed, setCosted] = useState<{ key: string; fee?: bigint; sent?: bigint; dear?: boolean; problem?: string } | null>(null);
+  const [lookAgain, setLookAgain] = useState(0);
+  const cl: any = c?.ok ? c.crowdlock : null;   // null: the Crowdlock couldn't be loaded
+  const row = rows?.find((r) => r.address === picked) ?? (rows?.length === 1 && !picked ? rows[0] : null);
+  const cosigner: string | undefined = cl ? newestCosigner(cl) : undefined;
+  const extra = addWaiting && waiting ? waiting.confirmed : 0n;
+  const locktime = years ? lockDate(years) : 0;
+  // The co-signer's xpub is only needed by a Ledger. It comes from the
+  // Crowdlock's file, or from what the phone kept when that can't be loaded.
+  const oldLock = row ? { ...row, cosignerXpub: (cl ? xpubForKey(cl, row.cosignerPubkey) : null) ?? row.cosignerXpub ?? null } : null;
+  // The date isn't in it: it moves by itself for a test lock of an hour, and the fee doesn't depend on it.
+  const costKey = row && rate && (page === "home" || (page === "again" && cosigner && years)) ? [page, row.address, rate, String(extra), years, lookAgain].join("|") : null;
+  useEffect(() => {
+    if (!costKey || !oldLock) return;
+    let live = true;
+    (async () => {
+      try {
+        const r: { fee: bigint; sent: bigint; dear?: boolean } = page === "again"
+          ? await relockCost({ account, chain, lock: oldLock, newLock: { ...lockFor({ account, cosignerPubkey: cosigner!, locktime }), cosignerXpub: xpubForKey(cl, cosigner!) }, addWaiting: extra > 0n, feeRate: rate! })
+          : await homeCost({ account, chain, lock: oldLock, feeRate: rate! });
+        if (live) setCosted({ key: costKey, fee: r.fee, sent: r.sent, dear: r.dear });
+      } catch (e: any) { if (live) setCosted({ key: costKey, problem: String(e.message ?? e) }); }
+    })();
+    return () => { live = false; };
+  }, [costKey]);
+
   // Back from "Lock it again" returns to "Take it home", unless it was opened there.
   useBack(() => { if (page === "again" && !again) { if (!busy) { setPage("home"); setError(null); } return true; } return false; });
 
   if (!c) return <ActivityIndicator style={{ marginTop: 60 }} />;
-  const cl: any = c.ok ? c.crowdlock : null;   // null: the Crowdlock couldn't be loaded
   if (!cl && !loadError && !rows) return <ActivityIndicator style={{ marginTop: 60 }} />;
   if (!cl && !loadError && rows && rows.length === 0) return (
     <View>
@@ -454,9 +485,7 @@ export function HomeFlow({ words, url, address, again, go }: { words: string; ur
     </View>
   );
   if (!rows || !waiting || years === null) return <ActivityIndicator style={{ marginTop: 60 }} />;
-
-  const row = rows.find((r) => r.address === picked) ?? (rows.length === 1 && !picked ? rows[0] : null);
-  if (!row) return (
+  if (!row || !oldLock) return (
     <View>
       {kick}
       <Text style={s.h1}>Take it home</Text>
@@ -469,17 +498,17 @@ export function HomeFlow({ words, url, address, again, go }: { words: string; ur
     </View>
   );
 
-  const cosigner: string | undefined = cl ? newestCosigner(cl) : undefined;
   const noLedgerXpub = account.kind === "ledger" && !!cosigner && !xpubForKey(cl, cosigner);
   const lengths: number[] = cl?.lock_lengths_years ?? [];
-  // The co-signer's xpub is only needed by a Ledger. It comes from the
-  // Crowdlock's file, or from what the phone kept when that can't be loaded.
-  const oldLock = { ...row, cosignerXpub: (cl ? xpubForKey(cl, row.cosignerPubkey) : null) ?? row.cosignerXpub ?? null };
   const ledgerStuck = !cl && account.kind === "ledger" && !oldLock.cosignerXpub;
-  const feeNote = (vb: number) => (
+  const cost = costKey !== null && costed?.key === costKey ? costed : null;
+  const sats = (n: bigint) => `${n.toLocaleString("en-GB")} sats`;
+  const feeNote = () => (
     <>
-      <SumRow label="Network fee" value={aboutFee(rate, vb)} />
-      <Text style={s.note}>The fee comes out of this amount. The exact fee is shown as soon as it is sent; a lock that was paid into more than once costs a little more. If the fee would be too large a share, nothing is sent.</Text>
+      <SumRow label="Network fee" value={cost?.fee !== undefined ? `${sats(cost.fee)} (${SPEED_LABEL[whileOpen.feeSpeed]})` : cost?.problem ? "can't be paid" : "being worked out"} />
+      {cost?.sent !== undefined && <SumRow label={page === "again" ? "Locked again" : "You get"} value={btc(cost.sent)} />}
+      {cost?.problem ? <Text style={s.error}>{cost.problem}.</Text>
+        : <Text style={s.note}>The fee comes out of this amount. It is exactly what is paid, or nothing is sent.</Text>}
       {!showSpeeds
         ? <Btn kind="link" label="Change the fee speed" onPress={() => setShowSpeeds(true)} />
         : <FeeChoice onChange={readRate} />}
@@ -489,12 +518,12 @@ export function HomeFlow({ words, url, address, again, go }: { words: string; ur
   const takeIt = async () => {
     setBusy(true); setError(null);
     try {
-      const tx = await takeHome({ account: await signingAccount(account), chain, lock: oldLock, feeRate: await chain.feeRate(whileOpen.feeSpeed), medianTime: await chain.medianTime() });
+      const tx = await takeHome({ account: await signingAccount(account), chain, lock: oldLock, feeRate: rate!, agreedFee: cost!.fee, medianTime: await chain.medianTime() });
       await chain.broadcast(tx.hex);
       whileOpen.overview = null;
       setDone(`${btc(tx.sent)} is on its way back to your waiting balance. The network fee was ${btc(tx.fee)}.`);
       setPage("done");
-    } catch (e: any) { setError(String(e.message ?? e)); }
+    } catch (e: any) { setError(String(e.message ?? e)); setLookAgain((n) => n + 1); }
     setBusy(false);
   };
 
@@ -502,7 +531,7 @@ export function HomeFlow({ words, url, address, again, go }: { words: string; ur
     <View>
       {kick}
       <Text style={s.h1}>Take it home</Text>
-      <SumRow label="You take home" value={btc(row.confirmed)} />
+      <SumRow label="In the lock" value={btc(row.confirmed)} />
       <SumRow label="From" value={name} />
       <SumRow label="Unlocked" value={when(row.locktime)} />
       <SumRow label="It goes to" value="Your waiting balance, in this wallet" />
@@ -513,13 +542,17 @@ export function HomeFlow({ words, url, address, again, go }: { words: string; ur
         </Warning>
       )}
       {ledgerStuck && <Text style={s.error}>A Ledger also needs the co-signer's xpub to take a lock home, and this phone didn't keep one for this lock. It is in the Crowdlock's file: open this page again once the Crowdlock loads. The money is safe in the lock meanwhile.</Text>}
-      {feeNote(VB_HOME)}
+      {feeNote()}
       <Warning level="know" title="The network's clock runs about an hour behind">
         The date is judged by the bitcoin network's own clock, which runs about an hour behind real time on real bitcoin. If this is refused for its date, wait an hour and try again.
       </Warning>
       <LedgerHint account={account} />
       {error && <Text style={s.error}>{error}</Text>}
-      <Btn label={busy ? (account.kind === "ledger" ? "Approve it on your Ledger…" : "Sending…") : "Take it home"} disabled={busy || ledgerStuck} onPress={takeIt} />
+      {cost?.dear && cost.fee !== undefined && <Warning level="stop" title={`The fee takes ${Math.round(Number(cost.fee * 100n) / Number(row.confirmed))}% of this lock`}>
+        {`${sats(cost.fee)} of ${sats(row.confirmed)} would go to the bitcoin network. Fees rise and fall. Your lock is safe where it is, and you can take it home on any later day.`}
+      </Warning>}
+      <Btn kind={cost?.dear ? "danger" : undefined} label={busy ? (account.kind === "ledger" ? "Approve it on your Ledger…" : "Sending…") : cost?.dear && cost.fee !== undefined ? `Pay ${sats(cost.fee)} and take it home` : "Take it home"} disabled={busy || ledgerStuck || cost?.fee === undefined} onPress={takeIt} />
+      {cost?.dear && <Btn kind="second" label="Wait for now" disabled={busy} onPress={() => go({ name: "home", words })} />}
       {!!cl && <Btn kind="second" label="Lock it again instead" disabled={busy} onPress={() => { setError(null); setPage("again"); }} />}
     </View>
   );
@@ -538,9 +571,6 @@ export function HomeFlow({ words, url, address, again, go }: { words: string; ur
       <Btn kind="second" label={`Look at ${name}`} onPress={() => go({ name: "crowdlock", words, url })} />
     </View>
   );
-  const locktime = lockDate(years);
-  const extra = addWaiting ? waiting.confirmed : 0n;
-
   const lockAgain = async () => {
     setBusy(true); setError(null);
     try {
@@ -548,7 +578,7 @@ export function HomeFlow({ words, url, address, again, go }: { words: string; ur
       const signer = await signingAccount(account);
       const tx = await relock({
         account: signer, chain, lock: oldLock, newLock, addWaiting: extra > 0n,
-        feeRate: await chain.feeRate(whileOpen.feeSpeed), medianTime: await chain.medianTime(),
+        feeRate: rate!, agreedFee: cost!.fee, medianTime: await chain.medianTime(),
       });
       const { record, signed } = await signedLockRecord(signer, cl, { cosigner_pubkey: cosigner!, locktime, address: newLock.address });
       // The new terms are saved before the money moves.
@@ -558,7 +588,7 @@ export function HomeFlow({ words, url, address, again, go }: { words: string; ur
       whileOpen.overview = null;
       setDone(`Locked ${btc(tx.sent)} again for ${name} until ${when(locktime)}. The network fee was ${btc(tx.fee)}. Once it confirms it goes on the register by itself.${signed ? "" : ` ${UNSIGNED_RECORD}`}`);
       setPage("done");
-    } catch (e: any) { setError(String(e.message ?? e)); }
+    } catch (e: any) { setError(String(e.message ?? e)); setLookAgain((n) => n + 1); }
     setBusy(false);
   };
 
@@ -586,13 +616,13 @@ export function HomeFlow({ words, url, address, again, go }: { words: string; ur
         <SumRow label="Until" value={when(locktime)} />
       </View>
       <Text style={s.p}>It moves straight into the new lock in one payment. Until the new date it can only leave into a purchase you sign for yourself.</Text>
-      {feeNote(VB_AGAIN + (extra > 0n ? VB_WAITING : 0))}
+      {feeNote()}
       <Warning level="stop" title="Until your date, you can't touch it">
         If bitcoin's price halves, you cannot sell. Only lock what you can leave alone for the whole time. A longer lock counts for longer, and leaves you exposed for longer.
       </Warning>
       <LedgerHint account={account} />
       {error && <Text style={s.error}>{error}</Text>}
-      <Btn label={busy ? (account.kind === "ledger" ? "Approve it on your Ledger…" : "Locking…") : "Lock it again"} disabled={busy} onPress={lockAgain} />
+      <Btn label={busy ? (account.kind === "ledger" ? "Approve it on your Ledger…" : "Locking…") : "Lock it again"} disabled={busy || cost?.fee === undefined} onPress={lockAgain} />
     </View>
   );
 }

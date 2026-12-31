@@ -6,12 +6,12 @@ import { ActivityIndicator, Linking, Pressable, Share, Text, View } from "react-
 import * as Clipboard from "expo-clipboard";
 import QRCode from "react-native-qrcode-svg";
 // @ts-ignore — plain module shared with the chain tests
-import { waitingBalance, lockState, xpubForKey, lockRecordFor, signedLockRecord } from "../wallet/core.mjs";
+import { waitingBalance, lockState, xpubForKey, lockRecordFor, signedLockRecord, findOwnLocks } from "../wallet/core.mjs";
 // @ts-ignore — plain modules shared with the tests
 import { DEFAULT_RELAYS } from "../start.mjs";
 // @ts-ignore — plain module shared with the chain tests
 import {
-  STARTING_LIST, loadCrowdlock, membershipOf, committedTotal, sampleLocks, COUNTING_RULE_URL, poundsPerBtc, shortBtc, locksOnRegister, newestCosigner, keyChanges,
+  loadCrowdlock, cosignersOf, cosignersInLink, membershipOf, committedTotal, sampleLocks, COUNTING_RULE_URL, poundsPerBtc, shortBtc, locksOnRegister, newestCosigner, keyChanges,
   coSignerRecord, nameFor, signedTargetOf, fileUrlFromOpenLink, signedLinksFor, rankFound, matchesSearch, newVersionToSign, versionSignedBy, rulesOf, rulesChanges, rulesKept, locksSeen, markCopies,
   DEFAULT_RELAYS as RULES_RELAYS, ANCHORS, signedCandidates, originOf, idFor,
 } from "../crowdlocks.mjs";
@@ -19,11 +19,11 @@ import {
 import { TEST_APP_URL } from "../build.mjs";
 // @ts-ignore — plain module
 import { postToRelays, fetchAllSignedFiles } from "../relays.mjs";
-import { loadAddedCrowdlocks, saveAddedCrowdlocks, loadSavedLocks, loadSeenKeys, saveSeenKeys, loadExpectedKeys, saveExpectedKeys, loadSeenRules, saveSeenRules, loadSeenLocks, saveSeenLocks, loadSignedFile, loadLinkedAnchor, saveLinkedAnchor } from "../storage";
+import { rememberLocks, loadAddedCrowdlocks, saveAddedCrowdlocks, loadSavedLocks, loadSeenKeys, saveSeenKeys, loadExpectedKeys, saveExpectedKeys, loadSeenRules, saveSeenRules, loadSeenLocks, saveSeenLocks, loadSignedFile, loadLinkedAnchor, saveLinkedAnchor } from "../storage";
 import { NETWORK, IS_TEST_MONEY, chain } from "../config";
 // The look (one theme file) and the shared parts every screen is built from.
 import { Btn, CardLink, NavRow, Warning } from "../ui/parts";
-import { useMemberSince, finishedLocks, signedHere, SIGNED_WAIT_MS, signedJustNow, allLinks, useRefresh, CheckedLine, Input, walletAccount, LedgerHint, signingAccount, btc, when, s } from "./shared";
+import { useMemberSince, finishedLocks, signedHere, SIGNED_WAIT_MS, signedJustNow, allLinks, useRefresh, whileOpen, CheckedLine, Input, walletAccount, LedgerHint, signingAccount, btc, when, s } from "./shared";
 import type { Go, Loaded, LockTerms, LockRow } from "./shared";
 import { Proposals } from "./proposals";
 
@@ -142,6 +142,11 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
     return () => clearInterval(t);
   }, [url, c, load, account.address]);
 
+  // A lock of this wallet's that this phone holds shows here even if the
+  // register has lost the membership: it is still theirs to take home.
+  const [held, setHeld] = useState(false);
+  useEffect(() => { loadSavedLocks().then((all) => setHeld(all.some((l) => l.crowdlock === url))).catch(() => {}); }, [url, c]);
+
   // Every hook before any early return: React needs the same ones on every render.
   const isMember = !!(c && c.ok && membershipOf(c.register, account.address));
   const since = useMemberSince(c && c.ok ? c : null, isMember ? account.address : null);
@@ -227,7 +232,7 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
         <Btn label="Go on to sign" onPress={() => go({ name: "sign", words, url })} />
       </>}
 
-      {me && here && <MyLocks account={account} c={c} tooShort={total?.tooShort} underOldKey={total?.underOldKey} paused={!!keyChange} onLock={() => go({ name: "lock", words, url })} onHome={(address, again) => go({ name: "takeHome", words, url, address, again })} onAll={() => go({ name: "allLocks", words, url })} />}
+      {(me || held) && here && <MyLocks joined={!!me} account={account} c={c} tooShort={total?.tooShort} underOldKey={total?.underOldKey} paused={!!keyChange} onLock={() => go({ name: "lock", words, url })} onHome={(address, again) => go({ name: "takeHome", words, url, address, again })} onAll={() => go({ name: "allLocks", words, url })} />}
 
       {here && <Proposals c={c} account={account} onOpen={(hash) => go({ name: "proposal", words, url, hash })} onAll={() => go({ name: "allProposals", words, url })} />}
 
@@ -268,7 +273,7 @@ export function CrowdlockScreen({ words, url, go }: { words: string; url: string
 // Crowdlock's minimum shows here, and becomes the lock button once past it.
 // ---------------------------------------------------------------------------
 
-function MyLocks({ account, c, onLock, onHome, onAll, all = false, paused = false, tooShort = [], underOldKey = [] }: { account: any; c: Extract<Loaded, { ok: true }>; onLock: () => void; onHome: (address: string, again?: boolean) => void; onAll?: () => void; all?: boolean; paused?: boolean; tooShort?: string[]; underOldKey?: string[] }) {
+function MyLocks({ account, c, onLock, onHome, onAll, all = false, joined = true, paused = false, tooShort = [], underOldKey = [] }: { account: any; c: Extract<Loaded, { ok: true }>; onLock: () => void; onHome: (address: string, again?: boolean) => void; onAll?: () => void; all?: boolean; joined?: boolean; paused?: boolean; tooShort?: string[]; underOldKey?: string[] }) {
   // New locks name the newest key; older ones stay listed for the locks that name them.
   const cosigner: string | undefined = newestCosigner(c.crowdlock);
   // A Ledger can't take home a lock whose co-signer xpub it was never given.
@@ -321,7 +326,7 @@ function MyLocks({ account, c, onLock, onHome, onAll, all = false, paused = fals
         const row: LockRow = { ...l, ...st, onRegister: onReg.some((x) => x.address === l.address) };
         // A lock with confirmed money that the register does not have yet is
         // sent to it now, every time this page opens, until it is taken.
-        if (!row.onRegister && st.confirmed > 0n) {
+        if (joined && !row.onRegister && st.confirmed > 0n) {
           const p = await publish(l);
           row.note = p.note;
         }
@@ -334,7 +339,7 @@ function MyLocks({ account, c, onLock, onHome, onAll, all = false, paused = fals
       setWaiting((w) => w ?? { confirmed: 0n, arriving: 0n, failed: true } as any);
       setRows((r) => r ?? []);
     }
-  }, [account.address, c, publish]);
+  }, [account.address, c, publish, joined]);
   useEffect(() => { refresh(); }, [refresh]);
 
   if (!cosigner) return (
@@ -356,9 +361,10 @@ function MyLocks({ account, c, onLock, onHome, onAll, all = false, paused = fals
     <View>
       <Text style={all ? s.h1 : s.h2}>{all ? "All your locks" : "Your locks"}</Text>
       <LedgerHint account={account} />
+      {!joined && <Text style={s.note}>This wallet isn't on the register. If you joined before, sign again above. Your locks are yours either way.</Text>}
       {account.kind === "ledger" && !xpubForKey(c.crowdlock, cosigner) && <Text style={s.error}>This Crowdlock's co-signer hasn't published the xpub a Ledger needs, so a Ledger can't lock here yet: it couldn't take the lock home. Ask its founder to add it.</Text>}
 
-      {all ? null : waiting === null ? <ActivityIndicator /> : (waiting as any).failed ? null : ready ? (
+      {all || !joined ? null : waiting === null ? <ActivityIndicator /> : (waiting as any).failed ? null : ready ? (
         <View style={s.panel}>
           <Text style={s.p}><Text style={s.bold}>{btc(waiting.confirmed)}</Text> is waiting, enough for a lock that counts.</Text>
           {paused && <Text style={s.note}>New locks are paused until you've looked at the changed co-signer keys above.</Text>}
@@ -385,7 +391,7 @@ function MyLocks({ account, c, onLock, onHome, onAll, all = false, paused = fals
             {r.state === "locked" && underOldKey.includes(r.address.toLowerCase()) ? " · made with a co-signer key already retired, so not counted" : ""}
             {r.state === "locked" && r.locktime * 1000 < Date.now() ? " · date reached; the network's clock catches up within about an hour" : ""}
           </Text>
-          {r.confirmed > 0n && <Text style={r.onRegister ? s.good : s.note}>{r.note ?? (r.onRegister ? "On the register" : "Goes on the register once it confirms")}</Text>}
+          {r.confirmed > 0n && <Text style={r.onRegister ? s.good : s.note}>{r.note ?? (r.onRegister ? "On the register" : joined ? "Goes on the register once it confirms" : "Not on the register")}</Text>}
           {r.state === "arriving" && <Text style={s.note}>Goes on the register once it confirms.</Text>}
           {all && <Text style={[s.mono, { fontSize: 12 }]} selectable>{r.address}</Text>}
           {all && r.onRegister && r.state === "locked" && r.recordSigned === false && !signedNow.includes(r.address) && <>
@@ -394,7 +400,7 @@ function MyLocks({ account, c, onLock, onHome, onAll, all = false, paused = fals
           </>}
           {r.state === "lapsed" && <>
             <Btn label="Take it home" onPress={() => onHome(r.address)} />
-            <Btn label="Lock it again" kind="second" disabled={paused || noLedgerXpub} onPress={() => onHome(r.address, true)} />
+            <Btn label="Lock it again" kind="second" disabled={paused || noLedgerXpub || !joined} onPress={() => onHome(r.address, true)} />
           </>}
         </View>
       ))}
@@ -425,7 +431,7 @@ export function AllOf({ what, words, url, go }: { what: "locks" | "proposals"; w
     <View>
       <Text style={s.kick}>{c.crowdlock.name}</Text>
       {what === "locks"
-        ? <MyLocks all account={account} c={c} onLock={() => go({ name: "lock", words, url })} onHome={(address, again) => go({ name: "takeHome", words, url, address, again })} />
+        ? <MyLocks all joined={!!membershipOf(c.register, account.address)} account={account} c={c} onLock={() => go({ name: "lock", words, url })} onHome={(address, again) => go({ name: "takeHome", words, url, address, again })} />
         : <Proposals all c={c} account={account} onOpen={(hash) => go({ name: "proposal", words, url, hash })} />}
     </View>
   );
@@ -436,16 +442,20 @@ export function ShareScreen({ url }: { url: string }) {
   useEffect(() => { loadCrowdlock(url).then(setC); }, [url]);
   if (!c) return <ActivityIndicator style={{ marginTop: 60 }} />;
   if (!c.ok) return <Text style={s.error}>This Crowdlock failed its checks, so it can't be shared from here.</Text>;
-  const links = signedLinksFor(c.crowdlock.declaration.sha256, c.signed.signer);
+  // The code stays small enough to scan. The link also carries every co-signer
+  // key this Crowdlock has had, so whoever keeps it can find their locks with it.
+  const { app: code } = signedLinksFor(c.crowdlock.declaration.sha256, c.signed.signer);
+  const links = signedLinksFor(c.crowdlock.declaration.sha256, c.signed.signer, c.crowdlock);
   return (
     <View>
       <Text style={s.h1}>Share {c.crowdlock.name}</Text>
       <Text style={s.p}>Anyone with the app can point their phone's camera at this code to open it.</Text>
-      <View style={s.qr}><QRCode value={links.app} size={200} /></View>
-      <Text style={s.note}>The link carries this Crowdlock's fingerprint and its co-signer's public key. The app finds the signed rules on the relays and checks them against that key. The key is public already. It can't sign anything.</Text>
+      <View style={s.qr}><QRCode value={code} size={200} /></View>
+      <Text style={s.note}>The link carries this Crowdlock's fingerprint and its co-signer's public keys. The app finds the signed rules on the relays and checks them against the newest key. The keys are public already. They can't sign anything.</Text>
       <Btn label="Share a link" onPress={() => Share.share({
         message: `${c.crowdlock.name} — a Crowdlock. Nobody pools money, and nobody gets anything financial back. Have a look: ${links.web}`,
       })} />
+      <Text style={s.p}>Keep this link yourself too. If you lose your phone, your recovery words (or your Ledger) and this link find your locks again. It isn't secret.</Text>
     </View>
   );
 }
@@ -466,27 +476,44 @@ export function AddCrowdlock({ words, go, link: given }: { words: string; go: Go
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[] | null>(null);
   const [other, setOther] = useState<string | null>(null);   // it belongs to the other app
+  const [looking, setLooking] = useState(false);
+  const [locks, setLocks] = useState<{ url: string; name: string | null; found: FoundLock[]; complete: boolean; failed?: string } | null>(null);
 
   // Opened from a QR code or a web page: check it straight away.
   useEffect(() => { if (given) add(given); }, [given]);
 
   const add = async (which: string = link) => {
-    setBusy(true); setProblems(null); setOther(null);
+    setBusy(true); setProblems(null); setOther(null); setLocks(null);
     // Its link carries the co-signer's public key: whose signature makes its rules real.
     const target = signedTargetOf(which);
     if (target) { try { await saveLinkedAnchor(target.fingerprint, target.key); } catch {} }
     const loaded: Loaded = await loadCrowdlock(fileUrlFromOpenLink(which) ?? which);
-    setBusy(false);
-    if (!loaded.ok) { setProblems(loaded.problems); return; }
-    if (loaded.crowdlock.network !== NETWORK) {
+    if (loaded.ok && loaded.crowdlock.network !== NETWORK) {
+      setBusy(false);
       setOther(IS_TEST_MONEY
         ? `${loaded.crowdlock.name} uses real bitcoin. It opens in the Crowdlock app for real bitcoin, not in this test app.`
         : `${loaded.crowdlock.name} is a test Crowdlock, for practising with test money. It opens in the Crowdlock test app, not in this one. Nothing is wrong with the link.`);
       return;
     }
-    const added = await loadAddedCrowdlocks();
-    if (!added.includes(loaded.url) && !STARTING_LIST.includes(loaded.url)) await saveAddedCrowdlocks([...added, loaded.url]);
-    go({ name: "crowdlock", words, url: loaded.url });
+    const keep = async () => {
+      const added = await loadAddedCrowdlocks();
+      if (!added.includes(loaded.url)) await saveAddedCrowdlocks([...added, loaded.url]);
+    };
+    if (loaded.ok) await keep();
+    // This wallet may have locks here from another phone. They are found from its
+    // own payments, so this works even when no relay has the Crowdlock any more.
+    const cosigners = [...(loaded.ok ? cosignersOf(loaded.crowdlock) : []), ...cosignersInLink(which)];
+    let r: { found: FoundLock[]; complete: boolean; failed?: string } = { found: [], complete: true };
+    if (cosigners.length) {
+      setLooking(true);
+      try { r = await lookForLocks(walletAccount(words), loaded, cosigners); if (r.found.length) { await keep(); whileOpen.overview = null; } }
+      catch (e: any) { r = { found: [], complete: false, failed: String(e.message ?? e) }; }
+      setLooking(false);
+    }
+    setBusy(false);
+    if (!loaded.ok) setProblems(loaded.problems);
+    if (loaded.ok && !r.found.length && r.complete) { go({ name: "crowdlock", words, url: loaded.url }); return; }
+    if (cosigners.length) setLocks({ url: loaded.url, name: loaded.ok ? loaded.crowdlock.name : null, ...r });
   };
 
   return (
@@ -494,14 +521,90 @@ export function AddCrowdlock({ words, go, link: given }: { words: string; go: Go
       <Text style={s.h1}>Add a Crowdlock</Text>
       <Text style={s.p}>Paste a Crowdlock's link. It is checked on this phone before it is added.</Text>
       <Input style={s.input} autoCapitalize="none" autoCorrect={false} placeholder="https://crowdlock.org/open/#…" value={link} onChangeText={(t) => { setLink(t); setProblems(null); }} />
-      {problems && <><Text style={s.error}>It failed its checks, so it wasn't added:</Text>{problems.map((p, i) => <Text key={i} style={s.error}>{p}</Text>)}</>}
+      {problems && <><Text style={s.error}>{locks?.found.length ? "Its rules couldn't be read just now:" : "It couldn't be opened, so it wasn't added:"}</Text>{problems.map((p, i) => <Text key={i} style={s.error}>{p}</Text>)}</>}
       {other && <View style={s.panel}>
         <Text style={[s.p, s.bold]}>This one opens in the other Crowdlock app</Text>
         <Text style={s.p}>{other}</Text>
         {!IS_TEST_MONEY && <TestApp />}
       </View>}
-      <Btn label={busy ? "Checking…" : "Check and add"} disabled={busy || !link} onPress={() => add()} />
+      {locks && <View style={s.panel}>
+        <FoundLocks found={locks.found} complete={locks.complete} failed={locks.failed} />
+        {locks.name ? <Btn label={`Open ${locks.name}`} onPress={() => go({ name: "crowdlock", words, url: locks.url })} />
+          : locks.found.length > 0 ? <Btn label="Done" onPress={() => go({ name: "home", words })} /> : null}
+      </View>}
+      <Btn label={looking ? "Looking for your locks…" : busy ? "Checking…" : "Check and add"} disabled={busy || !link} onPress={() => add()} />
       <Text style={s.note}>Someone showing you a Crowdlock's QR code? Point your phone's own camera at it — it opens here by itself.</Text>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Finding this wallet's own locks again, from its payments (findOwnLocks in
+// src/wallet/locks.mjs): on a new phone, or when the register has lost one.
+// What is found, and holds money, is kept on this phone like any other lock.
+// ---------------------------------------------------------------------------
+
+type FoundLock = { address: string; locktime: number; sats: bigint };
+
+async function lookForLocks(account: any, c: Loaded, cosigners: { key: string; xpub: string | null }[]): Promise<{ found: FoundLock[]; complete: boolean }> {
+  const longest = Math.max(11, ...(c.ok ? c.crowdlock.lock_lengths_years : []));
+  const r = await findOwnLocks({ chain, account, cosigners, longest });
+  const found: FoundLock[] = [], keep = [];
+  for (const l of r.locks) {
+    const st = await lockState({ chain, lock: l, medianTime: 0, quick: true });
+    if (st.confirmed + st.arriving === 0n) continue;   // taken home, or spent on a purchase
+    found.push({ address: l.address, locktime: l.locktime, sats: st.confirmed + st.arriving });
+    keep.push({ crowdlock: c.url, address: l.address, locktime: l.locktime, cosignerPubkey: l.cosignerPubkey, cosignerXpub: l.cosignerXpub ?? undefined, name: c.ok ? c.crowdlock.name : undefined });
+  }
+  if (keep.length && !(await rememberLocks(keep))) throw new Error("this phone couldn't save the locks it found. Free some space on it, then try again");
+  return { found, complete: r.complete };
+}
+
+function FoundLocks({ found, complete, failed }: { found: FoundLock[]; complete: boolean; failed?: string }) {
+  return (
+    <View>
+      {found.length > 0 && <>
+        <Text style={s.good}>Found {found.length === 1 ? "1 lock" : `${found.length} locks`} of yours. This phone will remember {found.length === 1 ? "it" : "them"}.</Text>
+        {found.map((l) => <Text key={l.address} style={s.p}>{btc(l.sats)}, until {when(l.locktime)}</Text>)}
+      </>}
+      {found.length === 0 && !failed && <Text style={s.p}>No lock of yours was found yet. That doesn't mean you have none.</Text>}
+      {!!failed && <Text style={s.error}>Your payments couldn't be checked for locks just now: {failed}. Your bitcoin is where it was. Try again later.</Text>}
+      {!complete && !failed && <Text style={s.error}>Not all of this wallet's payments could be read, so there may be more. Try again later.</Text>}
+    </View>
+  );
+}
+
+/** Look again, for every Crowdlock on this phone. */
+export function FindLocks({ words, go }: { words: string; go: Go }) {
+  const [r, setR] = useState<{ found: FoundLock[]; complete: boolean; failed?: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const found = new Map<string, FoundLock>();
+      let complete = true, failed: string | undefined;
+      for (const url of await allLinks()) {
+        const c: Loaded = await loadCrowdlock(url);
+        if (!c.ok || c.crowdlock.network !== NETWORK) continue;
+        try {
+          const x = await lookForLocks(walletAccount(words), c, cosignersOf(c.crowdlock));
+          for (const l of x.found) found.set(l.address, l);
+          if (!x.complete) complete = false;
+        } catch (e: any) { failed = String(e.message ?? e); }
+      }
+      if (found.size) whileOpen.overview = null;
+      if (live) setR({ found: [...found.values()], complete, failed });
+    })().catch((e) => { if (live) setR({ found: [], complete: false, failed: String(e.message ?? e) }); });
+    return () => { live = false; };
+  }, [words]);
+  return (
+    <View>
+      <Text style={s.h1}>Look for my locks</Text>
+      <Text style={s.p}>This reads your wallet's own payments and works out which ones made a lock.</Text>
+      {r ? <FoundLocks {...r} /> : <><ActivityIndicator style={{ marginVertical: 16 }} /><Text style={s.note}>This can take a minute.</Text></>}
+      <Text style={s.h2}>Still missing one?</Text>
+      <Text style={s.p}>Open the link of the Crowdlock you locked for. Its founder, its website or any member can give it to you.</Text>
+      <Btn label="Open its link" onPress={() => go({ name: "addCrowdlock", words })} />
+      <Text style={s.note}>A lock you paid for from another wallet can't be found this way. For that you need the lock's address: the command-line tool at crowdlock.org finds it from that. Don't delete anything or throw away your recovery words: whatever is locked stays locked, and stays yours.</Text>
     </View>
   );
 }
@@ -559,9 +662,9 @@ export function FindCrowdlocks({ words, go }: { words: string; go: Go }) {
       }));
       // A lock counts for whichever file names its co-signer key, so a copy
       // of a Crowdlock's file would show that Crowdlock's money as its own.
-      // One the app ships with, or the person already has, is believed over
+      // One whose key the app ships with, or the person already has, is believed over
       // one that is merely found; among the rest, the most bitcoin.
-      const trusted = [...STARTING_LIST, ...mine, ...trustedSigned];
+      const trusted = [...mine, ...trustedSigned];
       if (live) { setFound(rankFound(markCopies(results, trusted))); setStatus(""); }
     })().catch(() => { if (live) { setFound([]); setStatus("Couldn't reach the relays — check your connection, or turn off any VPN."); } });
     return () => { live = false; };
@@ -572,7 +675,7 @@ export function FindCrowdlocks({ words, go }: { words: string; go: Go }) {
     await saveLinkedAnchor(f.signedBy.fingerprint, f.signedBy.anchor);
     const url = nameFor(f.signedBy.fingerprint);
     const added = await loadAddedCrowdlocks();
-    if (!added.includes(url) && !STARTING_LIST.includes(url)) await saveAddedCrowdlocks([...added, url]);
+    if (!added.includes(url)) await saveAddedCrowdlocks([...added, url]);
     go({ name: "crowdlock", words, url });
   };
 

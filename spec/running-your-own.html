@@ -255,10 +255,13 @@ phones show this count, say whose it is, and check a few entries of it each time
 backup words typed into the computer</strong>, because an ordinary wallet can&#39;t open a
 lock; a hardware wallet does both in the app, not in the tool. And the wallet must
 be a standard one whose <strong>first receiving address</strong> is the one that joined.</p>
-<p><strong>A lock can be opened with no Crowdlock at all.</strong> Your backup words, the lock&#39;s
-address and the co-signer&#39;s public key are enough once its date has passed. The key
-is in the Crowdlock&#39;s own link, so <code>home</code> works from the link when no relay
-answers. Keep the lock&#39;s address and that link with your words.</p>
+<p><strong>A lock can be opened with no Crowdlock at all.</strong> Your backup words (or your
+Ledger, in the app) and the Crowdlock&#39;s link are enough once its date has passed. The
+link carries the co-signer&#39;s public keys, and with those the app and <code>home</code> find your
+locks from your wallet&#39;s own payments, when no relay answers too. A lock you paid for
+from another wallet isn&#39;t found that way: for that, keep the lock&#39;s address as well.
+The link and the address aren&#39;t secret. Never keep them with your words on a phone or
+computer.</p>
 <p>All of it runs in Node or a browser, under the MIT licence.</p>
 <p><strong>What to post, and how to read it.</strong> Everything goes to the relays the signed
 rules name, as Nostr events. The Nostr key that signs an event means nothing: use

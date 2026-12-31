@@ -1,18 +1,16 @@
 // This build's own settings: the one file that differs between builds of the
 // Crowdlock app. Everything else in the app is the Crowdlock method and is the
 // same for every build.
-//
-// This is The Kop Fund's build.
 
 /**
- * The Crowdlocks this build starts with, by the name the phone files each
- * under (PINNED in ./crowdlocks.mjs). Anything else, the fan adds. Nothing is
- * asked of these addresses but a spare copy of the members' records.
+ * A new install starts with no Crowdlock: the fan adds one by its link, or
+ * finds it. Until 31 December 2026 every install listed these, by network.
+ * A phone that already had the app keeps its one (keepOldList in ./storage.ts).
  */
-export const STARTING_LIST = [
-  "https://thekopfund.org/crowdlocks/kop-fund.json",
-  "https://crowdlock.org/crowdlocks/kop-fund-testnet4.json",
-];
+export const LISTED_BEFORE = {
+  mainnet: "https://thekopfund.org/crowdlocks/kop-fund.json",
+  testnet4: "https://crowdlock.org/crowdlocks/kop-fund-testnet4.json",
+};
 
 /**
  * Addresses that have moved, old → new. On every start the app refiles what

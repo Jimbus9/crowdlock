@@ -375,7 +375,7 @@ export function CommitFlow({ words, url, hash, go }: { words: string; url: strin
       if (!fresh.ok) throw new Error(`this Crowdlock couldn't be read again just now, so nothing was signed (${fresh.problems?.[0] ?? "it didn't load"})`);
       const moved = rulesChanges(rulesOf(c), rulesOf(fresh));
       if (moved.changed) throw new Error(`its rules changed while this screen was open, so nothing was signed: ${moved.notes[0]} Go back and look again.`);
-      const feeRate = await chain.feeRate(whileOpen.feeSpeed);
+      const feeRate = rate!; // the rate the fee on this page was worked out from, never a new one
       // Unlocked once, for every commitment in this go.
       const signer = await signingAccount(account);
       for (const x of chosen) {
@@ -451,7 +451,7 @@ export function CommitFlow({ words, url, hash, go }: { words: string; url: strin
       {account.kind === "ledger" && <Text style={s.note}>Your Ledger will show the payment to the seller: approve it only if the address matches the one above.</Text>}
       {error && <Text style={s.error}>{error}</Text>}
       {busy && progress && <Text style={s.note}>{progress}</Text>}
-      <Btn label={busy ? (account.kind === "ledger" ? "Approve it on your Ledger…" : "Signing…") : several ? `Sign ${chosen.length} commitments` : "Sign the commitment"} disabled={busy || !!feeProblem} onPress={commit} />
+      <Btn label={busy ? (account.kind === "ledger" ? "Approve it on your Ledger…" : "Signing…") : several ? `Sign ${chosen.length} commitments` : "Sign the commitment"} disabled={busy || !rate || !!feeProblem} onPress={commit} />
     </View>
   );
 }

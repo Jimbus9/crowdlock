@@ -14,6 +14,13 @@ check("No Crowdlock at all: step 1, find one", s.step === 1 && s.kind === "find"
 s = nextStep({ waiting: 500000n, crowdlocks: [cl({ member: false }), cl({ member: false, url: "b", name: "B" })] });
 check("Not joined anywhere: step 1, read the first Crowdlock, even with money waiting", s.step === 1 && s.kind === "understand" && s.name === "A");
 
+s = nextStep({ waiting: 0n, crowdlocks: [cl({ member: false }), cl({ member: false, loaded: false, url: "b", name: "B", locks: [lock("lapsed", 300000n)] })] });
+check("A lock past its date is offered even if its Crowdlock can't be loaded or has lost the membership", s.step === 6 && s.kind === "takeHome" && s.url === "b");
+s = nextStep({ waiting: 0n, crowdlocks: [cl({ url: "a" }), cl({ member: false, loaded: false, url: "b", locks: [lock("lapsed", 300000n)] })] });
+check("…also beside one that is joined", s.kind === "takeHome" && s.url === "b");
+s = nextStep({ waiting: 900000n, crowdlocks: [cl({ member: false, loaded: false, locks: [lock("locked", 300000n)] })] });
+check("One that couldn't be loaded, its lock still shut: find a Crowdlock, never 'read' or 'lock'", s.kind === "find");
+
 s = nextStep({ waiting: 0n, crowdlocks: [cl()] });
 check("Joined, nothing waiting: step 3, and it says how much is needed", s.step === 3 && s.kind === "getBitcoin" && s.need === MIN);
 

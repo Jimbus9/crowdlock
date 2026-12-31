@@ -33,11 +33,9 @@ export function movedUrl(url, moves) {
  *   seen      {url: keys}                        co-signer keys last seen
  *   expected  {url: keys}                        keys added, not yet seen
  *   added     [url]                              Crowdlocks the fan added
- * `starting` is the build's starting list: an added Crowdlock that has moved
- * onto it is dropped from the added list rather than listed twice.
  * Returns the new records and whether anything changed.
  */
-export function moveRecords({ locks = [], seen = {}, expected = {}, added = [] }, moves, starting = []) {
+export function moveRecords({ locks = [], seen = {}, expected = {}, added = [] }, moves) {
   let changed = false;
   const to = (u) => { const n = movedUrl(u, moves); if (n !== u) changed = true; return n; };
 
@@ -63,9 +61,8 @@ export function moveRecords({ locks = [], seen = {}, expected = {}, added = [] }
   const newAdded = [];
   for (const u of added ?? []) {
     const n = movedUrl(u, moves);
-    if (n === u) { newAdded.push(u); continue; }
-    changed = true;
-    if (!starting.includes(n) && !newAdded.includes(n)) newAdded.push(n);
+    if (n !== u) changed = true;
+    if (!newAdded.includes(n)) newAdded.push(n); // never listed twice
   }
 
   return { locks: newLocks, seen: newSeen, expected: newExpected, added: newAdded, changed };

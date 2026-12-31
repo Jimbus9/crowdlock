@@ -15,6 +15,7 @@ import { messageHash, verifyMembership, memberAddressForOwnerKey, canonicalAddre
 // register's own browser-safe code (held to the reference code by its tests).
 import { lockScript as lockScriptOf, lockAddress as lockAddressOf, lockLine } from "../../../method/js/lockrecord.mjs";
 import { destinationIsPermitted, approversOf, stampsFor, SETTLE_MARGIN, commitmentEligible } from "../../../method/js/proposals.mjs";
+import { readHistory } from "../../../method/js/release.mjs";
 import { isCosignerOf } from "../../../method/js/crowdlock.mjs";
 
 import { DUST_SATS, TOO_SMALL, fromHex, worthSpending } from "./base.mjs";
@@ -170,25 +171,27 @@ export async function lockState({ chain, lock, medianTime, quick = false, finish
   return { state, confirmed, arriving };
 }
 
+const FAKE = "DANGEROUSLY_USE_FAKE_SIGNATURES";
+const checkRate = (feeRate) => { if (!Number.isFinite(feeRate) || feeRate < 1 || feeRate > 1000) throw new Error("fee rate must be between 1 and 1000 sats per vbyte"); };
+/** Nothing is sent for any fee but the one the person was shown. */
+const checkAgreed = (fee, agreed) => { if (agreed !== undefined && fee !== agreed) throw new Error("the fee has changed since it was worked out, so nothing was sent. Look at the new fee, then decide again"); };
+
 /**
- * Take a lapsed lock home: the owner alone spends every confirmed coin in it
- * back to their own address (or `to`), through the going-home branch.
+ * What taking this lock home costs at this fee rate, worked out before anybody
+ * signs: { fee, sent, total, dear }. `dear`: the fee is more than a tenth of
+ * what comes out, which a screen must say plainly, with the amount, before it
+ * goes on. More than half is refused.
  *
- * Refuses before the chain's clock has passed the date — the network would
- * refuse it anyway, but there is no reason to send something that must fail.
- * `ignoreDate` exists only so the tests can prove the network refuses it too.
- *
- * @param {{ account: any, chain: any, lock: any, feeRate: number, medianTime: number, to?: string, ignoreDate?: boolean }} args
- * @returns {Promise<{ hex: string, txid: string, fee: bigint, sent: bigint }>}
+ * @param {{ account: any, chain: any, lock: any, feeRate: number, to?: string }} args
  */
-export async function takeHome({ account, chain, lock, feeRate, medianTime, to, ignoreDate = false }) {
+export async function homeCost(args) {
+  const { fee, sent, total } = await homeParts(args);
+  return { fee, sent, total, dear: fee * 10n > total };
+}
+
+async function homeParts({ account, chain, lock, feeRate, to }) {
   const net = account.network;
-  if (!Number.isFinite(feeRate) || feeRate < 1 || feeRate > 1000) {
-    throw new Error("fee rate must be between 1 and 1000 sats per vbyte");
-  }
-  if (!ignoreDate && !(medianTime > lock.locktime)) {
-    throw new Error("this lock's date has not passed yet on the network's clock");
-  }
+  checkRate(feeRate);
   const check = lockFor({ account, cosignerPubkey: lock.cosignerPubkey, locktime: lock.locktime });
   if (check.address !== lock.address) throw new Error("those lock terms do not make that address — refusing");
 
@@ -203,18 +206,39 @@ export async function takeHome({ account, chain, lock, feeRate, medianTime, to, 
   const everyCoin = (await chain.utxos(lock.address)).filter((c) => c.confirmed);
   if (everyCoin.length === 0) throw new Error("there is no confirmed money in this lock");
   // Coins that cost more to spend than they hold are left where they are.
-  const coins = worthSpending(everyCoin, out.inputWeight(true, "DANGEROUSLY_USE_FAKE_SIGNATURES"), feeRate);
+  const coins = worthSpending(everyCoin, out.inputWeight(true, FAKE), feeRate);
   if (coins.length === 0) throw new Error(TOO_SMALL);
   const total = coins.reduce((s, c) => s + BigInt(c.value), 0n);
 
-  const weight = 44 + coins.length * out.inputWeight(true, "DANGEROUSLY_USE_FAKE_SIGNATURES") + dest.outputWeight();
+  const weight = 44 + coins.length * out.inputWeight(true, FAKE) + dest.outputWeight();
   const fee = BigInt(Math.ceil((weight / 4) * feeRate));
   const sent = total - fee;
   if (sent < DUST_SATS) throw new Error("the fee would take almost all of it — too little to bring home");
   // Half, not a tenth: bringing a small lock home is still worth doing.
   if (fee * 2n > total) throw new Error("the fee would be more than half of the lock — refusing");
+  return { fee, sent, total, coins, out, dest, descriptor };
+}
 
-  const psbt = new Psbt({ network: net });
+/**
+ * Take a lapsed lock home: the owner alone spends every confirmed coin in it
+ * back to their own address (or `to`), through the going-home branch.
+ *
+ * Refuses before the chain's clock has passed the date — the network would
+ * refuse it anyway, but there is no reason to send something that must fail.
+ * `agreedFee` is the fee the person was shown (homeCost): any other is refused.
+ * `ignoreDate` exists only so the tests can prove the network refuses it too.
+ *
+ * @param {{ account: any, chain: any, lock: any, feeRate: number, medianTime: number, to?: string, agreedFee?: bigint, ignoreDate?: boolean }} args
+ * @returns {Promise<{ hex: string, txid: string, fee: bigint, sent: bigint }>}
+ */
+export async function takeHome({ account, chain, lock, feeRate, medianTime, to, agreedFee, ignoreDate = false }) {
+  if (!ignoreDate && !(medianTime > lock.locktime)) {
+    throw new Error("this lock's date has not passed yet on the network's clock");
+  }
+  const { fee, sent, coins, out, dest, descriptor } = await homeParts({ account, chain, lock, feeRate, to });
+  checkAgreed(fee, agreedFee);
+
+  const psbt = new Psbt({ network: account.network });
   const finalizers = [];
   for (const c of coins) {
     finalizers.push(out.updatePsbtAsInput({ psbt, txHex: await coinSource(chain, c), vout: c.vout }));
@@ -235,43 +259,17 @@ export async function takeHome({ account, chain, lock, feeRate, medianTime, to, 
  * its date), exactly as takeHome does; the only difference is where the money
  * goes. So it is refused before the old date, by this code and by the network.
  *
- * @param {{ account: any, chain: any, lock: any, newLock: any, feeRate: number, medianTime: number, addWaiting?: boolean }} args
+ * `agreedFee` is the fee the person was shown (relockCost): any other is refused.
+ *
+ * @param {{ account: any, chain: any, lock: any, newLock: any, feeRate: number, medianTime: number, addWaiting?: boolean, agreedFee?: bigint }} args
  * @returns {Promise<{ hex: string, txid: string, fee: bigint, sent: bigint }>}
  */
-export async function relock({ account, chain, lock, newLock, feeRate, medianTime, addWaiting = false }) {
-  const net = account.network;
-  if (!Number.isFinite(feeRate) || feeRate < 1 || feeRate > 1000) {
-    throw new Error("fee rate must be between 1 and 1000 sats per vbyte");
-  }
+export async function relock({ account, chain, lock, newLock, feeRate, medianTime, addWaiting = false, agreedFee }) {
   if (!(medianTime > lock.locktime)) throw new Error("this lock's date has not passed yet on the network's clock");
-  const old = lockFor({ account, cosignerPubkey: lock.cosignerPubkey, locktime: lock.locktime });
-  if (old.address !== lock.address) throw new Error("those lock terms do not make that address — refusing");
-  const next = lockFor({ account, cosignerPubkey: newLock.cosignerPubkey, locktime: newLock.locktime });
-  if (next.address !== newLock.address) throw new Error("the new lock's terms do not make its address — refusing");
-  if (next.address === old.address) throw new Error("the new lock must have a new date");
+  const { fee, sent, old, next, oldDescriptor, oldOut, dest, lockCoins, waitCoins } = await relockParts({ account, chain, lock, newLock, feeRate, addWaiting });
+  checkAgreed(fee, agreedFee);
 
-  const oldDescriptor = lockDescriptor(account, old.cosignerPubkey, lock.locktime, lock.cosignerXpub);
-  const oldOut = new Output({ descriptor: oldDescriptor, network: net, signersPubKeys: [fromHex(account.publicKey)] });
-  const dest = new Output({ descriptor: `addr(${next.address})`, network: net });
-
-  const everyLockCoin = (await chain.utxos(lock.address)).filter((c) => c.confirmed);
-  if (everyLockCoin.length === 0) throw new Error("there is no confirmed money in this lock");
-  // Coins that cost more to spend than they hold are left where they are.
-  const lockCoins = worthSpending(everyLockCoin, oldOut.inputWeight(true, "DANGEROUSLY_USE_FAKE_SIGNATURES"), feeRate);
-  if (lockCoins.length === 0) throw new Error(TOO_SMALL);
-  const waitCoins = addWaiting ? worthSpending((await chain.utxos(account.address)).filter((c) => c.confirmed), account.output.inputWeight(true, "DANGEROUSLY_USE_FAKE_SIGNATURES"), feeRate) : [];
-  const total = [...lockCoins, ...waitCoins].reduce((s, c) => s + BigInt(c.value), 0n);
-
-  const weight = 44
-    + lockCoins.length * oldOut.inputWeight(true, "DANGEROUSLY_USE_FAKE_SIGNATURES")
-    + waitCoins.length * account.output.inputWeight(true, "DANGEROUSLY_USE_FAKE_SIGNATURES")
-    + dest.outputWeight();
-  const fee = BigInt(Math.ceil((weight / 4) * feeRate));
-  const sent = total - fee;
-  if (sent < DUST_SATS) throw new Error("the fee would take almost all of it — too little to lock");
-  if (fee * 10n > sent) throw new Error("the fee would be more than a tenth of the amount — refusing");
-
-  const psbt = new Psbt({ network: net });
+  const psbt = new Psbt({ network: account.network });
   const finalizers = [];
   for (const c of lockCoins) finalizers.push(oldOut.updatePsbtAsInput({ psbt, txHex: await coinSource(chain, c), vout: c.vout }));
   // Waiting coins are added by the library as usual. They are finished by
@@ -297,6 +295,112 @@ export async function relock({ account, chain, lock, newLock, feeRate, medianTim
   return { hex: tx.toHex(), txid: tx.getId(), fee, sent };
 }
 
+/** What locking it again costs at this fee rate, before anybody signs: { fee, sent }. */
+export async function relockCost(args) {
+  const { fee, sent } = await relockParts(args);
+  return { fee, sent };
+}
+
+async function relockParts({ account, chain, lock, newLock, feeRate, addWaiting = false }) {
+  const net = account.network;
+  checkRate(feeRate);
+  const old = lockFor({ account, cosignerPubkey: lock.cosignerPubkey, locktime: lock.locktime });
+  if (old.address !== lock.address) throw new Error("those lock terms do not make that address — refusing");
+  const next = lockFor({ account, cosignerPubkey: newLock.cosignerPubkey, locktime: newLock.locktime });
+  if (next.address !== newLock.address) throw new Error("the new lock's terms do not make its address — refusing");
+  if (next.address === old.address) throw new Error("the new lock must have a new date");
+
+  const oldDescriptor = lockDescriptor(account, old.cosignerPubkey, lock.locktime, lock.cosignerXpub);
+  const oldOut = new Output({ descriptor: oldDescriptor, network: net, signersPubKeys: [fromHex(account.publicKey)] });
+  const dest = new Output({ descriptor: `addr(${next.address})`, network: net });
+
+  const everyLockCoin = (await chain.utxos(lock.address)).filter((c) => c.confirmed);
+  if (everyLockCoin.length === 0) throw new Error("there is no confirmed money in this lock");
+  // Coins that cost more to spend than they hold are left where they are.
+  const lockCoins = worthSpending(everyLockCoin, oldOut.inputWeight(true, FAKE), feeRate);
+  if (lockCoins.length === 0) throw new Error(TOO_SMALL);
+  const waitCoins = addWaiting ? worthSpending((await chain.utxos(account.address)).filter((c) => c.confirmed), account.output.inputWeight(true, FAKE), feeRate) : [];
+  const total = [...lockCoins, ...waitCoins].reduce((s, c) => s + BigInt(c.value), 0n);
+
+  const weight = 44
+    + lockCoins.length * oldOut.inputWeight(true, FAKE)
+    + waitCoins.length * account.output.inputWeight(true, FAKE)
+    + dest.outputWeight();
+  const fee = BigInt(Math.ceil((weight / 4) * feeRate));
+  const sent = total - fee;
+  if (sent < DUST_SATS) throw new Error("the fee would take almost all of it — too little to lock");
+  if (fee * 10n > sent) throw new Error("the fee would be more than a tenth of the amount — refusing");
+  return { fee, sent, old, next, oldDescriptor, oldOut, dest, lockCoins, waitCoins };
+}
+
+
+/**
+ * The locks this wallet has made, found from its own payments: for a phone that
+ * has only the recovery words (or the Ledger) and a Crowdlock's co-signer keys,
+ * with no register and no saved terms.
+ *
+ * A lock's address is the hash of its terms, so it can't be read off the
+ * chain. But the wallet's own key is known, the co-signer's public key is in
+ * the Crowdlock's rules and in its link, and a date is always a midnight (UTC).
+ * So every payment out of the wallet's address, and out of each lock found (one
+ * locked again), is compared with the address each key and midnight would make.
+ * What anybody else sends or claims finds nothing: a lock is only believed if
+ * this wallet's own key is in it.
+ *
+ * Not found this way: a lock paid from another wallet, and a test lock of
+ * under a day, whose date isn't a midnight.
+ *
+ *   cosigners  [{ key, xpub? }]
+ *   longest    the longest lock to look for, in years
+ * Returns { locks: [{ address, locktime, cosignerPubkey, cosignerXpub? }], complete }.
+ * `complete` is false when some payment couldn't be read. Never say "you have no
+ * locks" from this, only that none was found.
+ *
+ * @param {{ chain: any, account: any, cosigners: { key: string, xpub?: string | null }[], longest?: number, now?: number }} args
+ */
+export async function findOwnLocks({ chain, account, cosigners, longest = 11, now = Math.floor(Date.now() / 1000) }) {
+  const keys = [...new Map(cosigners.map((c) => [String(c.key).toLowerCase(), c])).values()]
+    .filter((c) => PUBKEY.test(String(c.key).toLowerCase()) && String(c.key).slice(2).toLowerCase() !== account.publicKey.slice(2));
+  const known = new Map(); // address -> terms, for every key and midnight worked out so far
+  let from = null, to = null;
+  const workOut = async (first, last) => {
+    let n = 0;
+    for (const c of keys) for (let t = first; t <= last; t += DAY) {
+      known.set(lockAddressOf({ ownerPubkey: account.publicKey, cosignerPubkey: String(c.key).toLowerCase(), locktime: t }, account.network.bech32), { cosigner: c, locktime: t });
+      if (++n % 200 === 0) await new Promise((r) => setTimeout(r, 0)); // a phone's screen must not freeze
+    }
+  };
+  // Every date a payment made at this moment could have been locked to.
+  const reach = async (time) => {
+    const first = Math.floor(time / DAY) * DAY, last = Math.ceil((time + (longest + 0.1) * YEAR) / DAY) * DAY;
+    if (from === null) { await workOut(first, last); from = first; to = last; return; }
+    if (first < from) { await workOut(first, from - DAY); from = first; }
+    if (last > to) { await workOut(to + DAY, last); to = last; }
+  };
+  const found = new Map(), asked = new Set(), todo = [account.address];
+  let complete = true;
+  while (keys.length && todo.length) {
+    const address = todo.pop();
+    if (asked.has(address)) continue;
+    asked.add(address);
+    const h = await readHistory(() => chain.txs(address), (last) => chain.txsAfter(address, last), { mostPages: 400 });
+    if (!h.complete) complete = false;
+    for (const tx of h.txs) {
+      if (!(tx.vin ?? []).some((i) => i.prevout?.scriptpubkey_address === address)) continue;
+      for (const o of tx.vout ?? []) {
+        if (!/^0020[0-9a-f]{64}$/.test(o.scriptpubkey ?? "") || found.has(o.scriptpubkey_address)) continue;
+        await reach(tx.status?.block_time ?? now);
+        const hit = known.get(o.scriptpubkey_address);
+        if (!hit) continue;
+        const l = lockFor({ account, cosignerPubkey: hit.cosigner.key, locktime: hit.locktime });
+        if (l.address !== o.scriptpubkey_address) continue;
+        found.set(l.address, { address: l.address, locktime: l.locktime, cosignerPubkey: l.cosignerPubkey, ...(hit.cosigner.xpub ? { cosignerXpub: hit.cosigner.xpub } : {}) });
+        todo.push(l.address);
+      }
+    }
+  }
+  return { locks: [...found.values()].sort((a, b) => a.locktime - b.locktime), complete };
+}
 
 /**
  * The record a lock is posted to the relays as. Signed by the owner when the

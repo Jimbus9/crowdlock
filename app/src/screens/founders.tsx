@@ -213,8 +213,8 @@ export function StartCrowdlock({ words, go }: { words: string; go: Go }) {
       if (!built.ok) throw new Error(built.problems.join(" "));
       const { file, declarationText } = built;
       const fp: string = file.declaration.sha256;
-      const links = signedLinksFor(fp, key);
-      file.site = links.web;   // where its link sends people with no app
+      const links = signedLinksFor(fp, key, file);
+      file.site = signedLinksFor(fp, key).web;   // where its link sends people with no app
       setSteps((x) => [...x, "Signing its rules with its co-signer key"]);
       const w = await co.words("Confirm it's you, to sign this Crowdlock's rules");
       const bundle = signFileWith({ file, previous: null, anchor: key, declarations: { [fp]: declarationText }, words: w });

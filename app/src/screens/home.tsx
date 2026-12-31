@@ -78,7 +78,8 @@ function useOverview(account: any): Overview {
       if (member && rulesChanges(await loadSeenRules(c.url), rulesOf(c)).changed) notes.push({ url: c.url, name: c.crowdlock.name, kind: "rules" });
       if (newVersionToSign(c, account.address) && !(await signedJustNow(c, account.address))) notes.push({ url: c.url, name: c.crowdlock.name, kind: "version" });
       const mine: MyLock[] = [];
-      if (member) {
+      // Locks this phone holds show whether or not the register still has the membership.
+      if (member || saved.some((x) => x.crowdlock === c.url)) {
         const terms: { address: string; locktime: number; cosignerPubkey: string; recordSigned?: boolean }[] = [...locksOnRegister(c.register, account.address, c.crowdlock)];
         for (const l of saved.filter((x) => x.crowdlock === c.url)) if (!terms.some((x) => x.address === l.address)) terms.push(l);
         // Keep every one of them on this phone, with what a Ledger needs, so
@@ -115,7 +116,11 @@ function useOverview(account: any): Overview {
       if (!alive.current) return;
       try {
         const st = await lockState({ chain, lock: l, medianTime, quick: true, finished: finishedLocks });
-        if (st.confirmed > 0n || st.arriving > 0n) all.push({ crowdlock: l.crowdlock, name: `${l.name ?? "A Crowdlock"} (couldn't be loaded)`, address: l.address, locktime: l.locktime, ...st, offline: true });
+        if (st.confirmed > 0n || st.arriving > 0n) {
+          const name = `${l.name ?? "A Crowdlock"} (couldn't be loaded)`;
+          all.push({ crowdlock: l.crowdlock, name, address: l.address, locktime: l.locktime, ...st, offline: true });
+          forStep.push({ url: l.crowdlock, name: l.name ?? "a Crowdlock", member: false, loaded: false, minimum: 0n, canLock: false, locks: [st], openProposal: null, committed: false });
+        }
       } catch { missed++; }
     }
     if (!alive.current) return;
@@ -147,7 +152,7 @@ function stepWords(step: any, o: Overview, words: string, go: Go): { title: stri
   switch (step.kind) {
     case "find": return {
       title: "Find a Crowdlock",
-      text: "A Crowdlock is a crowd of people who each lock their own bitcoin towards buying something together. Nobody holds anyone else's money.",
+      text: "A Crowdlock is a crowd of people who each lock their own bitcoin towards buying something together. Nobody holds anyone else's money. If someone sent you a link to one, open it. Had bitcoin locked before? Open that Crowdlock's link and this phone looks for your locks.",
       button: "Find Crowdlocks", onPress: () => go({ name: "findCrowdlocks", words }),
     };
     case "understand": return {
@@ -286,6 +291,7 @@ function BitcoinTab({ o, words, go }: { o: Overview; words: string; go: Go }) {
           onPress={() => go(l.state === "lapsed" ? { name: "takeHome", words, url: l.crowdlock, address: l.address } : { name: "crowdlock", words, url: l.crowdlock })}
         />
       ))}
+      <Btn kind="link" label="Missing a lock?" onPress={() => go({ name: "findLocks", words })} />
       <CheckedLine />
     </View>
   );
@@ -339,7 +345,7 @@ const WORDS_MEAN: [string, string][] = [
   ["Crowdlock", "A crowd of people who each lock their own bitcoin towards buying something together. Nobody holds anyone else's money, and nobody gets anything financial back."],
   ["Wallet", "An app that holds your keys. This app is one."],
   ["Key", "A secret number that proves bitcoin is yours and lets you move it."],
-  ["Recovery words", "The 12 or 24 words a wallet gives you when you set it up. They are its only backup. Anyone who has them has your bitcoin."],
+  ["Recovery words", "The 12 or 24 words a wallet gives you when you set it up. They are the only backup of its key. Anyone who has them has your bitcoin. To find a lock on a new phone, also keep the link of the Crowdlock you locked for."],
   ["Ledger", "A small device that keeps your key off your phone. You approve each signature on its own screen."],
   ["Blockchain", "The public record of every bitcoin payment."],
   ["Sat", "The smallest unit of bitcoin. 100,000,000 sats make one bitcoin."],
@@ -369,12 +375,13 @@ const HELP_FOR: Record<string, string> = {
   commit: "A commitment is your signed promise to pay towards a purchase from a lock. Tick one lock or several. It can't be withdrawn, and nothing moves unless the target is reached.",
   send: "Send money out pays waiting bitcoin to any bitcoin address. A payment can't be called back, so check the address.",
   feeSpeed: "A higher fee is quicker; a lower one is cheaper and can wait hours when the network is busy. The choice is used for every payment until you change it.",
-  wallet: "Your wallet is the key that owns your bitcoin. If it is kept on this phone, your recovery words on paper are its only backup.",
+  wallet: "Your wallet is the key that owns your bitcoin. If it is kept on this phone, your recovery words on paper are the only backup of that key. To find a lock on a new phone, also keep the link of the Crowdlock you locked for. The link isn't secret.",
   founders: "These pages are for someone starting a Crowdlock of their own or helping to run one. Most people never need them.",
   lookAfter: "Looking after a Crowdlock means changing its rules, listing its co-signer keys and destinations, publishing proposals and, rarely, publishing a new version of its declaration. Each is signed with its co-signer key.",
   share: "Sharing gives someone a link or a code that opens this Crowdlock in their app. It shares nothing about you.",
   findCrowdlocks: "Find lists Crowdlocks that have announced themselves. Each one is checked on this phone before it is shown.",
-  addCrowdlock: "Paste a link to a Crowdlock's file to add it to your list. It is checked on this phone first.",
+  addCrowdlock: "Paste a Crowdlock's link to add it to your list. It is checked on this phone first. If this wallet locked bitcoin for it before, this phone looks for those locks too.",
+  findLocks: "On a new phone, or if a lock is missing, this works out your locks again from your wallet's own payments. It needs the co-signer key of the Crowdlock you locked for, which is in that Crowdlock's link.",
 };
 
 export function Help({ from }: { from?: string }) {

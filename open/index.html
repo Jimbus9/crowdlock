@@ -18,7 +18,9 @@
     <h2>No app yet?</h2>
     <p>Install the Crowdlock app first, then come back to this link and tap the button above.</p>
     <h2>Why the link looks like this</h2>
-    <p>It carries two things: the Crowdlock's fingerprint, and its co-signer's public key. The app finds the Crowdlock's signed rules on public relays and checks them against that key, so it opens with no website at all, and a copy signed by anyone else is refused. The key is public already: it is in the rules and in every lock on the chain. It can't sign anything.</p>
+    <p>It carries the Crowdlock's fingerprint and its co-signer's public keys. The app finds the Crowdlock's signed rules on public relays and checks them against the newest key, so it opens with no website at all, and a copy signed by anyone else is refused. The keys are public already. They can't sign anything.</p>
+    <h2>Locked bitcoin for it?</h2>
+    <p>Keep this link. If you lose your phone, your recovery words (or your Ledger) and this link find your lock again. The link isn't secret. Never keep recovery words on a phone or computer.</p>
     <p class="soft small">Fingerprint: <code id="fp">–</code><br>Co-signer key: <code id="key">–</code></p>
   </section>
 </main>
@@ -33,7 +35,9 @@
       document.getElementById("bad").hidden = false;
       return;
     }
-    document.getElementById("open").href = "crowdlock://open?c=" + fp + "&k=" + key;
+    // The co-signer keys before this one: letters, digits and commas only.
+    var others = q.get("o") || "";
+    document.getElementById("open").href = "crowdlock://open?c=" + fp + "&k=" + key + (/^[0-9A-Za-z,]+$/.test(others) ? "&o=" + others : "");
     document.getElementById("fp").textContent = fp;
     document.getElementById("key").textContent = key;
   })();

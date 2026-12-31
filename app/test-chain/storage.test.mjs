@@ -111,6 +111,24 @@ reset();
   ok("…and one it did keep is reported as kept", (await S.rememberLocks([{ ...mine }])) === true);
 }
 
+// The Crowdlock every install used to list, kept by phones that had it.
+{
+  const OLD = "https://old.example/x.json", NEW = "crowdlock:" + "ab".repeat(32);
+  reset(); await S.keepOldList(OLD);
+  ok("A new install starts with no Crowdlock", (await S.loadAddedCrowdlocks()).length === 0);
+  await S.saveWordsWallet(W, text); await S.keepOldList(OLD);
+  ok("…and is given none once it has a wallet", (await S.loadAddedCrowdlocks()).length === 0);
+  reset(); await S.saveWordsWallet(W, text); await S.saveAddedCrowdlocks([NEW]); await S.keepOldList(OLD); await S.keepOldList(OLD);
+  ok("A phone that already had the app keeps the one it listed, first and once", (await S.loadAddedCrowdlocks()).join() === [OLD, NEW].join());
+  reset(); await S.saveLedgerWallet('ledger:{"deviceId":"x"}'); await S.keepOldList(OLD);
+  ok("…with a Ledger too", (await S.loadAddedCrowdlocks()).join() === OLD);
+  reset(); await S.saveWordsWallet(W, text);
+  const real = mem.set.bind(mem);
+  mem.set = (k, v) => { if (k === "crowdlock.added.v1") throw new Error("storage full"); return real(k, v); };
+  await S.keepOldList(OLD); mem.set = real; await S.keepOldList(OLD);
+  ok("…and if the phone couldn't save it, it is tried again at the next start", (await S.loadAddedCrowdlocks()).join() === OLD);
+}
+
 // The locks a phone has seen on a Crowdlock's register, kept so the
 // co-signer's record still covers one that is later taken off it.
 reset();
