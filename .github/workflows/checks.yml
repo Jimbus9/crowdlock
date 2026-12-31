@@ -33,6 +33,9 @@ jobs:
       - name: The site's shared code, pages and live registers
         run: for t in method/js/*.test.mjs; do echo "== $t"; node "$t" || exit 1; done
 
+      - name: Which posts a Crowdlock relay takes
+        run: python3 method/relay/policy.test.py
+
       - name: The declaration fingerprint script
         run: node method/declaration/fingerprint.test.mjs
 

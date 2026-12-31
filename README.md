@@ -24,6 +24,7 @@ General to any Crowdlock. Nothing in these files names Liverpool.
 | Building the register, and a proposal's pile, from the records on the relays | `method/js/rebuild.mjs`, `method/js/pile.mjs` |
 | Which locks run long enough to count towards the total | `method/js/counted.mjs` |
 | The command-line tool: every job without the app | `method/tool/` (`member.mjs`, `founder.mjs`, `crowdlock.mjs`), over `app/src/cosigning.mjs`. Built into one file, `get/tool/crowdlock.mjs`, by `method/tool/build.mjs` |
+| Running a relay that keeps Crowdlock posts, beside the public ones | `method/relay/` |
 | Whether the test Crowdlock's file here checks out | `method/check-crowdlocks.mjs` |
 | The licence: code MIT, documents CC BY 4.0 | `LICENSE`, `spec/LICENSE` |
 
