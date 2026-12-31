@@ -198,6 +198,9 @@ check("…and only the records the relays lack are posted again", reposted.lengt
   check("…and one with copies newer than that, nothing", Object.keys(to).length === 0, JSON.stringify(to));
   to = await run([good, { url: B, complete: false, posted: short }]);
   check("A relay that couldn't be read to the end isn't sent what others have", Object.keys(to).length === 0, JSON.stringify(to));
+  check("…and is looked at again in an hour, not a day", lastRepost[fp] < nowS - 82000 && lastRepost[fp] > nowS - 84000, String(nowS - lastRepost[fp]));
+  await run([good, { url: B, complete: true, posted: full(nowS - DAY) }]);
+  check("…while one look at relays all read to the end lasts the day", Math.abs(nowS - lastRepost[fp]) < 120);
   const many = Array.from({ length: 450 }, (_, i) => ({ key: `r${i}` }));
   const plan = repostPlan([R1, R2], [{ url: R1, complete: true, posted: new Map() }], many, nowS);
   check("At most 200 go to one relay in one go, one that didn't answer included", plan.length === 2 && plan.every((j) => j.items.length === 200));

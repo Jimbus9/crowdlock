@@ -56280,6 +56280,7 @@ async function newestRevision(fingerprint) {
   return s && !s.conflict ? s.revision : null;
 }
 var CHECK_EVERY = 86400;
+var LOOK_AGAIN = 3600;
 var POST_AGAIN_AFTER = 21 * 86400;
 var SAME_RELAY_AGAIN = 3 * 86400;
 var MOST_REPOSTS = 200;
@@ -56309,7 +56310,8 @@ async function keepAlive(what, urls, byRelay, items, post) {
     if (jobs.length) await post(jobs, async (url, took) => {
       if (took) await signedFiles.setLastRepost(`${what}|${url}`, now);
     });
-    await signedFiles.setLastRepost(what, now);
+    const all = [.../* @__PURE__ */ new Set([...urls, ...byRelay.map((r) => r.url)])].every((u) => byRelay.some((r) => r.url === u && r.complete));
+    await signedFiles.setLastRepost(what, all ? now : now - CHECK_EVERY + LOOK_AGAIN);
   } catch {
   } finally {
     keeping.delete(what);

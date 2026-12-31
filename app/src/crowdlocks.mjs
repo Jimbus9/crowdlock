@@ -170,6 +170,7 @@ export async function newestRevision(fingerprint) {
 // (Find reads Crowdlocks from the relays, so rules that fade from them fade
 // from Find) and the members' records.
 const CHECK_EVERY = 86400;
+const LOOK_AGAIN = 3600; // when a relay couldn't be read to the end, as on a slow connection
 const POST_AGAIN_AFTER = 21 * 86400;
 // A relay that takes posts and doesn't show them would be sent them every day.
 const SAME_RELAY_AGAIN = 3 * 86400;
@@ -211,7 +212,10 @@ async function keepAlive(what, urls, byRelay, items, post) {
       if (!before || now - before >= SAME_RELAY_AGAIN) jobs.push(job);
     }
     if (jobs.length) await post(jobs, async (url, took) => { if (took) await signedFiles.setLastRepost(`${what}|${url}`, now); });
-    await signedFiles.setLastRepost(what, now);
+    // A relay not read to the end may still lack something. Counted as looked at,
+    // it would wait a day, and on a phone that is always on a slow connection, for ever.
+    const all = [...new Set([...urls, ...byRelay.map((r) => r.url)])].every((u) => byRelay.some((r) => r.url === u && r.complete));
+    await signedFiles.setLastRepost(what, all ? now : now - CHECK_EVERY + LOOK_AGAIN);
   } catch {}
   finally { keeping.delete(what); }
 }
