@@ -157,6 +157,9 @@ function ProposalDetail({ c, p, account, member, onCommit, onRules, paused = fal
   const keeps = useKeepsCosigner(c.crowdlock.cosigner_keys ?? []);
   const [asCosigner, setAsCosigner] = useState(false);
   const showCosigner = keeps || asCosigner;
+  // Something has just been sent from this page: cancelling and adding a backup
+  // go at once, not when the page next reads the chain.
+  const [justSent, setJustSent] = useState(false);
   const canSign = !!pile && !paused && (phase === "gathering" || phase === "settling");
   const canDeclare = !!pile && (phase === "settling" || phase === "over") && !met;
   return (
@@ -198,7 +201,7 @@ function ProposalDetail({ c, p, account, member, onCommit, onRules, paused = fal
       {phase === "over" && <Text style={[s.p, { marginBottom: 0 }]}>Over. It closed {atUtc(p.closes)}.</Text>}
       </View>
       {/* The target met, nothing more is asked of anybody: a backup is a link, not the page's main button. */}
-      {member && phase === "gathering" && !paused && met && <>
+      {member && phase === "gathering" && !paused && met && !justSent && <>
         <Btn kind="link" label="Add a backup commitment" onPress={onCommit} />
         <Text style={s.note}>A backup is used only if an earlier commitment stops counting or can't be sent. Otherwise its bitcoin just stays locked.</Text>
       </>}
@@ -215,8 +218,8 @@ function ProposalDetail({ c, p, account, member, onCommit, onRules, paused = fal
 
       {(canSign || canDeclare) && keeps === false && !asCosigner && <Btn kind="link" label="I'm the co-signer" onPress={() => setAsCosigner(true)} />}
       {c.count && canSign && showCosigner && <Text style={s.note}>{TOO_LARGE.replace("Nothing was completed. ", "")}</Text>}
-      {!c.count && canSign && showCosigner && <CoSign key={(c.crowdlock.cosigner_keys ?? []).join()} c={c} p={p} pile={pile!} onDone={() => setTimeout(refresh, 3000)} />}
-      {!c.count && canSign && showCosigner && pile!.paid + pile!.sent === 0 && <CancelPurchase c={c} p={p} account={account} onDone={() => setTimeout(onRules, 3000)} />}
+      {!c.count && canSign && showCosigner && <CoSign key={(c.crowdlock.cosigner_keys ?? []).join()} c={c} p={p} pile={pile!} onDone={(sent) => { if (sent > 0) setJustSent(true); setTimeout(refresh, 3000); }} />}
+      {!c.count && canSign && showCosigner && !justSent && pile!.paid + pile!.sent === 0 && <CancelPurchase c={c} p={p} account={account} onDone={() => setTimeout(onRules, 3000)} />}
       {canDeclare && showCosigner && <DeclareDead c={c} p={p} onDone={() => setTimeout(refresh, 3000)} />}
     </View>
   );
@@ -501,7 +504,7 @@ function DeclareDead({ c, p, onDone }: { c: Extract<Loaded, { ok: true }>; p: an
 }
 
 /** The co-signer's part: complete the commitments, oldest first, up to the target, and send every one. */
-function CoSign({ c, p, pile, onDone }: { c: Extract<Loaded, { ok: true }>; p: any; pile: Pile; onDone: () => void }) {
+function CoSign({ c, p, pile, onDone }: { c: Extract<Loaded, { ok: true }>; p: any; pile: Pile; onDone: (sent: number) => void }) {
   const [open, setOpen] = useState(false);
   // One set of words for each co-signer key: a lock can only be completed with
   // the key it names, and older locks name an older key. (This part is mounted
@@ -550,9 +553,9 @@ function CoSign({ c, p, pile, onDone }: { c: Extract<Loaded, { ok: true }>; p: a
     });
     setProgress(null);
     if (r.sent > 0) for (const w of (r.words ?? []) as string[]) await cos[keys.indexOf(cosignerKeyFromWords(w).publicKey.toLowerCase())]?.done(w);
-    setMsg({ ok: r.ok, text: r.text });
+    setMsg({ ok: r.ok, text: r.ok && r.sent === 1 ? "Completed and sent. It'll confirm in the next block or two." : r.text });
     if (r.ok) setAllSent(true);
-    setBusy(false); onDone();
+    setBusy(false); onDone(r.sent);
   };
   if (allSent && msg) return <View style={s.panel}><Text style={s.good}>{msg.text}</Text></View>;
   return (
