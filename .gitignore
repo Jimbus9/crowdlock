@@ -9,3 +9,4 @@ method/cosigner/cosigner-xpub.txt
 # What method/site/cloudflare/build.mjs makes, and wrangler's own files
 .site-copy/
 .wrangler/
+__pycache__/
